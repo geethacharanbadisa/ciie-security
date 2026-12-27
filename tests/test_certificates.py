@@ -18,6 +18,7 @@ from certificates.models import Certificate
 from certificates.pens import pdf_of
 from certificates.selectors import award_behind, awards, events_with_one_for, sheet_of
 from certificates.services import give_out, set_rules, set_signers, signers_from, take_back, with_certificates
+from hackathon.bulk import clear_students_and_teams
 from people.models import Person
 from results.services import choose, hide, show
 from tests.reading import main_words, words
@@ -278,6 +279,17 @@ def test_the_one_for_a_prize_counts_while_the_prize_does(over, came, organiser):
     assert plain != prize and award_behind(plain) and award_behind(prize).prize == "1st place"  # whoever has the plain one was there too
     hide(over)
     assert award_behind(plain) and award_behind(prize) is None
+
+
+def test_removing_everyone_takes_their_certificates_along(over, came, organiser):
+    give_job(over, came["Ravi"].person, Job.VOLUNTEER)
+    set_rules(over, helpers_too=True)
+    with_certificates(over, awards(over))
+    assert over.certificates.count() == 4  # Asha, Ravi twice, and the organiser
+    clear_students_and_teams(over)
+    assert {(one.person.full_name, one.reason) for one in over.certificates.all()} == {
+        ("Ravi Teja", Reason.HELPED), (organiser.full_name, Reason.HELPED)}
+    assert not Person.objects.filter(full_name="Asha Rao").exists()  # nothing else holds the account
 
 
 # --- Who signs -----------------------------------------------------------------------------------------

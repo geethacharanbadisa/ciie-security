@@ -40,6 +40,11 @@ def signers_from(other, event) -> None:
     set_signers(event, list(other.signers.values("name", "role", "signature")))
 
 
+def forget(event, people) -> None:
+    """These people don't take part in the event any more, and nothing of it is kept. What someone got for helping stays."""
+    event.certificates.filter(person__in=people).exclude(reason=Certificate.Reason.HELPED).delete()
+
+
 def with_certificates(event, awards) -> list[tuple[Certificate, object]]:
     """[(the certificate, what it is for)] for each of these awards (selectors.awards). It is made at the first look."""
     ours = event.certificates.filter(person__in={award.person for award in awards})

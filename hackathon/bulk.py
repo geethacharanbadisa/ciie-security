@@ -11,6 +11,7 @@ from access.services import remove_job
 from attendance.models import Presence
 from attendance.selectors import noted_about
 from attendance.services import forget as forget_attendance
+from certificates.services import forget as forget_certificates
 from checkin.services import forget as forget_scans
 from judging.models import Assignment, RoundOutcome, Score
 from people.finder import find
@@ -150,8 +151,8 @@ def clear_counts(event) -> dict:
 
 @transaction.atomic
 def clear_students_and_teams(event) -> dict:
-    """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance and
-    results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is deleted only when
+    """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance, results and
+    certificates. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is deleted only when
     nothing else uses it (no other event, no job anywhere, not an admin)."""
     from django.contrib.auth import get_user_model
     from registrations.models import Registration as Reg
@@ -166,6 +167,7 @@ def clear_students_and_teams(event) -> dict:
     forget_attendance(regs)
     forget_scans(regs)
     Result.objects.filter(registration__in=regs).delete()
+    forget_certificates(event, person_ids)
     PersonDetails.objects.filter(event=event, person_id__in=person_ids).delete()
     Team.objects.filter(event=event).delete()  # members go with them
     regs.delete()
