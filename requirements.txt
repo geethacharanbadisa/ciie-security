@@ -247,17 +247,12 @@ django==5.2.19 \
     --hash=sha256:ad03d8abc51dbff95ebf34b27123cf0c26a3b62db7ba0cd520783686362533d1
     # via
     #   django-allauth
-    #   django-anymail
     #   django-pghistory
     #   django-pgtrigger
     #   kl-ciie-portal
 django-allauth==65.22.1 \
     --hash=sha256:08f7a3ddbd5ff7f1000d685dee9c0678d0da2057e18bed473a6eb2de18bd04e4 \
     --hash=sha256:b05e20b8f511066c97ed98491520a2ca0319ef16d7f27feed9f688cc6877a8ba
-    # via kl-ciie-portal
-django-anymail==15.2 \
-    --hash=sha256:65b26b1c99e6a09051b71b012ac4dfdd75a33aeb057315944dd9fb872cae57cf \
-    --hash=sha256:866ed547e9d3110210e6fad343a2311eead55dbd4d544195fb628d06ae25d737
     # via kl-ciie-portal
 django-environ==0.14.0 \
     --hash=sha256:8dbe8a57f0a540ab8abd6f54f230de5e99e3a2c9d797cb9caecb037bca3d47d8 \
@@ -282,9 +277,7 @@ gunicorn==27.0.1 \
 idna==3.20 \
     --hash=sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 \
     --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
-    # via
-    #   django-anymail
-    #   requests
+    # via requests
 lxml==6.2.1 \
     --hash=sha256:0089840a7c503e21c0aa8d460ab2c92086c54205bf2ff77007d14cf14a812c1c \
     --hash=sha256:03208ce61adece89b583a81e2ad3b87d8b3df6a716452bdbac7fb14281d16295 \
@@ -499,7 +492,7 @@ requests==2.34.2 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
     # via
     #   django-allauth
-    #   django-anymail
+    #   kl-ciie-portal
 segno==1.6.6 \
     --hash=sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7 \
     --hash=sha256:e60933afc4b52137d323a4434c8340e0ce1e58cec71439e46680d4db188f11b3
@@ -521,9 +514,7 @@ tzdata==2026.6 ; sys_platform == 'win32' \
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
     --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
-    # via
-    #   django-anymail
-    #   requests
+    # via requests
 whitenoise==6.12.0 \
     --hash=sha256:f723ebb76a112e98816ff80fcea0a6c9b8ecde835f8ddda25df7a30a3c2db6ad \
     --hash=sha256:fc5e8c572e33ebf24795b47b6a7da8da3c00cff2349f5b04c02f28d0cc5a3cc2

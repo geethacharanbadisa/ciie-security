@@ -46,6 +46,12 @@ def test_older_links_open_the_right_door(client, db, old, new):
     assert client.get(old)["Location"] == new
 
 
+def test_google_and_microsoft_have_addresses_only_with_a_key(client, db):
+    """There is no key while the tests run. Nothing leads there then, but somebody can type the address."""
+    for page in ("google/login/", "google/login/callback/", "microsoft/login/", "microsoft/login/callback/"):
+        assert client.get(f"/accounts/{page}").status_code == 404, page
+
+
 def test_someone_signed_in_already_goes_on(client, make_person):
     client.force_login(make_person())
     for name in ("signin", "signin_code"):

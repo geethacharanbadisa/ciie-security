@@ -1,4 +1,4 @@
-# One image for everything: the website, the optional worker and the backup command.
+# One image for everything: the website, the worker and the backup command.
 # Build:  docker build -t klciie-portal .
 ARG PYTHON_IMAGE=python:3.13-slim-trixie
 FROM ${PYTHON_IMAGE}

@@ -1,12 +1,11 @@
 [project]
 name = "kl-ciie-portal"
 version = "0.1.0"
-description = "KL-CIIE event portal: registration, passes, door check-in and results for one event a year"
+description = "KL-CIIE event portal: every event of the club, from signing up to the results and the report"
 requires-python = ">=3.13"
 dependencies = [
     "django>=5.2,<5.3",
     "django-allauth[socialaccount]>=65.22.1",
-    "django-anymail>=15.2",
     "django-environ>=0.14.0",
     "django-pghistory>=3.9.2",
     "gunicorn>=27.0.1",
@@ -15,6 +14,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "python-docx>=1.2",
     "reportlab>=5.1",
+    "requests>=2.32",
     "segno>=1.6.6",
     "whitenoise>=6.12.0",
 ]

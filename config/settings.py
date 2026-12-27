@@ -27,13 +27,6 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 SITE_URL = env("SITE_URL", default="http://localhost:8000").rstrip("/")
-# Render tells the app its own address; use it so a first deploy needs fewer settings.
-RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default="")
-if RENDER_EXTERNAL_HOSTNAME:
-    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
-    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
-    if "SITE_URL" not in env.ENVIRON:
-        SITE_URL = f"https://{RENDER_EXTERNAL_HOSTNAME}"
 
 INSTALLED_APPS = [
     "ops.apps.RepairsConfig",  # Django's admin
@@ -46,8 +39,6 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.socialaccount",
-    "allauth.socialaccount.providers.google",
-    "allauth.socialaccount.providers.microsoft",
     "pgtrigger",
     "pghistory",
     "people",
@@ -162,7 +153,6 @@ SESSION_COOKIE_SECURE = env.bool("SECURE_COOKIES", default=not DEBUG)
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
-SECURE_REDIRECT_EXEMPT = [r"^ops/healthz/$"]
 SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
@@ -206,81 +196,50 @@ SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
 SOCIALACCOUNT_ONLY = False
 
+# Each of these two is there only once its client ID is set. Whether its button shows is a switch of the website (ops/switches.py).
+SOCIALACCOUNT_PROVIDERS = {}
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", default="")
-MICROSOFT_CLIENT_ID = env("MICROSOFT_CLIENT_ID", default="")
-KL_MICROSOFT_TENANT_ID = env("KL_MICROSOFT_TENANT_ID", default="")
-
-SOCIALACCOUNT_PROVIDERS = {
-    "google": {
-        "APPS": (
-            [
-                {
-                    "client_id": GOOGLE_CLIENT_ID,
-                    "secret": env("GOOGLE_CLIENT_SECRET", default=""),
-                    "key": "",
-                }
-            ]
-            if GOOGLE_CLIENT_ID
-            else []
-        ),
+if GOOGLE_CLIENT_ID:
+    INSTALLED_APPS.append("allauth.socialaccount.providers.google")
+    SOCIALACCOUNT_PROVIDERS["google"] = {
+        "APPS": [{"client_id": GOOGLE_CLIENT_ID, "secret": env("GOOGLE_CLIENT_SECRET", default=""), "key": ""}],
         "SCOPE": ["profile", "email"],
         "AUTH_PARAMS": {"prompt": "select_account"},
-        # Google confirms the address, so a Google login may join an existing
-        # person with the same verified email (brief B6).
+        # Google confirms the address, so a Google login may join an existing person with the same verified email.
         "EMAIL_AUTHENTICATION": True,
         "EMAIL_AUTHENTICATION_AUTO_CONNECT": True,
-    },
-    "microsoft": {
-        "APPS": (
-            [
-                {
-                    "client_id": MICROSOFT_CLIENT_ID,
-                    "secret": env("MICROSOFT_CLIENT_SECRET", default=""),
-                    "key": "",
-                    # A specific tenant ID lets only KL accounts sign in.
-                    "settings": {"tenant": KL_MICROSOFT_TENANT_ID or "organizations"},
-                }
-            ]
-            if MICROSOFT_CLIENT_ID
-            else []
-        ),
+    }
+MICROSOFT_CLIENT_ID = env("MICROSOFT_CLIENT_ID", default="")
+KL_MICROSOFT_TENANT_ID = env("KL_MICROSOFT_TENANT_ID", default="")
+if MICROSOFT_CLIENT_ID:
+    INSTALLED_APPS.append("allauth.socialaccount.providers.microsoft")
+    SOCIALACCOUNT_PROVIDERS["microsoft"] = {
+        "APPS": [{
+            "client_id": MICROSOFT_CLIENT_ID, "secret": env("MICROSOFT_CLIENT_SECRET", default=""), "key": "",
+            "settings": {"tenant": KL_MICROSOFT_TENANT_ID or "organizations"},  # a specific tenant ID lets only KL accounts sign in
+        }],
         "SCOPE": ["User.Read"],
-    },
-}
+    }
 
 # --- KL-specific rules -------------------------------------------------------
 KL_EMAIL_DOMAINS = [d.lower() for d in env.list("KL_EMAIL_DOMAINS", default=["kluniversity.in"])]
-# KL addresses appear to be the student ID plus the KL domain (brief B6, to verify).
+# KL addresses are the student ID plus the KL domain.
 KL_STUDENT_ID_PATTERN = env("KL_STUDENT_ID_PATTERN", default=r"^\d{8,12}$")
-# How a KL ID typed at the walk-in desk becomes an email (to verify with KL).
+# How a KL ID that somebody types becomes an email.
 KL_STUDENT_EMAIL_FORMAT = env("KL_STUDENT_EMAIL_FORMAT", default="{id}@kluniversity.in")
 
 CLUB_NAME = env("CLUB_NAME", default="KL-CIIE")
 CLUB_CONTACT_EMAIL = env("CLUB_CONTACT_EMAIL", default="klciie@kluniversity.in")
 
 # --- Email -------------------------------------------------------------------
-# EMAIL_URL examples: consolemail://  or  smtp+tls://user:app-password@smtp.gmail.com:587
+# The Gmail API sends the emails once GMAIL_REFRESH_TOKEN is set; the token comes from `manage.py gmail_authorize`. Without it EMAIL_URL
+# says how: consolemail:// prints them, smtp+tls://user:password@smtp.example.com:587 takes any mail server.
 _email = env.email_url("EMAIL_URL", default="consolemail://")
 EMAIL_BACKEND = _email["EMAIL_BACKEND"]
 for _key in ("EMAIL_HOST", "EMAIL_PORT", "EMAIL_HOST_USER", "EMAIL_HOST_PASSWORD", "EMAIL_USE_TLS", "EMAIL_USE_SSL"):
     if _key in _email:
         globals()[_key] = _email[_key]
-# SMTP by separate settings (for example an Outlook mailbox: smtp.office365.com, port 587, TLS),
-# used when EMAIL_HOST is set. Keeps a password with special characters out of a URL.
-if env("EMAIL_HOST", default=""):
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = env("EMAIL_HOST")
-    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
-    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-    EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=30)
-# Free hosts often block SMTP ports; an HTTPS sending API avoids that.
-ANYMAIL_ESP = env("ANYMAIL_ESP", default="")  # e.g. brevo, resend, postmark
-if ANYMAIL_ESP:
-    EMAIL_BACKEND = f"anymail.backends.{ANYMAIL_ESP}.EmailBackend"
-    ANYMAIL = {f"{ANYMAIL_ESP.upper()}_API_KEY": env("ANYMAIL_API_KEY", default="")}
-# Gmail API over HTTPS, for hosts where Gmail's SMTP sign-in is refused. Token from `manage.py gmail_authorize`.
+EMAIL_TIMEOUT = 30  # seconds: a mail server that doesn't answer never holds up the queue
 GMAIL_CLIENT_ID = env("GMAIL_CLIENT_ID", default="")
 GMAIL_CLIENT_SECRET = env("GMAIL_CLIENT_SECRET", default="")
 GMAIL_REFRESH_TOKEN = env("GMAIL_REFRESH_TOKEN", default="")
@@ -300,8 +259,6 @@ MAIL_SINGLE_RESERVE = env.int("MAIL_SINGLE_RESERVE", default=50)
 MAIL_RATE_PER_MINUTE = env.int("MAIL_PER_MINUTE_CAP", default=env.int("MAIL_RATE_PER_MINUTE", default=20))
 # Codes go faster, because people are waiting for them: the Gmail API takes 60 emails a minute from one account.
 MAIL_CODES_PER_MINUTE = env.int("MAIL_CODES_PER_MINUTE", default=50 if GMAIL_REFRESH_TOKEN else MAIL_RATE_PER_MINUTE)
-# Secret for /ops/tick/, which free schedulers can call to send queued mail.
-OPS_TICK_TOKEN = env("OPS_TICK_TOKEN", default="")
 
 # --- Backups -----------------------------------------------------------------
 # Comma-separated rclone remotes, e.g. "gdrive:klciie-backups,onedrive:klciie-backups"
