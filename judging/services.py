@@ -1,15 +1,36 @@
-"""Opening and closing a round, showing the teams their marks, and the marks themselves: given by a judge, changed or opened
-again by someone who may, with the reason on record."""
+"""The first rounds of an event, opening and closing a round, showing the teams their marks, and the marks themselves: given by a
+judge, changed or opened again by someone who may, with the reason on record."""
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .models import STAR_SCALE, Assignment, MarkChange, Score
+from events.models import Event
+
+from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, Score
+from .rubric import copy_rubric, set_total
 from .selectors import rounds_ahead
 
 
 # --- Rounds and marks ---------------------------------------------------------
+
+
+@transaction.atomic
+def set_up_rounds(event, names=(), lines=(), *, same_as=None) -> list[Round]:
+    """The first rounds of an event: with these names, each with the same lines on its mark sheet (the values of a Criterion), or
+    else the same rounds as at another event. The first one opens by itself when the event starts. If somebody else was quicker,
+    the rounds that they made stay as they are."""
+    Event.objects.select_for_update(no_key=True).get(pk=event.pk)
+    if event.rounds.exists():
+        return list(event.rounds.all())
+    if same_as:
+        copy_rubric(same_as, event)
+    for position, name in enumerate(names if not same_as else (), start=1):
+        round_ = Round.objects.create(event=event, name=name, position=position)
+        Criterion.objects.bulk_create(Criterion(round=round_, position=n, **line) for n, line in enumerate(lines, start=1))
+        set_total(round_)
+    event.rounds.filter(pk=event.rounds.first().pk).update(opens_at=event.starts_at)
+    return list(event.rounds.all())
 
 
 def open_round_now(round_):
@@ -101,7 +122,7 @@ def save_ratings(assignment, ratings: dict, remarks: str, submit: bool, extras: 
     if assignment.is_submitted:
         raise MarkingClosed("These marks are already submitted. Ask an admin if something needs changing.")
     if not assignment.round.is_open():
-        raise MarkingClosed(f"Marking for {assignment.round} is closed.")
+        raise MarkingClosed(f"{assignment.round} is closed.")
     _check_ratings(assignment, ratings)
     is_new = _put_ratings(assignment, ratings)
     if submit:

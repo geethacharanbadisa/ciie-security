@@ -6,6 +6,7 @@ page that changes the marks of a judge is the same for all.
 """
 
 from collections import defaultdict
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -15,6 +16,7 @@ from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -25,9 +27,12 @@ from access.selectors import event_for
 from teams.models import team_number_order
 
 from . import allocation, rubric, services
-from .forms import ChangeMarksForm, RoundForm, ShareOutForm, SheetsForm, mark_sheet
+from .forms import ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
 from .models import Assignment, Round
-from .selectors import chosen_round, deciding_rounds, events_to_copy_from, missing_sheets, ranking, rounds_with_counts, standings
+from .ready_made import lines_to_start_with, usual_lines
+from .selectors import (
+    chosen_round, deciding_rounds, events_with_rounds_for, missing_sheets, ranking, rounds_with_counts, standings,
+)
 
 
 def _event(request, slug, right=RUN_EVENT, block="judges"):
@@ -53,22 +58,32 @@ def rounds(request, slug):
     if event.is_hackathon:
         return redirect("hackathon_manage_rounds", slug)
     rights, rows = Rights(request.user, event), rounds_with_counts(event)
-    if request.method == "POST":
-        return _use_those_of_another(request, event, rights)
+    if not rows and rights.can("edit_rounds"):
+        return _set_up(request, event, rights)
+    if request.method == "POST":  # somebody else was quicker with the first page
+        return redirect("event_rounds", slug)
     return render(request, "judging/rounds.html", {
         "event": event, "can": rights, "rounds": rows, "may_add": rights.can("edit_rounds") and _may_add_a_round(event, rows),
         "stops_teams": rubric.eliminating(event),
-        "others": events_to_copy_from(event, request.user).exclude(rounds=None) if not rows and rights.can("manage_fields") else [],
     })
 
 
-def _use_those_of_another(request, event, rights):
-    """The rounds and mark sheets of another event, used here too."""
-    if not rights.can("manage_fields"):
-        raise PermissionDenied
-    source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
-    rubric.copy_rubric(source, event)
-    messages.success(request, f"The rounds and mark sheets are the same as at {source.title} now. You can change them here.")
+def _set_up(request, event, rights):
+    """While there is no round yet: two questions, and their answers make the rounds and the mark sheets."""
+    form = SetUpForm(request.POST if request.method == "POST" else None, event=event, makes_sheets=rights.can("manage_fields"),
+                     others=events_with_rounds_for(event, request.user))
+    if request.method != "POST" or not form.is_valid():
+        return render(request, "judging/set_up.html", {"event": event, "form": form, "is_on": event.starts_at <= timezone.now()})
+    looks_at, often = form.cleaned_data.get("looks_at"), form.cleaned_data.get("often")
+    if looks_at == form.SAME:
+        rounds = services.set_up_rounds(event, same_as=form.cleaned_data["source"])
+    else:
+        names = ["First look", "Final"] if often == 2 else ["Judging"]
+        rounds = services.set_up_rounds(event, names, usual_lines(event) if looks_at == form.USUAL else ())
+    if looks_at == form.OWN:
+        return redirect(f"{reverse('event_round', args=[event.slug, rounds[0].pk])}?own=1")
+    when = "now" if rounds[0].state == "open" else "as soon as the event starts"
+    messages.success(request, f"Done. The judges can give marks {when}." if looks_at else "Done. Now an admin makes the mark sheet.")
     return redirect("event_rounds", event.slug)
 
 
@@ -91,8 +106,10 @@ def round_page(request, slug, pk=None):
     if request.method == "POST" and request.POST.get("action") == "unlock" and locked:
         return _unlock(request, rights, round_)
     may_change_sheet = rights.can("manage_fields") and not locked
+    has_sheet = pk is not None and round_.criteria.exists()
+    start = [] if has_sheet or "own" in request.GET else lines_to_start_with(round_)
     form = RoundForm(request.POST or None, instance=round_, for_judges=may_change_sheet, releases=rights.can("publish"))
-    sheet = mark_sheet(round_, request.POST or None) if may_change_sheet else None
+    sheet = mark_sheet(round_, request.POST or None, start) if may_change_sheet else None
     if request.method == "POST" and form.is_valid() and (sheet is None or sheet.is_valid()):
         try:
             _save_round(form, sheet)
@@ -103,7 +120,8 @@ def round_page(request, slug, pk=None):
         return redirect("event_rounds", slug)
     return render(request, "judging/round.html", {
         "event": event, "can": rights, "round": round_, "form": form, "sheet": sheet, "locked": locked,
-        "together": round_.out_of if pk else 0, "may_delete": bool(pk) and not round_.assignments.exists(),
+        "together": plain_number(round_.out_of if has_sheet else sum((line["max_marks"] for line in start), Decimal(0))), "start": start,
+        "before": rubric.previous_round(round_), "may_delete": bool(pk) and not round_.assignments.exists(),
     })
 
 

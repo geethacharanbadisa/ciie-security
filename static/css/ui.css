@@ -312,10 +312,12 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 /* A short box for each round, next to each other: judging/mark_sheets.html */
 .share-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-100); align-items: end; }
 
-/* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, a new team, and how
-   much each round counts */
+/* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, a new team, how much
+   each round counts, and the event whose rounds are used again */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
 form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
 form:has([name="team-lead"]):not(:has([name="team-lead"][value="yes"]:checked)) .team-boxes { display: none; }
 form:has([name="all_rounds_count"][value="False"]:checked) .shares { display: none; }
+form:has([name="looks_at"]):not(:has([name="looks_at"][value="same"]:checked)) .field:has([name="source"]) { display: none; }
+form:has([name="looks_at"][value="same"]:checked) .field:has([name="often"]) { display: none; }

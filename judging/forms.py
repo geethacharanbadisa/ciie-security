@@ -3,11 +3,13 @@
 from decimal import Decimal
 
 from django import forms
+from django.utils.text import capfirst, get_text_list
 
 from events.fields import MomentInput, with_a_line
 
 from . import rubric
 from .models import STAR_SCALE, Criterion, Round, RubricSettings, marks_for_rating
+from .ready_made import MARKS, usual_lines
 
 
 def plain_number(value):
@@ -16,6 +18,41 @@ def plain_number(value):
 
 
 # --- For those who prepare the judging ---------------------------------------------------------------
+
+
+class SetUpForm(forms.Form):
+    """Two questions that make the first rounds of an event, each with its mark sheet."""
+
+    USUAL, SAME, OWN = "usual", "same", "own"
+
+    looks_at = forms.ChoiceField(label="What do the judges look at?", widget=forms.RadioSelect, initial=USUAL)
+    source = forms.ModelChoiceField(label="Which event?", queryset=None, required=False, empty_label="Choose an event")
+    often = forms.TypedChoiceField(
+        label="How often do they look at the teams?", required=False, coerce=int, empty_value=0, initial=2, widget=forms.RadioSelect, choices=[
+            (1, with_a_line("Once", "Every team in one round, and the best marks win.")),
+            (2, with_a_line("Twice", "First all the teams, and then the best of them in a final."))])
+
+    def __init__(self, *args, event, others, makes_sheets: bool, **kwargs):
+        """others: the events whose rounds can be used here too. makes_sheets: whether this person may say what is on a mark sheet."""
+        super().__init__(*args, **kwargs)
+        things = get_text_list([line["label"][0].lower() + line["label"][1:] for line in usual_lines(event)], "and")
+        looks_at = [(self.USUAL, with_a_line("The usual things", f"{capfirst(things)}, each out of {MARKS}.")),
+                    (self.SAME, with_a_line("The same as at another event", "With the same rounds.")),
+                    (self.OWN, with_a_line("Our own list", "You write it on the next page."))]
+        self.fields["looks_at"].choices = [choice for choice in looks_at if others or choice[0] != self.SAME]
+        self.fields["source"].queryset, self.fields["source"].one_of_several = others, True
+        for name, asked in (("looks_at", makes_sheets), ("source", makes_sheets and others), ("often", event.has("rounds"))):
+            if not asked:
+                del self.fields[name]
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("looks_at") == self.SAME:
+            if not cleaned.get("source") and not self["source"].errors:
+                self.add_error("source", "Choose the event.")
+        elif "often" in self.fields and not cleaned.get("often") and not self["often"].errors:
+            self.add_error("often", "Choose one.")
+        return cleaned
 
 
 class RoundForm(forms.ModelForm):
@@ -112,19 +149,24 @@ class LineForm(forms.ModelForm):
         labels = {"label": "What they look at", "max_marks": "Out of", "description": "What it means",
                   "strong_text": "A strong team", "weak_text": "A weak team"}
         help_texts = {"description": ""}
-        widgets = {"strong_text": forms.Textarea(attrs={"rows": 2}), "weak_text": forms.Textarea(attrs={"rows": 2})}
+        widgets = dict.fromkeys(["description", "strong_text", "weak_text"], forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.initial["max_marks"] = Decimal(plain_number(self.instance.max_marks) or 10)
+        self.initial["max_marks"] = Decimal(plain_number(self.initial.get("max_marks")) or 10)
         self.fields["max_marks"].widget.attrs.update({"step": "any", "min": "1", "data-line-marks": True})
 
     def explains(self) -> list:
         return [self[name] for name in ("description", "strong_text", "weak_text")]
 
     @property
-    def is_explained(self) -> bool:
-        return any(field.value() or field.errors for field in self.explains())
+    def explained(self) -> str:
+        """The first words of it that are there."""
+        return next((field.value() for field in self.explains() if field.value()), "")
+
+    @property
+    def is_explained_wrongly(self) -> bool:
+        return any(field.errors for field in self.explains())
 
 
 class BaseCriterionFormSet(forms.BaseInlineFormSet):
@@ -151,11 +193,12 @@ class BaseMarkSheet(BaseCriterionFormSet):
         return super().save(commit)
 
 
-def mark_sheet(round_, data=None) -> BaseMarkSheet:
-    """The lines of this round's mark sheet, with a few empty ones for a new sheet and one for a sheet that has some."""
+def mark_sheet(round_, data=None, start=()) -> BaseMarkSheet:
+    """The lines of this round's mark sheet and an empty one. start: the lines that a new sheet has at first, as values for a
+    LineForm. Without them it has a few empty ones."""
     has_lines = bool(round_.pk) and round_.criteria.exists()
-    make = forms.inlineformset_factory(Round, Criterion, form=LineForm, formset=BaseMarkSheet, extra=1 if has_lines else 3)
-    return make(data, instance=round_, prefix="line")
+    make = forms.inlineformset_factory(Round, Criterion, form=LineForm, formset=BaseMarkSheet, extra=1 if has_lines else len(start) or 3)
+    return make(data, instance=round_, prefix="line", initial=None if data else start)
 
 
 class SheetsForm(forms.ModelForm):

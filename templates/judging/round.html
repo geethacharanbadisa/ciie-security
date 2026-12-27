@@ -19,7 +19,7 @@ nothing when this person may not change them.{% endcomment %}
 
     <h2 class="heading-5 mt-4">The mark sheet</h2>
     {% if sheet %}
-    <p class="text-secondary">What do the judges look at, and how many marks is each thing worth? They give every team 1 to 5 stars for it, and the website works out the marks.</p>
+    <p class="text-secondary">What do the judges look at, and how many marks is each thing worth? They give every team 1 to 5 stars for it, and the website works out the marks.{% if start %} {% if before %}These lines are the same as in {{ before.name }}.{% else %}These lines are the usual ones.{% endif %} Change what you like.{% endif %}</p>
     {{ sheet.management_form }}
     {% for error in sheet.non_form_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
     <div data-lines="{{ sheet.prefix }}">{% for line in sheet %}{% include "judging/_sheet_line.html" %}{% endfor %}</div>

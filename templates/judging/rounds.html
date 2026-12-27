@@ -53,18 +53,8 @@
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="star-four" %}</div>
   <h2>No round yet</h2>
-  <p>{% if "rounds" in event.blocks %}Most events need one or two.{% else %}This event has one.{% endif %} You say when the judges give marks and what they look at.</p>
-  {% if may_add %}<a class="btn btn-primary" href="{% url 'event_round_add' event.slug %}">Add the first round</a>{% endif %}
+  <p>An organiser who can change the rounds sets the judging up here.</p>
 </div>
-{% if others %}
-<form method="post" class="form-card">{% csrf_token %}
-  <label class="form-label" for="source">Or take the rounds and mark sheets of another event</label>
-  <div class="box-and-button">
-    <select class="form-select" id="source" name="source">{% for other in others %}<option value="{{ other.pk }}">{{ other.title }}</option>{% endfor %}</select>
-    <button class="btn btn-quiet" type="submit">Use them here</button>
-  </div>
-</form>
-{% endif %}
 {% endif %}
 </div>
 {% endblock %}

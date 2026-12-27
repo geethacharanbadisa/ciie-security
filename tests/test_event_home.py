@@ -134,7 +134,7 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
 
     assert stands() == ("No judges yet.", "Add a judge", page("event_people"))
     judge = give_job(event, make_person(), Job.JUDGE)[0]
-    assert stands()[1:] == ("Add a round", page("event_round_add"))
+    assert stands() == ("What do the judges look at, and how often?", "Set up the judging", page("event_rounds"))
     round_ = Round.objects.create(event=event, name="Final")
     assert stands() == ("Final has no mark sheet yet.", "Make the mark sheet", page("event_round", round_.pk))
     Criterion.objects.create(round=round_, label="Idea", max_marks=10)

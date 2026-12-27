@@ -116,7 +116,7 @@ def test_a_round_that_is_not_open(today, judge, my_teams, page_of):
     give_marks(first)
     close_round_now(round_)
     page = my_teams()
-    assert "Marking for First look is closed." in page and "1 of your teams has no marks from you." in page and "Give marks" not in page
+    assert "First look is closed." in page and "1 of your teams has no marks from you." in page and "Give marks" not in page
 
 
 def test_the_page_shows_the_round_that_needs_marks(today, judge, my_teams):
@@ -190,7 +190,7 @@ def test_a_line_without_stars_keeps_what_it_has(sheet, send):
 def test_why_marks_are_not_saved(client, today, sheet, send, judge_at):
     close_round_now(sheet.round)
     answer = send(4, 4)
-    assert answer.status_code == 409 and answer.json() == {"why": "Marking for Final is closed.", "is_submitted": False}
+    assert answer.status_code == 409 and answer.json() == {"why": "Final is closed.", "is_submitted": False}
     open_round_now(sheet.round)
     give_marks(sheet)
     answer = send(1, 1)

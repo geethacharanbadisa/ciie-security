@@ -91,6 +91,12 @@ def events_to_copy_from(event, person):
     return Event.objects.with_block("judges").filter(known).exclude(pk=event.pk).order_by("-starts_at")
 
 
+def events_with_rounds_for(event, person):
+    """Those of them whose rounds can be used at this one: some events have just one round."""
+    others = events_to_copy_from(event, person).alias(many=Count("rounds"))
+    return others.filter(many__gt=0) if event.has("rounds") else others.filter(many=1)
+
+
 @dataclass
 class Standing:
     """How one team did in a round: the mark sheets of its judges, and what those that are in come to."""

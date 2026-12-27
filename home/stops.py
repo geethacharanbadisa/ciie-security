@@ -220,8 +220,10 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
     judges, rounds = event.jobs.judges().active().count(), list(event.rounds.prefetch_related("criteria"))
     if not judges:
         return "No judges yet.", ["add_judges"], _to("hackathon_manage_faculty_add" if event.is_hackathon else "event_people", event), "Add a judge"
-    if not rounds:
+    if not rounds and event.is_hackathon:
         return "No round yet: what the judges look at, and when they give marks.", ["edit_rounds"], _to("event_round_add", event), "Add a round"
+    if not rounds:
+        return "What do the judges look at, and how often?", ["edit_rounds"], _to("event_rounds", event), "Set up the judging"
     for round_ in rounds:
         if not round_.criteria.all():
             return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],

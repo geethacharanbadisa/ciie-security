@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% comment %}The judging of an event that has no round yet, in two questions. form: the questions that this person can answer.{% endcomment %}
+{% block title %}Set up the judging · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  {% include "home/_back.html" %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Set up the judging</h1>
+      <p>The judges look at their teams and give each one 1 to 5 stars for a few things. The website turns the stars into marks.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>
+    {% csrf_token %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    {% if not form.looks_at %}<p>What the judges look at is up to an admin, who makes the mark sheet.</p>{% endif %}
+    <p class="text-secondary">The judges can start {% if is_on %}right away{% else %}when the event does, on {{ event.starts_at|date:"D j M, g:i A" }}{% endif %}. You can change all of this later.</p>
+    <button class="btn btn-primary btn-lg w-100" type="submit">Set it up</button>
+  </form>
+</div>
+{% endblock %}
