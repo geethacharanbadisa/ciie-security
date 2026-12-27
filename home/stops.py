@@ -253,13 +253,16 @@ def _times(event, rights) -> Stop | None:
         stop.says = "No times yet. They come after the first round is made."
         return stop
     times, rest = list(times_in(event, round_)), without_a_time(event, round_)
+    is_over = event.is_over or (round_ is not None and round_.state == "closed")
     if times:
         stop.says = f"{f'{round_}: ' if round_ else ''}{_how_many(len(times), 'team')}, from {moment(times[0].starts_at)}."
         if rest:
             stop.says += f" {_how_many(len(rest), 'team has', 'teams have')} no time."
+    elif is_over:
+        stop.says = f"{round_ or 'This event'} had no times."
     elif rest and rights.can("edit_teams"):
         stop.url, stop.button = _to("event_times_give", event), "Give every team a time"
-    stop.missing = bool(rest) and not event.is_over and not event.is_hackathon
+    stop.missing = bool(rest) and not is_over and not event.is_hackathon
     return stop
 
 

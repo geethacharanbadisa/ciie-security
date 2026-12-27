@@ -319,6 +319,14 @@ def test_giving_the_times_and_seeing_them(first_round, teams, judge_of, organise
     assert "Give them new times" in again and "New ones take their place." in again
 
 
+def test_a_round_that_is_over_asks_for_no_times(first_round, teams, organiser, page_of):
+    first_round.opens_at = timezone.now() - timedelta(hours=2)
+    first_round.closes_at = timezone.now() - timedelta(hours=1)
+    first_round.save()
+    page = page_of(organiser, "event_home", first_round.event.slug)
+    assert "First pitch had no times." in page and "Give every team a time" not in page and "See the times" in page
+
+
 @pytest.mark.parametrize("answers, why", [
     ({"start": ""}, "This field is required."),
     ({"minutes": "0"}, "Ensure this value is greater than or equal to 1."),
