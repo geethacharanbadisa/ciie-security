@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% comment %}One person's account. way_in: people/logins.py; may_change: whether this admin may change the account; own_password: why no new password is made for
+them, if so; level, level_says: what they may do; details: [(label, value)]; at_events: their jobs and places; emails: the last ones to them, and
+has_more_emails.{% endcomment %}
+{% block title %}{{ person.display_name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'admin_people' %}">{% include "ui/icon.html" with name="arrow-left" %}People</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ person.get_kind_display }}</span>
+      <h1 class="heading-3">{{ person.display_name }}{% if is_you %} (you){% endif %}</h1>
+      <p>{% if person.source == "signup" %}Made this account{% elif person.source == "walk_in" %}Added at the door{% else %}Added by the organisers{% endif %} on {{ person.date_joined|date:"j M Y" }}.</p>
+    </div>
+  </header>
+
+  <section class="panel mb-3{% if not way_in.is_open %} is-wrong{% endif %}" aria-labelledby="way-in">
+    <h2 class="panel-title" id="way-in">{% include "ui/icon.html" with name="sign-in" %}{% if way_in.is_open %}They can sign in{% else %}They can't sign in{% endif %}</h2>
+    <p class="mb-1">{{ way_in.says }}</p>
+    <p class="caption-2 text-secondary">{% if person.last_login %}Last signed in on {{ person.last_login|date:"j M Y, g:i A" }}.{% else %}They have never signed in.{% endif %}</p>
+    {% if may_change or not own_password %}
+    <form class="d-flex flex-wrap gap-2" method="post" action="{% url 'admin_person_do' person.pk %}">{% csrf_token %}
+      {% if way_in.helps == "on" and may_change %}<button class="btn btn-primary" type="submit" name="do" value="on">Switch it on</button>
+      {% elif way_in.helps == "unlock" %}<button class="btn btn-primary" type="submit" name="do" value="unlock">Unlock it</button>
+      {% elif way_in.helps == "email" and may_change %}<a class="btn btn-primary" href="{% url 'admin_person_details' person.pk %}">Add an email</a>
+      {% elif way_in.helps == "send" and not own_password %}<button class="btn {% if way_in.is_open %}btn-quiet{% else %}btn-primary{% endif %}" type="submit" name="do" value="send">Email them a password</button>{% endif %}
+    </form>
+    {% if person.is_active and not own_password %}
+    <details class="mt-3"><summary>No email reaches them?</summary>
+      <p class="mt-2 mb-2">Make a password here and read it out, or write it down for them. It works for 7 days, and a password they have now stops working.</p>
+      <form method="post" action="{% url 'admin_person_do' person.pk %}" onsubmit="return confirm('Make a new password for {{ person.display_name|escapejs }}? The one they have stops working.');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit" name="do" value="show">Make a password</button></form>
+    </details>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="panel mb-3" aria-labelledby="details">
+    <div class="side-by-side mb-3">
+      <h2 class="panel-title mb-0" id="details">{% include "ui/icon.html" with name="user" %}Details</h2>
+      {% if may_change %}<a class="btn btn-quiet btn-sm" href="{% url 'admin_person_details' person.pk %}">Change</a>{% endif %}
+    </div>
+    <dl class="detail-list mb-0">{% for label, value in details %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% empty %}<div><dd>Nothing but the name yet.</dd></div>{% endfor %}</dl>
+  </section>
+
+  <section class="panel mb-3" aria-labelledby="at-events">
+    <h2 class="panel-title" id="at-events">{% include "ui/icon.html" with name="calendar" %}At events</h2>
+    {% if at_events %}<ul class="said">{% for line in at_events %}<li class="side-by-side"><span>{{ line.event.title }}<small>{{ line.event.starts_at|date:"j M Y" }}</small></span>{% if line.url %}<a href="{{ line.url }}">{{ line.says }}</a>{% else %}<span class="text-secondary">{{ line.says }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="mb-0 text-secondary">Nothing yet.</p>{% endif %}
+  </section>
+
+  {% if emails %}
+  <section class="panel mb-3" aria-labelledby="emails">
+    <h2 class="panel-title" id="emails">{% include "ui/icon.html" with name="mail" %}The last emails to them</h2>
+    <ul class="said">{% for email in emails %}<li class="side-by-side"><span><a href="{% url 'admin_email' email.pk %}">{{ email.title }}</a></span>{% include "mailer/_state.html" %}</li>{% endfor %}</ul>
+    {% if has_more_emails %}<p class="mt-3 mb-0"><a href="{% url 'admin_emails' %}?q={{ person.email|default:person.full_name|urlencode }}">All emails to them</a></p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="panel mb-3" aria-labelledby="level">
+    <div class="side-by-side">
+      <div><h2 class="panel-title" id="level">{% include "ui/icon.html" with name="shield" %}{% if level == "jobs" %}Not an admin{% else %}{{ level.label }}{% endif %}</h2><p class="mb-0 text-secondary">{{ level_says }}</p></div>
+      {% if user.is_superuser and not is_you %}<a class="btn btn-quiet btn-sm" href="{% url 'admin_person_level' person.pk %}">Change</a>{% endif %}
+    </div>
+  </section>
+
+  <p class="link-row mt-4"><a href="{% url 'admin_changes_of' 'people.person' person.pk %}">{% include "ui/icon.html" with name="clock" %}What changed about them</a><a href="{% url 'admin_changes' %}?who={{ person.pk }}">{% include "ui/icon.html" with name="clock" %}What they changed</a></p>
+  {% if person.is_active and may_change and not is_you %}
+  <form class="mt-4" method="post" action="{% url 'admin_person_do' person.pk %}" onsubmit="return confirm('Switch off the account of {{ person.display_name|escapejs }}? They can\'t sign in any more. Everything else stays, and you can switch it on again.');">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit" name="do" value="off">Switch this account off</button></form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% comment %}Everybody's account. page: the people on this page of the list; lists, show: ui/list_tabs.html; admins: the ids of those who are one; query: what was searched for.{% endcomment %}
+{% block title %}People{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'admin_home' %}">{% include "ui/icon.html" with name="arrow-left" %}Admin</a>
+<header class="tool-head">
+  <div>
+    <h1 class="heading-3">People</h1>
+    <p>Everyone who has an account, or was added by somebody. Open one to correct it, or to help them sign in.</p>
+  </div>
+  <a class="btn btn-ink" href="{% url 'admin_person_add' %}{% if query %}{% querystring q=query show=None page=None %}{% endif %}">{% include "ui/icon.html" with name="plus" %}Add someone</a>
+</header>
+{% include "admins/_find.html" %}
+{% include "ui/list_tabs.html" with what="Which people" %}
+{% if page.object_list %}
+<ul class="names mb-4">
+  {% for person in page %}
+  <li>
+    <a class="place-who" href="{% url 'admin_person' person.pk %}" data-testid="person">
+      <span class="place-text">
+        <span class="tick-name">{{ person.display_name }}<small>{% if person.is_faculty %}{{ person.employee_id }}{% else %}{{ person.student_id }}{% endif %}{% if person.email and person.email != person.display_name %}{% if person.student_id or person.employee_id %} · {% endif %}{{ person.email }}{% endif %}</small></span>
+        <span class="place-tags">{% if not person.is_active %}<span class="tag tag-red">Switched off</span>{% endif %}{% if person.pk in admins %}<span class="tag tag-ink">Admin</span>{% endif %}{% if person.is_faculty %}<span class="tag tag-blue">Faculty</span>{% endif %}</span>
+      </span>
+      {% include "ui/icon.html" with name="arrow-right" %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% include "ui/pager.html" with what="people" %}
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2>{% if query %}Nobody found for "{{ query }}"{% else %}Nobody is on this list{% endif %}</h2>
+  {% if query %}<p>Try only a part of the name, the ID number or the email.</p>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

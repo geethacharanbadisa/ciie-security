@@ -3,7 +3,6 @@
 from datetime import timedelta
 
 import pytest
-from django.urls import reverse
 from django.utils import timezone
 
 from access.models import EventJob
@@ -230,17 +229,8 @@ def test_a_fault_at_one_event_does_not_stop_the_others(pitching, make_event, pla
 def test_the_worker_looks_once_a_minute(pitching, place_of, monkeypatch):
     now, worker = timezone.localtime(pitching.starts_at).replace(hour=16, minute=59, second=30) - timedelta(days=1), Command()
     place_of(pitching, "Asha Rao")
-    worker.letters_from = now
+    worker.started_at = worker.next_minute = now
     for seconds, queued in ((0, 0), (45, 0), (60, 1), (65, 1)):
         monkeypatch.setattr(timezone, "now", lambda moment=now + timedelta(seconds=seconds): moment)
-        worker._maybe_letters()
+        worker.round()
         assert OutboxEmail.objects.count() == queued, seconds
-
-
-def test_a_scheduler_can_do_it_where_there_is_no_worker(pitching, place_of, settings, client, monkeypatch):
-    settings.OPS_TICK_TOKEN = "secret-token"
-    place_of(pitching, "Asha Rao")
-    evening = timezone.localtime(pitching.starts_at).replace(hour=17) - timedelta(days=1)
-    monkeypatch.setattr(timezone, "now", lambda: evening)
-    assert client.post(reverse("ops_tick"), headers={"X-Tick-Token": "wrong"}).status_code == 403 and not OutboxEmail.objects.exists()
-    assert client.post(reverse("ops_tick"), headers={"X-Tick-Token": "secret-token"}).json() == {"emails_tried": 1, "queued": 0}

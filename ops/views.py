@@ -1,70 +1,31 @@
-import hmac
-from datetime import timedelta
+"""The switches of the website, for admins."""
 
-from django.conf import settings
-from django.contrib.admin.views.decorators import staff_member_required
-from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
-from django.shortcuts import render
-from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
+from django.contrib import messages
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.text import get_text_list
+from django.views.decorators.cache import never_cache
 
-from attendance.models import Presence
-from checkin.models import ScanLog
-from mailer.models import OutboxEmail
-from mailer.selectors import failed_lately, stuck, used_for
-from mailer.services import current_budget, send_pending
-from notices.clock import send_what_is_due
+from people.decorators import admins_only
 
-from .models import BackupRun
+from .forms import SwitchesForm
+from .models import SiteSettings
+from .switches import not_as_usual
 
 
-def healthz(request):
-    return HttpResponse("ok", content_type="text/plain")
-
-
-@staff_member_required
-def status(request):
-    if not request.user.is_portal_admin:
-        raise PermissionDenied
-    now = timezone.now()
-    hour_ago = now - timedelta(hours=1)
-    last_good = BackupRun.objects.filter(ok=True).first()
-    outbox = OutboxEmail.objects
-    context = {
-        "now": now,
-        "budget": current_budget(),
-        "cap": settings.MAIL_DAILY_CAP,
-        "reserve": settings.MAIL_CODE_RESERVE,
-        "used_for": used_for(),
-        "queued": outbox.filter(status=OutboxEmail.Status.QUEUED).count(),
-        "failed": failed_lately().count(),
-        "stuck": stuck().count(),
-        "codes_last_hour": outbox.filter(kind=OutboxEmail.Kind.CODE, created_at__gte=hour_ago).count(),
-        "noted_last_hour": Presence.objects.filter(is_here=True, at__gte=hour_ago).count(),
-        "scans_last_hour": ScanLog.objects.filter(created_at__gte=hour_ago).count(),
-        "last_good_backup": last_good,
-        "backup_overdue": not last_good or last_good.started_at < now - timedelta(hours=26),
-        "recent_backups": BackupRun.objects.all()[:5],
-        "recent_failures": failed_lately()[:10],
-        "mail_inline": settings.MAIL_SEND_INLINE,
-        "email_backend": settings.EMAIL_BACKEND.rsplit(".", 2)[-2],
-    }
-    return render(request, "ops/status.html", context)
-
-
-@csrf_exempt
-def tick(request):
-    """Queue the letters that events send by themselves, and send what is in the queue. For free hosting with no worker: call it
-    from any scheduler.
-
-    Needs the OPS_TICK_TOKEN in an "X-Tick-Token" header (or ?token= if the
-    scheduler cannot set headers).
-    """
-    expected = settings.OPS_TICK_TOKEN
-    given = request.headers.get("X-Tick-Token") or request.GET.get("token") or ""
-    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
-        return HttpResponseForbidden("bad token")
-    send_what_is_due()
-    tried = send_pending(limit=settings.MAIL_RATE_PER_MINUTE)
-    return JsonResponse({"emails_tried": tried, "queued": OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED).count()})
+@never_cache
+@admins_only
+def switches(request):
+    form = SwitchesForm(request.POST or None, instance=SiteSettings.load())
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        off = not_as_usual()
+        if off:
+            messages.warning(request, f"Saved. From now on {get_text_list(off, 'and')}, until you switch it on again.")
+        else:
+            messages.success(request, "Saved.")
+        return redirect("admin_home")
+    return render(request, "ops/switches.html", {
+        "form": form, "heading": "Switches", "title": "The whole website", "back_url": reverse("admin_home"), "back_name": "Admin",
+        "lead": "They work at once, on every page and at every event. As a rule all of them are on.",
+    })

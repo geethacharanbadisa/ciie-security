@@ -1,7 +1,8 @@
-"""Running SQL from the admin safely.
+"""Running SQL from a page safely.
 
 Reads: one SELECT, WITH or EXPLAIN statement, in a READ ONLY transaction, with a timeout
-and a row limit. Writes (superusers only): one INSERT, UPDATE or DELETE, first as a dry run
+and a row limit. Whoever reads looks at the tables through views without the sign-in secrets.
+Writes (main admins only): one INSERT, UPDATE or DELETE, first as a dry run
 that is rolled back, then committed only when the person confirms the row count. Writes are
 recorded in the change history (pghistory) as the admin, from "sql-console".
 """
@@ -14,8 +15,11 @@ import sqlparse
 from django.apps import apps
 from django.db import connection, transaction
 
+from ops.secrets import SECRET_COLUMN
+
 TIMEOUT = "10s"
 ROW_LIMIT = 500
+MOST_ROWS = 5000
 PREVIEW_ROWS = 20
 MASK = "•••••• (hidden)"
 
@@ -26,10 +30,12 @@ WRITE_STARTS = {"INSERT", "UPDATE", "DELETE"}
 DANGEROUS = {"DROP", "TRUNCATE", "ALTER", "CREATE", "GRANT", "REVOKE", "COPY", "VACUUM", "REINDEX", "CLUSTER"}
 # Never read or written: sign-in secrets.
 SECRET_WORDS = ("password", "secret", "token", "django_session", "socialaccount_socialapp", "account_emailconfirmation")
+# The ways round the views that hide the secrets: a table with "public." in front, names in another writing, text that runs as SQL, and
+# the functions and tables of the server itself, apart from those that tell what there is and how big it is.
+WAYS_ROUND = re.compile(r'''\bpublic"?\s*(\.|/\*|--)|\bu&|set_config|_to_xml|\bpg_(?!size_pretty|(total_relation|relation|table|database)_size|tables|class|typeof)\w*''', re.I)
 # Never written: accounts, permissions, sessions, and the change history itself.
 PROTECTED_PREFIXES = ("auth_", "django_", "account_", "socialaccount_", "pghistory_", "pgtrigger_")
-SECRET_COLUMN = re.compile(r"password|secret|token|session_key|session_data", re.I)
-HASH_VALUE = re.compile(r"^(pbkdf2_|argon2|bcrypt|scrypt|sha1\$|md5\$|!)")
+HASH_VALUE = re.compile(r"\b(pbkdf2_\w+|argon2\w*|bcrypt\w*|scrypt|sha1|md5)\$")
 
 
 class Refused(Exception):
@@ -73,6 +79,8 @@ def check_read(sql: str) -> str:
     if _first_word(statement) not in READ_STARTS:
         raise Refused("Read mode runs one SELECT, WITH or EXPLAIN statement.")
     _check_secrets(statement)
+    if found := WAYS_ROUND.search(statement):
+        raise Refused(f"Refused: {found[0]} isn't allowed here. Tables go by their name alone, like events_event.")
     return statement
 
 
@@ -97,12 +105,39 @@ def check_write(sql: str) -> str:
     return statement
 
 
+def _all_tables(cursor) -> dict[str, list[str]]:
+    """{table: its columns}"""
+    cursor.execute("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position")
+    tables = {}
+    for table, column in cursor.fetchall():
+        tables.setdefault(table, []).append(column)
+    return tables
+
+
+def tables() -> dict[str, list[str]]:
+    """What there is to ask about: {table: its columns}, without the change history and what the website needs for itself."""
+    not_these = history_tables()
+    with connection.cursor() as cursor:
+        return {table: columns for table, columns in _all_tables(cursor).items() if not table.startswith(PROTECTED_PREFIXES) and table not in not_these}
+
+
+def _hide_secrets(cursor):
+    """For the rest of this transaction, the name of a table with a secret in it means a view that shows MASK in its place."""
+    quote = connection.ops.quote_name
+    for table, columns in _all_tables(cursor).items():
+        if any(map(SECRET_COLUMN.search, columns)):
+            shown = ", ".join(f"'{MASK}'::text AS {quote(column)}" if SECRET_COLUMN.search(column) else quote(column) for column in columns)
+            cursor.execute(f"CREATE TEMP VIEW {quote(table)} AS SELECT {shown} FROM public.{quote(table)}")
+
+
 def _clean(columns, rows):
     masked = [bool(SECRET_COLUMN.search(c)) for c in columns]
-    out = []
-    for row in rows:
-        out.append([MASK if (masked[i] or (isinstance(v, str) and HASH_VALUE.match(v))) else v for i, v in enumerate(row)])
-    return out
+    return [[MASK if hide or HASH_VALUE.search(str(value)) else value for hide, value in zip(masked, row)] for row in rows]
+
+
+def _execute(cursor, statement: str):
+    """A % in it stays a %, although the change history puts words with values of its own in front of some statements."""
+    cursor.execute(statement.replace("%", "%%"), [])
 
 
 def run_read(sql: str, limit: int = ROW_LIMIT):
@@ -111,9 +146,10 @@ def run_read(sql: str, limit: int = ROW_LIMIT):
     start = time.monotonic()
     with transaction.atomic():
         with connection.cursor() as cursor:
+            _hide_secrets(cursor)
             cursor.execute("SET TRANSACTION READ ONLY")
             cursor.execute(f"SET LOCAL statement_timeout = '{TIMEOUT}'")
-            cursor.execute(statement)
+            _execute(cursor, statement)
             columns = [c.name for c in cursor.description] if cursor.description else []
             rows = cursor.fetchmany(limit + 1) if cursor.description else []
         transaction.set_rollback(True)
@@ -139,7 +175,7 @@ def run_write(sql: str, user, commit: bool, expected_rows: int | None = None):
                 with connection.cursor() as cursor:
                     cursor.execute(f"SET LOCAL statement_timeout = '{TIMEOUT}'")
                     preview_sql = statement if re.search(r"\breturning\b", statement, re.I) else f"{statement} RETURNING *"
-                    cursor.execute(preview_sql)
+                    _execute(cursor, preview_sql)
                     result["rows"] = cursor.rowcount
                     result["columns"] = [c.name for c in cursor.description] if cursor.description else []
                     result["preview"] = _clean(result["columns"], cursor.fetchmany(PREVIEW_ROWS)) if cursor.description else []

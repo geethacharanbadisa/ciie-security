@@ -15,6 +15,7 @@
   <div class="d-flex flex-wrap gap-2 mt-3">
     <a class="btn btn-quiet" href="{% url 'manage' %}">All the events you run</a>
     {% if work.starts_events %}<a class="btn btn-quiet" href="{% url 'event_new' %}">{% include "ui/icon.html" with name="plus" %}Make an event</a>{% endif %}
+    {% if work.is_admin %}<a class="btn btn-quiet" href="{% url 'admin_home' %}">Admin{% include "admins/_count.html" %}</a>{% endif %}
   </div>
   {% endif %}
 </section>

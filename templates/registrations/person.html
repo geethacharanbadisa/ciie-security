@@ -46,7 +46,7 @@ see that.{% endcomment %}
   {% if emails %}
   <section class="panel mb-3" aria-labelledby="emails">
     <h2 class="panel-title" id="emails">{% include "ui/icon.html" with name="mail" %}Emails about this event</h2>
-    <ul class="said">{% for email in emails %}<li class="side-by-side"><span>{{ email.title }}</span>{% include "notices/_state.html" %}</li>{% endfor %}</ul>
+    <ul class="said">{% for email in emails %}<li class="side-by-side"><span>{{ email.title }}</span>{% include "mailer/_state.html" %}</li>{% endfor %}</ul>
   </section>
   {% endif %}
 

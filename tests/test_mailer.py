@@ -168,18 +168,9 @@ def test_what_admins_are_warned_about(db, settings):
     assert waiting() == ["confirmation"]
 
 
-def test_what_the_emails_of_a_day_were_for(client, event, admin_user):
+def test_what_the_emails_of_a_day_were_for(event):
     now = timezone.now()
     for kind, about, days in (("code", None, 0), ("message", event, 0), ("change", event, 0), ("other", None, 0), ("message", event, 2)):
         OutboxEmail.objects.create(to_email="a@example.com", subject="x", text_body="x", kind=kind, event=about, status="sent",
                                    sent_at=now - timedelta(days=days))
     assert used_for() == [(event.title, 2), ("Everything else", 1), ("Sign-in codes", 1)]
-    client.force_login(admin_user)
-    assert event.title in client.get("/ops/status/").content.decode()
-
-
-def test_tick_endpoint_needs_token(client, db, settings):
-    settings.OPS_TICK_TOKEN = "secret-token"
-    assert client.post("/ops/tick/").status_code == 403
-    response = client.post("/ops/tick/", HTTP_X_TICK_TOKEN="secret-token")
-    assert response.status_code == 200 and "emails_tried" in response.json()

@@ -205,6 +205,63 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .ticked-bar strong { margin-right: auto; }
 .people:not(:has([name="ids"]:checked)) .ticked-bar { display: none; }
 
+/* From one page of a long list to the next: ui/pager.html */
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100); font-size: 14px; line-height: 20px; color: var(--muted); }
+.pager .btn .icon { width: 16px; height: 16px; }
+
+/* The admins' start page: admins/home.html. What waits for them, as a .run-list with an icon in place of the day; how each part of the
+   website is doing, and the ways to the pages that look after it. */
+.run-icon { display: grid; place-items: center; justify-self: center; width: 48px; height: 48px; border-radius: var(--r-full); background: var(--surface-2); color: var(--accent-text); }
+.run-icon .icon { width: 24px; height: 24px; }
+.all-done { display: flex; align-items: center; gap: var(--s-100); margin: 0; padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); }
+.ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s-100); margin: 0; padding: 0; list-style: none; }
+.ways-wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.way { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-content: start; gap: var(--s-25) var(--s-100); height: 100%; padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); color: var(--text); text-decoration: none; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.way:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.way > .icon { grid-row: span 2; width: 24px; height: 24px; color: var(--accent-text); }
+.way > span { font-size: 14px; line-height: 20px; color: var(--muted); }
+.all-done .icon, .way.is-fine > .icon { color: #15803d; }
+.way.is-note > .icon { color: #b35c00; }
+[data-bs-theme="dark"] :is(.all-done .icon, .way.is-fine > .icon) { color: #4ade80; }
+[data-bs-theme="dark"] .way.is-note > .icon { color: #f0b46a; }
+.panel.is-wrong, .way.is-wrong { border-color: rgba(193, 18, 31, .4); background: linear-gradient(rgba(193, 18, 31, .07) 0 0), var(--surface); }
+:is(.panel.is-wrong .panel-title, .way.is-wrong) > .icon { color: var(--red-text); }
+.way.is-wrong > span { color: var(--text-2); }
+@media (max-width: 575.98px) { /* on a phone, only the names of the pages, two by two */
+  .ways:not(.ways-wide) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ways:not(.ways-wide) .way { align-content: center; align-items: center; min-height: 64px; }
+  .ways:not(.ways-wide) .way > .icon { grid-row: auto; }
+  .ways:not(.ways-wide) .way > span { display: none; }
+}
+
+/* How many things need an admin, next to the word in the menus; on a phone, a dot on the button that opens the menu */
+.menu-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-full); background: var(--crimson); color: #fff; font-size: 12px; line-height: 20px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.mobile-menu .menu-count { min-width: 28px; height: 28px; margin-left: var(--s-50); font-size: 16px; vertical-align: 4px; }
+.menu-toggle.has-news { position: relative; }
+.menu-toggle.has-news::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; background: var(--crimson); }
+
+/* A password that shows once: admins/password.html */
+.detail-list .one-password { font-family: var(--mono); font-size: 24px; line-height: 32px; font-weight: 600; user-select: all; }
+
+/* What changed, and who changed it: admins/changes.html */
+.four-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 var(--s-200); }
+.entries { display: grid; gap: var(--s-100); margin: 0 0 var(--s-300); padding: 0; list-style: none; }
+.entry { padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); overflow-wrap: anywhere; }
+.entry-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s-200); margin: 0 0 var(--s-75); }
+.entry-head time { font-size: 14px; line-height: 24px; color: var(--muted); }
+.entry ul { display: grid; gap: var(--s-75); margin: 0; padding: 0; list-style: none; }
+.entry .tag { margin-right: var(--s-50); }
+.entry dl { display: grid; gap: var(--s-50); margin: var(--s-75) 0 0; padding-left: var(--s-200); border-left: 2px solid var(--line); font-size: 14px; line-height: 20px; }
+.entry dt { font-weight: 600; }
+.entry dd { margin: 0; }
+.entry dd .icon { width: 14px; height: 14px; color: var(--muted); }
+
+/* The SQL console: sqlconsole/console.html */
+.sql-box { font-family: var(--mono); font-size: 14px; line-height: 20px; }
+.sql-limit { width: 120px; }
+.sql-answer { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); }
+.sql-answer :is(th, td) { padding: var(--s-75) var(--s-100); white-space: pre-wrap; font-size: 14px; line-height: 20px; }
+
 /* Words on one side, a button on the other: registrations/person.html */
 .side-by-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100) var(--s-200); overflow-wrap: anywhere; }
 .side-by-side > :first-child { flex: 1 1 140px; min-width: 0; }
@@ -317,7 +374,7 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .share-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-100); align-items: end; }
 
 /* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, a new team, how much
-   each round counts, the event whose rounds are used again, and whether judges stay in groups */
+   each round counts, the event whose rounds are used again, whether judges stay in groups, and what only students or only faculty have */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
 form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
@@ -326,6 +383,8 @@ form:has([name="all_rounds_count"][value="False"]:checked) .shares { display: no
 form:has([name="looks_at"]):not(:has([name="looks_at"][value="same"]:checked)) .field:has([name="source"]) { display: none; }
 form:has([name="looks_at"][value="same"]:checked) .field:has([name="often"]) { display: none; }
 form:has([name="per_team"]):not(:has([name="per_team"][data-groups]:checked)) .field:has([name="in_groups"]) { display: none; }
+form:has([name="kind"][value="faculty"]:checked) .field:has([name="student_id"], [name="institution"], [name="year_of_study"]) { display: none; }
+form:has([name="kind"][value="student"]:checked) .field:has([name="employee_id"], [name="designation"]) { display: none; }
 
 /* One to five stars to tap: ui/stars.html */
 .star-pick { display: inline-grid; }

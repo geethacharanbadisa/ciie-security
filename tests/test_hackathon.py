@@ -4,7 +4,6 @@ from decimal import Decimal
 from io import BytesIO, StringIO
 
 import pytest
-from django.contrib import admin as django_admin
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -477,7 +476,7 @@ def test_marks_export_final_rounds_and_rubric(setup, admin_user):
     assert [gamma[teams[0].index(h)] for h in ("Team", "Project title", "Project description", "Room")] == ["Gamma", "Gamma project", None, "R2"]
 
 
-def test_portal_pages_load_and_the_admin_has_no_hackathon_models(client, setup, organiser, admin_user):
+def test_the_pages_of_a_hackathon_open(client, setup, organiser, admin_user):
     event = setup["event"]
     give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
     row, _ = give_job(event, organiser, "organiser")
@@ -496,10 +495,7 @@ def test_portal_pages_load_and_the_admin_has_no_hackathon_models(client, setup, 
     for name in ("student", "team", "room", "faculty", "round", "field"):
         assert client.get(reverse(f"hackathon_manage_{name}_add", args=[slug])).status_code == 200, name
     assert client.get(reverse("event_people_add", args=[slug])).status_code == 200
-    dashboard = client.get(reverse("hackathon_dashboard", args=[slug])).content.decode()
-    assert "/admin/hackathon" not in dashboard
-    registered = {m._meta.app_label for m in django_admin.site._registry}
-    assert "hackathon" not in registered
+    assert reverse("admin:index") not in client.get(reverse("hackathon_dashboard", args=[slug])).content.decode()
     # An organiser with the switches everyone starts with opens the lists, but not every page that changes something.
     client.force_login(organiser)
     for name in lists:

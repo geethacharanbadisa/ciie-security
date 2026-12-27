@@ -1,42 +1,55 @@
-{% extends "admin/base_site.html" %}
-{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › SQL › SQL console</div>{% endblock %}
+{% extends "base.html" %}
+{% comment %}The SQL console. sql, limit: what stands in the boxes; can_change: a main admin; error; columns, rows, is_cut, run: the answer; tried_rows: how many
+rows a change that was only tried would change; runs: the last ones; tables: {name: its columns}.{% endcomment %}
+{% block title %}SQL console{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<div id="content-main">
-  <p>Read queries run one <code>SELECT</code>, <code>WITH</code> or <code>EXPLAIN</code> in a read-only transaction, stop after 10 seconds, and show up to {{ limit }} rows. Passwords, tokens and sessions are refused or hidden.{% if can_write %} Superusers can also change data: one <code>INSERT</code>, <code>UPDATE</code> or <code>DELETE</code>, tried first as a dry run that changes nothing, then committed only when you type the row count. Accounts, sessions and the change history can't be changed here.{% endif %} Every run is logged below.</p>
-  {% if error %}<ul class="messagelist"><li class="error">{{ error }}</li></ul>{% endif %}
-  <form method="post">{% csrf_token %}
-    <textarea name="sql" rows="8" style="width:100%; font-family: monospace; font-size: 14px" placeholder="SELECT full_name, email FROM people_person ORDER BY date_joined DESC" aria-label="SQL">{{ sql }}</textarea>
-    <p style="margin-top:8px">
-      <label>Row limit <input type="number" name="limit" value="{{ limit }}" min="1" max="5000" style="width:6em"></label>
-      <button type="submit" name="action" value="read" class="button default" style="margin-left:8px">Run read query</button>
-      {% if can_write %}<button type="submit" name="action" value="dry_run" class="button" style="margin-left:8px">Dry run a change</button>{% endif %}
-    </p>
-    {% if can_write and dry_rows is not None %}
-      <fieldset class="module aligned" style="padding:12px; border:1px solid var(--warning-fg, #b26a00)">
-        <p><strong>This would change {{ dry_rows }} row{{ dry_rows|pluralize }}.</strong> Nothing has been changed yet{% if rows %}; the first {{ rows|length }} are shown below{% endif %}.</p>
-        <label>Type <code>{{ dry_rows }}</code> or <code>CONFIRM</code> to commit: <input name="confirm" autocomplete="off" style="width:8em"></label>
-        <button type="submit" name="action" value="commit" class="button" style="margin-left:8px">Commit this change</button>
-      </fieldset>
-    {% endif %}
-  </form>
+<a class="back-link" href="{% url 'admin_home' %}">{% include "ui/icon.html" with name="arrow-left" %}Admin</a>
+<header class="tool-head">
+  <div>
+    <h1 class="heading-3">SQL console</h1>
+    <p>Ask the database one question at a time. It only reads, and stops after 10 seconds. Passwords and sign-in codes stay hidden.</p>
+  </div>
+</header>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+<form class="panel mb-4" method="post" action="{% url 'admin_sql' %}">{% csrf_token %}
+  <label class="form-label" for="sql">Your question, as SQL</label>
+  <textarea class="form-control sql-box" id="sql" name="sql" rows="6" placeholder="SELECT full_name, email FROM people_person ORDER BY date_joined DESC" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">{{ sql }}</textarea>
+  <div class="d-flex flex-wrap align-items-end gap-2 mt-3">
+    <div><label class="form-label" for="limit">Rows at most</label><input class="form-control sql-limit" type="number" id="limit" name="limit" value="{{ limit }}" min="1" max="5000"></div>
+    <button class="btn btn-primary" type="submit" name="action" value="read">Ask</button>
+    {% if can_change %}<button class="btn btn-quiet" type="submit" name="action" value="dry_run">Try a change</button>{% endif %}
+  </div>
+  {% if can_change %}<p class="form-text mt-2 mb-0">A change is one INSERT, UPDATE or DELETE. Trying it changes nothing: it says how many rows it would change.</p>{% endif %}
+  {% if tried_rows is not None and can_change %}
+  <div class="next-step mt-3" data-testid="tried">
+    <div><h2 class="heading-6">This would change {{ tried_rows }} row{{ tried_rows|pluralize }}</h2><p>Nothing has changed yet.{% if rows %} The first {{ rows|length }} stand below.{% endif %} Type {{ tried_rows }} or CONFIRM to do it.</p></div>
+    <div class="box-and-button"><label class="visually-hidden" for="confirm">Type {{ tried_rows }} or CONFIRM</label><input class="form-control" id="confirm" name="confirm" autocomplete="off"><button class="btn btn-ink" type="submit" name="action" value="commit">Change them</button></div>
+  </div>
+  {% endif %}
+</form>
 
-  {% if columns %}
-    <h2 style="margin-top:20px">{% if dry_rows is not None %}Rows this would change{% else %}{{ rows|length }} row{{ rows|length|pluralize }}{% if truncated %} (stopped at the limit){% endif %}{% endif %}
-      {% if run and run.mode == 'read' %} · <a href="?download=csv&run={{ run.pk }}">CSV</a> · <a href="?download=xlsx&run={{ run.pk }}">Excel</a>{% endif %}</h2>
-    <div style="overflow:auto; max-height: 60vh"><table>
-      <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for row in rows %}<tr>{% for v in row %}<td style="white-space:pre-wrap">{{ v|default_if_none:"NULL" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
-    </table></div>
-  {% elif run and not error and dry_rows is None %}<p>No rows.</p>{% endif %}
+{% if columns %}
+<section class="mb-4" aria-labelledby="answer">
+  <div class="side-by-side mb-2"><h2 class="heading-6 mb-0" id="answer">{% if run %}{{ rows|length }} row{{ rows|length|pluralize }}{% if is_cut %}, and there are more{% endif %}{% else %}How they would look{% endif %}</h2>
+    {% if run %}<span class="link-row"><a href="{% url 'admin_sql_file' run.pk 'xlsx' %}">{% include "ui/icon.html" with name="download" %}Excel</a><a href="{% url 'admin_sql_file' run.pk 'csv' %}">{% include "ui/icon.html" with name="download" %}CSV</a></span>{% endif %}</div>
+  <div class="sql-answer" tabindex="0" role="region" aria-labelledby="answer"><table class="table table-sm mb-0">
+    <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for value in row %}<td>{% if value is None %}<span class="text-secondary">NULL</span>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% elif run %}<p>No rows.</p>{% endif %}
 
-  <h2 style="margin-top:28px">Recent runs</h2>
-  <table style="width:100%">
-    <thead><tr><th>When</th><th>Who</th><th>Mode</th><th>Query</th><th>Rows</th><th>Result</th></tr></thead>
-    <tbody>{% for h in history %}<tr>
-      <td style="white-space:nowrap">{{ h.created_at|date:"j M, H:i" }}</td><td>{{ h.user.display_name }}</td><td>{{ h.get_mode_display }}</td>
-      <td><code style="white-space:pre-wrap">{{ h.query|truncatechars:200 }}</code></td><td>{{ h.rows|default_if_none:"" }}</td>
-      <td>{% if h.error %}<span style="color:#ba2121">{{ h.error|truncatechars:120 }}</span>{% elif h.committed %}committed{% else %}ok{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="6">No runs yet.</td></tr>{% endfor %}</tbody>
-  </table>
-</div>
+<details class="panel mb-3"><summary>What the tables are called</summary>
+  <ul class="said mt-3">{% for table, columns in tables.items %}<li><code>{{ table }}</code><small>{{ columns|join:", " }}</small></li>{% endfor %}</ul>
+</details>
+
+<section class="panel" aria-labelledby="runs">
+  <h2 class="panel-title" id="runs">{% include "ui/icon.html" with name="clock" %}What was asked before</h2>
+  <ul class="said">
+    {% for run in runs %}
+    <li class="side-by-side"><span><code>{{ run.query|truncatechars:200 }}</code><small>{{ run.user.display_name }}, {{ run.created_at|date:"D j M, g:i A" }} · {% if run.error %}<span class="text-danger">{{ run.error|truncatechars:120 }}</span>{% elif run.committed %}changed {{ run.rows }}{% elif run.mode == "dry_run" %}tried, would change {{ run.rows }}{% else %}{{ run.rows }} row{{ run.rows|pluralize }}{% endif %}</small></span><a class="btn btn-quiet btn-sm" href="?again={{ run.pk }}">Use it again</a></li>
+    {% empty %}<li class="text-secondary">Nothing yet.</li>{% endfor %}
+  </ul>
+</section>
 {% endblock %}

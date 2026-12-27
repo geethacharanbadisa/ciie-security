@@ -1,6 +1,7 @@
 import pghistory
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 @pghistory.track()
@@ -60,6 +61,17 @@ class SiteSettings(models.Model):
     def load(cls) -> "SiteSettings":
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class Heartbeat(models.Model):
+    """When a program that runs beside the website last said that it is there. The worker does so once a minute."""
+
+    program = models.CharField(max_length=40, primary_key=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    seen_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return self.program
 
 
 class BackupRun(models.Model):

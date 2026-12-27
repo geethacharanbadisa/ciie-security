@@ -1,0 +1,6 @@
+{% comment %}From one page of a long list to the next. page: a page of django.core.paginator.Paginator; what: "people".{% endcomment %}
+{% if page.has_other_pages %}<nav class="pager" aria-label="Pages">
+  {% if page.has_previous %}<a class="btn btn-quiet" href="{% querystring page=page.previous_page_number %}">{% include "ui/icon.html" with name="arrow-left" %}Before</a>{% endif %}
+  <span>{{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} {{ what }}</span>
+  {% if page.has_next %}<a class="btn btn-quiet" href="{% querystring page=page.next_page_number %}">Next{% include "ui/icon.html" with name="arrow-right" %}</a>{% endif %}
+</nav>{% endif %}

@@ -9,7 +9,6 @@ from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
-from django.urls import reverse
 from django.utils import timezone
 
 from access.models import EventJob
@@ -17,8 +16,6 @@ from access.parts import FOLLOWS, GROUPS, ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_
 from access.rules import ACTIONS, Rights, can, must
 from access.selectors import Work, event_for, events_where
 from access.services import change_job, give_job, remove_job
-from ops.models import SiteSettings
-from registrations.services import register
 
 Job = EventJob.Job
 
@@ -147,22 +144,15 @@ def test_the_list_of_events_agrees_with_the_answer_for_each_event(admin_user, ma
 
 
 def test_only_organisers_get_more_in_their_menus(admin_user, make_person, make_event, hack):
-    def work(person):
-        found = Work(person)
-        return {name for name in ("runs_events", "edits_events") if getattr(found, name)}
-
     over = make_event(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
     for event in (hack, make_event(), over):
         for job in Job:
             person = make_person()
             row, _ = give_job(event, person, job)
-            assert work(person) == ({"runs_events", "edits_events"} if job == Job.ORGANISER else set()), (event, job)
+            assert Work(person).runs_events == (job == Job.ORGANISER), (event, job)
             change_job(row, is_active=False)
-            assert work(person) == set()
-    person = make_person()
-    give_job(hack, person, Job.ORGANISER, switches={"edit_event": False})
-    assert work(person) == {"runs_events"}
-    assert work(admin_user) == {"runs_events", "edits_events"} and work(AnonymousUser()) == set()
+            assert not Work(person).runs_events
+    assert Work(admin_user).runs_events and Work(admin_user).is_admin and not Work(AnonymousUser()).runs_events
 
 
 def test_a_page_for_organisers_is_refused_to_others(make_person, hack, make_event):
@@ -176,41 +166,6 @@ def test_a_page_for_organisers_is_refused_to_others(make_person, hack, make_even
         event_for(person, "nothing-here")
     with pytest.raises(Http404):
         event_for(person, "hack", block="pass")
-
-
-# --- The admin's pages of an event ----------------------------------------------------------------
-
-
-def test_an_organiser_opens_the_admin_pages_of_their_events_only(client, make_person, make_event, hack):
-    person, other = make_person(), make_event(title="Someone else's")
-    row, _ = give_job(hack, person, Job.ORGANISER)
-    mine, theirs = [register(event=event, person=make_person())[0] for event in (hack, other)]
-    page, registrations = "admin:registrations_registration_change", reverse("admin:registrations_registration_changelist")
-    client.force_login(person)
-    listed = client.get(registrations).content.decode()
-    assert mine.person.full_name in listed and theirs.person.full_name not in listed
-    assert "Someone else" not in listed  # not even the name of the event, in the filter
-    assert client.get(reverse(page, args=[mine.pk])).status_code == 200
-    assert client.get(reverse(page, args=[theirs.pk]))["Location"] == reverse("admin:index")  # as if it didn't exist
-    for name in ("attendance_presence", "checkin_scanlog", "results_result"):
-        assert client.get(reverse(f"admin:{name}_changelist")).status_code == 200, name
-    for name in ("people_person", "mailer_outboxemail", "ops_backuprun"):
-        assert client.get(reverse(f"admin:{name}_changelist")).status_code == 403, name
-    assert client.get(reverse("admin:ops_sitesettings_change", args=[SiteSettings.load().pk])).status_code == 403
-
-    change_job(row, switches={"edit_event": False})
-    assert client.get(reverse("admin:index")).status_code == 302
-    assert client.get(registrations).status_code == 302
-
-
-def test_nobody_else_opens_the_admin(client, make_person, teacher, hack):
-    volunteer = make_person()
-    give_job(hack, volunteer, Job.VOLUNTEER)
-    give_job(hack, teacher, Job.JUDGE)
-    for person in (volunteer, teacher, make_person()):
-        client.force_login(person)
-        assert client.get(reverse("admin:index")).status_code == 302
-        assert client.get(reverse("admin:results_result_changelist")).status_code == 302
 
 
 # --- Giving, changing and taking away -------------------------------------------------------------

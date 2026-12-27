@@ -10,37 +10,11 @@
   </div>
   {% if work.starts_events %}<a class="btn btn-ink" href="{% url 'event_new' %}">{% include "ui/icon.html" with name="plus" %}New event</a>{% endif %}
 </header>
-{% if user.is_portal_admin %}
-<nav class="link-row mb-4" aria-label="For admins">
-  <a href="{% url 'event_kinds' %}">{% include "ui/icon.html" with name="list" %}Kinds of event</a>
-  <a href="{% url 'event_starters' %}">{% include "ui/icon.html" with name="users" %}Who may start events</a>
-  <a href="{% url 'faculty_requests' %}">{% include "ui/icon.html" with name="gavel" %}Faculty requests</a>
-</nav>
-{% endif %}
 
 {% for title, events in groups %}{% if events %}
 <h2 class="heading-6 mb-3">{{ title }}</h2>
 <ul class="run-list">
-  {% for event in events %}
-  <li data-testid="event">
-    <a class="run-row" href="{% if event in waiting %}{% url 'event_check' event.slug %}{% else %}{% url 'event_home' event.slug %}{% endif %}">
-      <span class="date-block" aria-hidden="true">
-        <span class="m">{{ event.starts_at|date:"M" }}</span>
-        <span class="d">{{ event.starts_at|date:"j" }}</span>
-        <span class="w">{{ event.starts_at|date:"D" }}</span>
-      </span>
-      <span class="run-text">
-        <strong>{{ event.title }}</strong>
-        <span class="d-flex flex-wrap gap-1"><span class="tag">{{ event.kind.name }}</span>{% include "events/_stage.html" with stage=event.stage %}{% if event.is_practice %}<span class="tag tag-blue">Practice</span>{% endif %}</span>
-        <span class="meta">
-          <span><span class="visually-hidden">{{ event.starts_at|date:"D j M" }}, </span>{% include "ui/icon.html" with name="clock" %}{% if event.is_over %}{{ event.starts_at|date:"j M Y" }}{% else %}{{ event.starts_at|date:"g:i A" }}{% endif %}</span>
-          <span>{% include "ui/icon.html" with name="users" %}{% if event.is_walk_in %}{% if event.came %}{{ event.came }} came{% else %}Open for students{% endif %}{% else %}{{ event.registered }} signed up{% if event.came %}, {{ event.came }} came{% endif %}{% endif %}</span>
-        </span>
-      </span>
-      {% if event in waiting %}<span class="btn btn-primary btn-sm">Yes or no?</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}
-    </a>
-  </li>
-  {% endfor %}
+  {% for event in events %}{% include "events/_row.html" %}{% endfor %}
 </ul>
 {% endif %}{% endfor %}
 {% if all_past %}<a class="btn btn-quiet" href="?past=all">Show all {{ all_past }}</a>{% endif %}

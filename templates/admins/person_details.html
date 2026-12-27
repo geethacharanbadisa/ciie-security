@@ -1,0 +1,6 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}Somebody's details, to correct. form: PersonForm, whose boxes for other emails stand folded away while they are empty.{% endcomment %}
+{% block boxes %}
+{% for field in form %}{% if field.name not in form.more %}{% include "ui/box.html" %}{% endif %}{% endfor %}
+<details class="form-more"{% if form.more_is_open %} open{% endif %}><summary>Other emails</summary>{% for field in form %}{% if field.name in form.more %}{% include "ui/box.html" %}{% endif %}{% endfor %}</details>
+{% endblock %}

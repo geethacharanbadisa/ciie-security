@@ -18,6 +18,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from ops.models import BackupRun
+from ops.selectors import backups_are_on
 
 COUNTED = ["people.Person", "events.Event", "registrations.Registration", "attendance.Presence", "results.Result"]
 
@@ -51,7 +52,7 @@ class Command(BaseCommand):
     def handle(self, *args, triggered_by, **options):
         remotes = settings.BACKUP_RCLONE_REMOTES
         recipient = settings.BACKUP_AGE_RECIPIENT
-        if not remotes or not recipient:
+        if not backups_are_on():
             raise CommandError("Set BACKUP_RCLONE_REMOTES and BACKUP_AGE_RECIPIENT first.")
         run = BackupRun.objects.create(triggered_by=triggered_by, destinations=", ".join(remotes))
         stamp = timezone.now().strftime("%Y%m%dT%H%M%SZ")

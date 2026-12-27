@@ -224,26 +224,6 @@ def test_the_people_page_finds_people_by_any_email_or_id(client, hack, admin_use
         assert [person.full_name for person, _ in client.get(url, {"q": text}).context["found"]] == [name]
 
 
-def test_an_old_clash_does_not_stop_other_changes_to_someone(client, admin_user, make_person):
-    """Two accounts from before share an address. Their other details can still be changed; the address can't be given out again."""
-    admin_user.is_superuser = True
-    admin_user.save()
-    first = make_person(full_name="First", email="first@gmail.com", kl_email="shared@kluniversity.in", kind="student")
-    second = make_person(full_name="Second", email="shared@kluniversity.in", kind="student")
-    client.force_login(admin_user)
-
-    def save(person, **changes):
-        data = {"kind": "student", "email": person.email, "full_name": person.full_name, "kl_email": person.kl_email or "",
-                "is_active": "on", **changes}
-        return client.post(reverse("admin:people_person_change", args=[person.pk]), data)
-
-    assert save(second, full_name="Second Name").status_code == 302
-    page = save(first, email="second@gmail.com", student_id="2300012345").status_code
-    assert page == 302
-    clash = save(second, email="second@gmail.com")
-    assert clash.status_code == 200 and "Someone already uses this email" in clash.content.decode()
-
-
 def test_a_faculty_request_shows_every_account_that_looks_like_theirs(make_person):
     from hackathon.models import FacultyRequest
 

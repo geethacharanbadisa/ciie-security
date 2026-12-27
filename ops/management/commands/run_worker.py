@@ -1,7 +1,6 @@
 """The background worker: the email queue, the letters that events send by themselves, and scheduled backups if configured.
 
-Optional on free hosting. Without it, emails go out straight after each
-page saves them, and /ops/tick/ or send_mail_queue pick up retries.
+It runs beside the website and says once a minute that it is there (ops.models.Heartbeat), so that admins see when it isn't.
 """
 
 import logging
@@ -18,10 +17,11 @@ from django.utils import timezone
 
 from mailer.services import send_pending
 from notices.clock import send_what_is_due
-from ops.models import BackupRun
+from ops.models import BackupRun, Heartbeat
+from ops.selectors import WORKER, backups_are_on
 
 log = logging.getLogger(__name__)
-LETTERS_EVERY = timedelta(minutes=1)
+A_MINUTE = timedelta(minutes=1)
 
 
 class Command(BaseCommand):
@@ -31,7 +31,7 @@ class Command(BaseCommand):
         parser.add_argument("--sleep", type=float, default=5.0)
 
     def handle(self, *args, sleep, **options):
-        self.running, self.letters_from = True, timezone.now()
+        self.running, self.started_at, self.next_minute = True, timezone.now(), timezone.now()
         signal.signal(signal.SIGTERM, self._stop)
         signal.signal(signal.SIGINT, self._stop)
         self.stdout.write("Worker started.")
@@ -39,9 +39,7 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 with pghistory.context(source="worker"):
-                    self._maybe_letters()
-                    send_pending(limit=settings.MAIL_RATE_PER_MINUTE)
-                    self._maybe_backup()
+                    self.round()
             except Exception:  # noqa: BLE001 - keep the worker alive, log and carry on
                 log.exception("Worker loop failed")
             time.sleep(sleep)
@@ -50,13 +48,20 @@ class Command(BaseCommand):
     def _stop(self, *args):
         self.running = False
 
-    def _maybe_letters(self):
-        if timezone.now() >= self.letters_from:
-            self.letters_from = timezone.now() + LETTERS_EVERY
+    def round(self):
+        """Once through everything. The letters that events send by themselves are looked up once a minute, and only a round that
+        went well to its end counts as a sign of life."""
+        a_minute_is_over = timezone.now() >= self.next_minute
+        if a_minute_is_over:
+            self.next_minute = timezone.now() + A_MINUTE
             send_what_is_due()
+        send_pending(limit=settings.MAIL_RATE_PER_MINUTE)
+        self._maybe_backup()
+        if a_minute_is_over:
+            Heartbeat.objects.update_or_create(program=WORKER, defaults={"started_at": self.started_at, "seen_at": timezone.now()})
 
     def _maybe_backup(self):
-        if not settings.BACKUP_RCLONE_REMOTES or not settings.BACKUP_AGE_RECIPIENT:
+        if not backups_are_on():
             return
         last = BackupRun.objects.first()
         due = timedelta(minutes=settings.BACKUP_INTERVAL_MINUTES)

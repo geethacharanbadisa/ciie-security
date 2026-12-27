@@ -163,8 +163,5 @@ def test_login_details_are_never_resent_as_copies_from_the_outbox(client, hack, 
     faculty(hack, "A")
     client.force_login(admin_user)
     sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "remaining"})
-    admin_user.is_superuser = True
-    admin_user.save()
-    email = login_emails().get()
-    client.post(reverse("admin:mailer_outboxemail_changelist"), {"action": "send_again", "_selected_action": [email.pk]})
+    client.post(reverse("admin_email", args=[login_emails().get().pk]), {"do": "again"})
     assert login_emails().count() == 1

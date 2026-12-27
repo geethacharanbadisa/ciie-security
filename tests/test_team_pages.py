@@ -51,7 +51,7 @@ def rows(page, name) -> list[str]:
 
 
 def tabs(page) -> list[str]:
-    return re.findall(r'href="\?(?:show=\w+)?"[^>]*>([^<]+)</a>', page)
+    return re.findall(r'href="(?:\?(?:show=\w+)?)?"[^>]*>([^<]+)</a>', page)
 
 
 # --- Every team ----------------------------------------------------------------------------------

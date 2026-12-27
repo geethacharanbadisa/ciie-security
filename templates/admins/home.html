@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% comment %}The admins' start page. for_you: admins/waiting.py; checks: admins/running.py, wrong: how many of them are; this_week: events with counts; ways: to
+the pages that look after the website.{% endcomment %}
+{% block title %}Admin{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<header class="tool-head">
+  <div>
+    <h1 class="heading-2">Admin</h1>
+    <p>What waits for you, and how the website is doing.</p>
+  </div>
+  <a class="btn btn-ink" href="{% url 'event_new' %}">{% include "ui/icon.html" with name="plus" %}New event</a>
+</header>
+{% include "admins/_find.html" %}
+
+<section class="mb-5" aria-labelledby="for-you" data-testid="for-you">
+  <h2 class="heading-6 mb-3" id="for-you">Waiting for you{% if for_you %} ({{ for_you|length }}){% endif %}</h2>
+  {% if for_you %}
+  <ul class="run-list mb-0">
+    {% for line in for_you %}
+    <li>
+      <a class="run-row" href="{{ line.url }}">
+        <span class="run-icon">{% include "ui/icon.html" with name=line.icon %}</span>
+        <span class="run-text"><strong>{{ line.title }}</strong><span>{{ line.says }}</span></span>
+        <span class="btn btn-primary btn-sm">{{ line.button }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="all-done">{% include "ui/icon.html" with name="check-circle" %}Nothing waits for you.</p>{% endif %}
+</section>
+
+<section class="mb-5" aria-labelledby="checks" data-testid="checks">
+  <h2 class="heading-6 mb-3" id="checks">{% if wrong %}{{ wrong }} thing{{ wrong|pluralize }} need{{ wrong|pluralize:"s," }} a look{% else %}Everything works{% endif %}</h2>
+  <ul class="ways ways-wide">{% for check in checks %}<li>{% include "admins/_check.html" %}</li>{% endfor %}</ul>
+</section>
+
+<section class="mb-5" aria-labelledby="this-week">
+  <div class="side-by-side mb-3"><h2 class="heading-6 mb-0" id="this-week">In the next 7 days</h2><a href="{% url 'manage' %}">All events</a></div>
+  {% if this_week %}<ul class="run-list mb-0">{% for event in this_week %}{% include "events/_row.html" %}{% endfor %}</ul>
+  {% else %}<p class="mb-0 text-secondary">No event is on.</p>{% endif %}
+</section>
+
+<section aria-labelledby="look-after">
+  <h2 class="heading-6 mb-3" id="look-after">Look after the website</h2>
+  <ul class="ways">
+    {% for way in ways %}<li><a class="way" href="{{ way.url }}">{% include "ui/icon.html" with name=way.icon %}<strong>{{ way.name }}</strong><span>{{ way.says }}</span></a></li>{% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

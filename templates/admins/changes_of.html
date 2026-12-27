@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% comment %}All that ever happened to one thing. kind: admins.changes.Kind; name: what the thing was called last; entries; page: of its history.{% endcomment %}
+{% block title %}What changed: {{ name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'admin_changes' %}">{% include "ui/icon.html" with name="arrow-left" %}What changed</a>
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ kind.one }}</span>
+    <h1 class="heading-3">{{ name }}</h1>
+    <p>All that ever happened to it, the newest first.</p>
+  </div>
+</header>
+{% include "admins/_entries.html" with of_one=True %}
+{% include "ui/pager.html" with what="changes" %}
+</div>
+{% endblock %}

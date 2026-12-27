@@ -1,13 +1,21 @@
 from django.apps import AppConfig
-from django.db.models.signals import post_migrate
+from django.contrib.admin.apps import SimpleAdminConfig
 
 
 class OpsConfig(AppConfig):
+    default = True
     default_auto_field = "django.db.models.BigAutoField"
     name = "ops"
-    verbose_name = "Portal operations"
+    verbose_name = "The website"
+
+
+class RepairsConfig(SimpleAdminConfig):
+    """Django's admin, as the pages for repairs (ops/repairs.py)."""
+
+    default_site = "ops.repairs.RepairsSite"
 
     def ready(self):
-        from .roles import on_post_migrate
+        super().ready()
+        from .repairs import put_in_every_table  # the tables are there only now
 
-        post_migrate.connect(on_post_migrate, sender=self, dispatch_uid="ops_ensure_roles")
+        put_in_every_table()

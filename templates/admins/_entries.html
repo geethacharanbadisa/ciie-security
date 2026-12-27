@@ -1,0 +1,20 @@
+{% comment %}What changed, one entry after another. entries: admins/changes.py; of_one: they are all about one thing, whose name stands over the list.{% endcomment %}
+<ol class="entries">
+  {% for entry in entries %}
+  <li class="entry" data-testid="entry">
+    <p class="entry-head">
+      <span><strong>{% if entry.by %}<a href="{% url 'admin_person' entry.by.pk %}">{{ entry.by.display_name }}</a>{% else %}{{ entry.note }}{% endif %}</strong>{% if entry.by and entry.note %} {{ entry.note }}{% endif %}{% if entry.event %} · {{ entry.event.title }}{% endif %}</span>
+      <time datetime="{{ entry.at|date:'c' }}">{{ entry.since|date:"D j M Y, g:i A" }}{% if entry.at|date:"H:i" != entry.since|date:"H:i" %} to {{ entry.at|date:"g:i A" }}{% endif %}</time>
+    </p>
+    <ul>
+      {% for line in entry.lines %}
+      <li>
+        <span class="tag{% if line.action == 'Added' %} tag-green{% elif line.action == 'Removed' %} tag-red{% endif %}">{{ line.action }}</span>
+        {% if of_one %}{% if not line.was_and_is %}{{ line.name }}{% endif %}{% elif line.pk %}{{ line.kind.one }} <a href="{% url 'admin_changes_of' line.kind.key line.pk %}">{{ line.name }}</a>{% else %}{{ line.count }} {{ line.kind.many }}{% endif %}
+        {% if line.was_and_is %}<dl>{% for what, was, now in line.was_and_is %}<div><dt>{{ what }}</dt><dd>{% if was %}<span class="text-secondary">{{ was }}</span> <span class="visually-hidden">became</span>{% include "ui/icon.html" with name="arrow-right" %} {% endif %}{{ now }}</dd></div>{% endfor %}</dl>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </li>
+  {% endfor %}
+</ol>

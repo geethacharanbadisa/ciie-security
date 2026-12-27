@@ -92,17 +92,11 @@ def test_a_code_that_failed_once_is_tried_again_soon(visitor, monkeypatch):
     assert "Your code is on its way" in page and "about 2 minutes" in page
 
 
-def test_admins_are_warned_before_the_days_emails_run_out(client, settings, make_person):
-    from django.contrib.auth.models import Group
-
+def test_admins_are_warned_before_the_days_emails_run_out(page_of, settings, admin_user):
     settings.MAIL_DAILY_CAP, settings.MAIL_CODE_RESERVE = 10, 3
-    admin = make_person(full_name="Admin Only", is_staff=True)
-    admin.groups.add(Group.objects.get(name="Admin"))
-    client.force_login(admin)
     emails(6, "sent", 60)
-    assert "Emails used in 24 hours" not in client.get("/admin/").content.decode()
+    assert "What is left is kept for codes" not in page_of(admin_user, "admin_home")
     emails(1, "sent", 30)
-    page = client.get("/admin/").content.decode()
-    assert "Emails used in 24 hours" in page and "7 of 10" in page
+    assert "7 of 10 emails of a day are used. What is left is kept for codes." in page_of(admin_user, "admin_home")
     emails(3, "sent", 30)
-    assert "nobody new can get a code" in client.get(reverse("ops_status")).content.decode()
+    assert "nobody new can get a code" in page_of(admin_user, "admin_running")

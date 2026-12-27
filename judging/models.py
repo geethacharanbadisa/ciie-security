@@ -282,6 +282,7 @@ class RubricSettings(models.Model):
 
     class Meta:
         db_table = "hackathon_rubricsettings"
+        verbose_name_plural = "rubric settings"
 
     def __str__(self):
         return f"Rubric settings for {self.event}"

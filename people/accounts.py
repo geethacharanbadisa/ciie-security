@@ -105,4 +105,4 @@ def change_level(person: Person, level: str, *, by: Person) -> None:
         send_letter(person, "You are an admin now",
                     f"{by.display_name} made you an admin of the {settings.CLUB_NAME} portal. You can see and change every event, "
                     "everyone's account, the emails and the switches of the website.",
-                    Button("Open the admin", reverse("admin:index")))
+                    Button("Open the admin home", reverse("admin_home")))

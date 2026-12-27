@@ -1,9 +1,8 @@
 """The email queue: enqueue, send one, send whatever is due.
 
-Free hosting usually has no background worker, so by default an email is
-sent straight after the database commit (MAIL_SEND_INLINE). Anything that
-fails or hits the cap stays queued for the worker, the /ops/tick/ endpoint
-or the send_mail_queue command.
+An email goes out straight after the database commit (MAIL_SEND_INLINE), so that
+a code arrives while the person looks at the page. Anything that fails, or that
+doesn't fit into the limits, stays queued for the worker (ops/).
 """
 
 import logging
@@ -217,6 +216,23 @@ def try_again(emails) -> int:
     now = timezone.now()
     failed = emails.filter(status=OutboxEmail.Status.FAILED).exclude(kind__in=SECRET_KINDS).exclude(no_use_after__lt=now)
     return failed.update(status=OutboxEmail.Status.QUEUED, next_attempt_at=now, attempts=0)
+
+
+def leave(emails) -> int:
+    """Those of these emails that failed stay as they are, and nobody is told about them any more. Returns how many they were."""
+    return emails.filter(status=OutboxEmail.Status.FAILED, left_at=None).update(left_at=timezone.now())
+
+
+def send_once_more(email: OutboxEmail) -> OutboxEmail | None:
+    """Send this email again: the same one if it didn't go out, else a copy. None for one with a code or a password in it, and for one
+    that nobody needs any more: a new one is made for those, where they come from."""
+    if email.kind in SECRET_KINDS or (email.no_use_after and email.no_use_after < timezone.now()):
+        return None
+    if email.status == OutboxEmail.Status.FAILED:
+        try_again(OutboxEmail.objects.filter(pk=email.pk))
+        return email
+    return enqueue_email(to=email.to_email, subject=email.subject, text=email.text_body, html=email.html_body, kind=email.kind,
+                         person=email.person, event=email.event, about=email.about, no_use_after=email.no_use_after)
 
 
 @dataclass

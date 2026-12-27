@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count
 
+from events.models import Event
 from events.selectors import places
 
 from .models import Result
@@ -44,6 +45,13 @@ def prizes(event, only_shown=False) -> list[Prize]:
         key = (result.rank, result.position, team if everyone else person)
         found.setdefault(key, Prize(result.position, team.name if everyone else person.display_name, is_team=everyone)).results.append(result)
     return list(found.values())
+
+
+def waiting_to_be_shown(person):
+    """The events whose winners somebody else chose, so that this person can look at them and put them on the website."""
+    chosen = Result.objects.filter(status=Result.Status.DRAFT)
+    return (Event.objects.exclude(status=Event.Status.CANCELLED).filter(pk__in=chosen.values("event"))
+            .exclude(pk__in=chosen.filter(drafted_by=person).values("event")).order_by("starts_at"))
 
 
 def entrants(event) -> dict[str, tuple[str, list]]:

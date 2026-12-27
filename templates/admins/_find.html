@@ -1,0 +1,8 @@
+{% comment %}The admins' box that finds anyone: a name, an ID, an email or a phone number. query: what is in it.{% endcomment %}
+<form class="mb-4" method="get" action="{% url 'admin_people' %}" role="search">
+  <label class="visually-hidden" for="q">A name, an ID, an email or a phone number</label>
+  <div class="box-and-button">
+    <input class="form-control form-control-lg" type="search" id="q" name="q" value="{{ query }}" placeholder="Name, ID, email, phone" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn btn-primary btn-lg" type="submit">{% include "ui/icon.html" with name="search" %}Find</button>
+  </div>
+</form>

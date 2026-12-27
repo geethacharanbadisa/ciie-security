@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% comment %}Every email of the website. page: the emails on this page of the list; lists, show: ui/list_tabs.html; query: what was searched for; sent, a_day,
+for_codes: how many went out in 24 hours, can, and are kept for codes; used_for: [(what for, how many)]; failed: those of this week that didn't go out;
+is_paused: an admin holds all but the codes.{% endcomment %}
+{% block title %}Emails{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'admin_home' %}">{% include "ui/icon.html" with name="arrow-left" %}Admin</a>
+<header class="tool-head">
+  <div>
+    <h1 class="heading-3">Emails</h1>
+    <p>Every email that the website sends, the newest first. Open one to see what it says, or to send it again.</p>
+  </div>
+</header>
+
+{% if is_paused %}
+<div class="alert alert-warning">Emails are paused: all but the codes wait. <a href="{% url 'admin_switches' %}">Open the switches</a></div>
+{% endif %}
+{% if failed %}
+<section class="panel is-wrong mb-3" aria-labelledby="failed">
+  <h2 class="panel-title" id="failed">{% include "ui/icon.html" with name="warning" %}{{ failed }} email{{ failed|pluralize }} didn't go out this week</h2>
+  <form class="d-flex flex-wrap gap-2" method="post" action="{% url 'admin_emails_failed' %}">{% csrf_token %}
+    <button class="btn btn-primary" type="submit" name="do" value="again">Try {{ failed|pluralize:"it,them" }} again</button>
+    <button class="btn btn-quiet" type="submit" name="do" value="leave">Leave {{ failed|pluralize:"it,them" }}</button>
+  </form>
+</section>
+{% endif %}
+<section class="panel mb-4" aria-label="How many can go out">
+  {% include "ui/progress.html" with done=sent total=a_day counted="emails of a day are used" %}
+  <p class="caption-2 text-secondary mb-0">The website sends at most that many in 24 hours, a little less than Google allows. The last {{ for_codes }} are kept for codes, so that people can always get in.</p>
+  {% if used_for %}<details class="mt-2"><summary>What they were for</summary><ul class="said mt-2">{% for what, n in used_for %}<li class="side-by-side"><span>{{ what }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul></details>{% endif %}
+</section>
+
+<form class="mb-4" method="get" role="search">
+  {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+  <label class="visually-hidden" for="q">A name, an address, an event or a subject</label>
+  <div class="box-and-button">
+    <input class="form-control form-control-lg" type="search" id="q" name="q" value="{{ query }}" placeholder="Name, address, event, subject" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn btn-primary btn-lg" type="submit">{% include "ui/icon.html" with name="search" %}Find</button>
+  </div>
+</form>
+{% include "ui/list_tabs.html" with what="Which emails" %}
+{% if page.object_list %}
+<ul class="names mb-4">
+  {% for email in page %}
+  <li>
+    <a class="place-who" href="{% url 'admin_email' email.pk %}" data-testid="email">
+      <span class="place-text"><span class="tick-name">{{ email.title }}<small>To {% if email.person %}{{ email.person.display_name }}{% else %}{{ email.to_email }}{% endif %}{% if email.event and email.event.title not in email.title %} · {{ email.event.title }}{% endif %}</small></span><span class="place-tags">{% include "mailer/_state.html" %}</span></span>
+      {% include "ui/icon.html" with name="arrow-right" %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% include "ui/pager.html" with what="emails" %}
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">{% include "ui/icon.html" with name="mail" %}</div>
+  <h2>{% if query %}No email found for "{{ query }}"{% else %}No email is on this list{% endif %}</h2>
+  {% if query %}<p>Try only a part of the name or the address.</p>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

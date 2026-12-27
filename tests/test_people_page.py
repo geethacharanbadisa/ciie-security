@@ -262,8 +262,7 @@ def test_organisers_find_run_events_in_the_menu(client, talk, hack, admin_user, 
     give_job(hack["event"], organiser, Job.ORGANISER, switches={"edit_event": False})
     give_job(talk, lead, Job.ORGANISER)
     give_job(talk, volunteer, Job.VOLUNTEER)
-    assert menu(organiser) == {"run events"}
-    assert menu(lead) == menu(admin_user) == {"run events", "admin"}  # the admin is where an event's page is edited
+    assert menu(organiser) == menu(lead) == {"run events"} and menu(admin_user) == {"run events", "admin"}
     assert menu(volunteer) == menu(make_person()) == set()
     # Whoever runs nothing has what they do at events on My events.
     assert client.get(reverse("manage"))["Location"] == reverse("my_events")

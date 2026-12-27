@@ -5,7 +5,7 @@ from datetime import timedelta
 from math import ceil
 
 from django.conf import settings
-from django.db.models import Case, Count, F, Value, When
+from django.db.models import Case, Count, F, Q, Value, When
 from django.utils import timezone
 
 from ops.models import SiteSettings
@@ -52,9 +52,23 @@ def outlook(count: int) -> Outlook:
                    is_paused=SiteSettings.load().email_paused)
 
 
+def emails_to(person, addresses):
+    """Every email to them, the newest first. An email with a code only knows the address that it went to."""
+    return OutboxEmail.objects.filter(Q(person=person) | Q(to_email__in=addresses)).select_related("event")
+
+
 def failed_lately():
-    """The emails of the last week that didn't go out. Nobody can do anything about older ones."""
-    return OutboxEmail.objects.filter(status=Status.FAILED, created_at__gte=timezone.now() - timedelta(days=7))
+    """The emails of the last week that didn't go out, as long as no admin left them so. Nobody can do anything about older ones."""
+    return OutboxEmail.objects.filter(status=Status.FAILED, left_at=None, created_at__gte=timezone.now() - timedelta(days=7))
+
+
+def look_up(text):
+    """The emails with these words in the address, the subject, the name of the person or the event, each word somewhere."""
+    emails = OutboxEmail.objects.all()
+    for word in text.split():
+        emails = emails.filter(Q(to_email__icontains=word) | Q(subject__icontains=word) | Q(person__full_name__icontains=word)
+                               | Q(event__title__icontains=word))
+    return emails.select_related("person", "event")
 
 
 def stuck():

@@ -36,7 +36,7 @@ if RENDER_EXTERNAL_HOSTNAME:
         SITE_URL = f"https://{RENDER_EXTERNAL_HOSTNAME}"
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "ops.apps.RepairsConfig",  # Django's admin
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -50,7 +50,6 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.microsoft",
     "pgtrigger",
     "pghistory",
-    "pghistory.admin",
     "people",
     "ops",
     "mailer",
@@ -101,6 +100,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "ops.context_processors.portal",
                 "access.context_processors.work",
+                "admins.context_processors.to_do",
             ],
         },
     },
@@ -134,7 +134,6 @@ SILENCED_SYSTEM_CHECKS = ["auth.W004"]
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
-    "access.backends.OrganiserBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 

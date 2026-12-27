@@ -75,6 +75,23 @@ def chosen_round(rounds, asked=None) -> Round | None:
     return next((round_ for round_ in rounds if str(round_.pk) == asked), None) or (ahead or rounds[-1:] or [None])[0]
 
 
+def waiting_to_go_on(rounds) -> tuple[Round, Round] | None:
+    """(the round that is over, the next one) while nobody has said which teams go on. rounds: all of an event, in order."""
+    states = [round_.state for round_ in rounds]
+    n = next((n for n, state in enumerate(states) if state != "closed"), 0)
+    if not n or "open" in states or not rubric.eliminating(rounds[n].event):
+        return None
+    over = rounds[n - 1]
+    return (over, rounds[n]) if over.assignments.filter(submitted_at__isnull=False).exists() and not over.outcomes.exists() else None
+
+
+def rounds_to_decide() -> list[tuple[Round, Round]]:
+    """The same at every event that isn't over."""
+    marked = Round.objects.filter(assignments__submitted_at__isnull=False, outcomes=None)
+    events = Event.objects.upcoming().filter(status=Event.Status.PUBLISHED, pk__in=marked.values("event"))
+    return [found for event in events if (found := waiting_to_go_on(list(event.rounds.all())))]
+
+
 def rounds_ahead(event):
     """The rounds in which no judge has begun yet."""
     return event.rounds.exclude(pk__in=Assignment.objects.filter(round__event=event).begun().values("round"))

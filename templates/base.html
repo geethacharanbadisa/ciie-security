@@ -45,7 +45,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="scroll-progress" data-progress aria-hidden="true"></div>
   {% if site.banner_text %}<div class="site-banner" role="status">{{ site.banner_text }}</div>{% endif %}
-  {% with page=request.resolver_match.url_name runs=request.path|is_under:"/manage/ /events/new/ /events/kinds/ /events/starters/" %}
+  {% with page=request.resolver_match.url_name runs=request.path|is_under:"/manage/ /events/new/" admins=request.path|is_under:"/admin/ /events/kinds/ /events/starters/ /manage/faculty-requests/" %}
   {% block navbar %}
   <header class="site-header">
     <nav class="nav-bar" aria-label="Main">
@@ -55,12 +55,17 @@
       </a>
       <ul class="nav-links">
         <li><a href="{% url 'event_list' %}" {% if page == 'event_list' or page == 'event_detail' or page == 'register' %}aria-current="page"{% endif %}>Events</a></li>
+        {% if not work.runs_events %}
         <li><a href="{% url 'home' %}#how">How it works</a></li>
         <li><a href="{% url 'home' %}#faq">FAQ</a></li>
+        {% endif %}
         {% if user.is_authenticated %}
           <li><a href="{% url 'my_events' %}" {% if page|is_one_of:"my_events pass my_hackathon own_team my_answers own_certificate say_how_it_was judge_teams judge_sheet hackathon_volunteer_today hackathon_mentor_event attendance_take" %}aria-current="page"{% endif %}>My events</a></li>
           {% if work.runs_events %}
-            <li><a href="{% url 'manage' %}" {% if runs %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
+            <li><a href="{% url 'manage' %}" {% if runs and not admins or runs and not work.is_admin %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
+          {% endif %}
+          {% if work.is_admin %}
+            <li><a href="{% url 'admin_home' %}" {% if admins %}aria-current="page"{% endif %} data-testid="menu-admin">Admin{% include "admins/_count.html" %}</a></li>
           {% endif %}
         {% endif %}
       </ul>
@@ -80,7 +85,6 @@
               <li><a class="dropdown-item" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="ticket" %}My events</a></li>
               <li><a class="dropdown-item" href="{% url 'profile' %}">{% include "ui/icon.html" with name="user" %}Profile</a></li>
               <li><a class="dropdown-item" href="{% url 'password_change' %}">{% include "ui/icon.html" with name="shield" %}{% if user.has_usable_password %}Change{% else %}Set a{% endif %} password</a></li>
-              {% if user.is_staff or work.edits_events %}<li><a class="dropdown-item" href="{% url 'admin:index' %}">{% include "ui/icon.html" with name="gear" %}Admin</a></li>{% endif %}
               <li><hr class="dropdown-divider"></li>
               <li>
                 <form method="post" action="{% url 'account_logout' %}" data-no-busy>{% csrf_token %}
@@ -92,7 +96,7 @@
         {% else %}
           <a class="btn btn-ink btn-sm nav-desktop" href="{% url 'signin' %}?next={{ request.get_full_path|urlencode }}">Sign in</a>
         {% endif %}
-        <button class="icon-btn menu-toggle" type="button" data-menu-toggle aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
+        <button class="icon-btn menu-toggle{% if work.is_admin and admin_to_do %} has-news{% endif %}" type="button" data-menu-toggle aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
           <span class="burger" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
       </div>
@@ -102,17 +106,19 @@
     <ul>
       <li style="--i:0"><a href="{% url 'home' %}" {% if page == 'home' %}aria-current="page"{% endif %}>Home {% include "ui/icon.html" with name="arrow-right" %}</a></li>
       <li style="--i:1"><a href="{% url 'event_list' %}" {% if page == 'event_list' %}aria-current="page"{% endif %}>Events {% include "ui/icon.html" with name="arrow-right" %}</a></li>
+      {% if not work.runs_events %}
       <li style="--i:2"><a href="{% url 'home' %}#how">How it works {% include "ui/icon.html" with name="arrow-right" %}</a></li>
       <li style="--i:3"><a href="{% url 'home' %}#faq">FAQ {% include "ui/icon.html" with name="arrow-right" %}</a></li>
+      {% endif %}
       {% if user.is_authenticated %}
         <li style="--i:4"><a href="{% url 'my_events' %}" {% if page == 'my_events' %}aria-current="page"{% endif %}>My events {% include "ui/icon.html" with name="arrow-right" %}</a></li>
-        {% if work.runs_events %}<li style="--i:5"><a href="{% url 'manage' %}" {% if runs %}aria-current="page"{% endif %}>Run events {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
+        {% if work.runs_events %}<li style="--i:5"><a href="{% url 'manage' %}" {% if runs and not admins or runs and not work.is_admin %}aria-current="page"{% endif %}>Run events {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
+        {% if work.is_admin %}<li style="--i:6"><a href="{% url 'admin_home' %}" {% if admins %}aria-current="page"{% endif %}><span>Admin {% include "admins/_count.html" %}</span> {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
       {% endif %}
     </ul>
     <ul class="menu-small">
       {% if user.is_authenticated %}
         <li style="--i:6"><a href="{% url 'profile' %}">Profile</a></li>
-        {% if user.is_staff or work.edits_events %}<li style="--i:7"><a href="{% url 'admin:index' %}">Admin</a></li>{% endif %}
         <li style="--i:7">
           <form method="post" action="{% url 'account_logout' %}" data-no-busy>{% csrf_token %}<button class="menu-link" type="submit">Sign out</button></form>
         </li>

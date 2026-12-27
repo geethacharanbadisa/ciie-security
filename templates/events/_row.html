@@ -1,0 +1,20 @@
+{% comment %}One line of a list of events, for whoever runs them. event: with counts (events.selectors.with_counts); waiting: the events that this person
+says yes or no to, if the page has them.{% endcomment %}
+<li data-testid="event">
+  <a class="run-row" href="{% if event in waiting %}{% url 'event_check' event.slug %}{% else %}{% url 'event_home' event.slug %}{% endif %}">
+    <span class="date-block" aria-hidden="true">
+      <span class="m">{{ event.starts_at|date:"M" }}</span>
+      <span class="d">{{ event.starts_at|date:"j" }}</span>
+      <span class="w">{{ event.starts_at|date:"D" }}</span>
+    </span>
+    <span class="run-text">
+      <strong>{{ event.title }}</strong>
+      <span class="d-flex flex-wrap gap-1"><span class="tag">{{ event.kind.name }}</span>{% include "events/_stage.html" with stage=event.stage %}{% if event.is_practice %}<span class="tag tag-blue">Practice</span>{% endif %}</span>
+      <span class="meta">
+        <span><span class="visually-hidden">{{ event.starts_at|date:"D j M" }}, </span>{% include "ui/icon.html" with name="clock" %}{% if event.is_over %}{{ event.starts_at|date:"j M Y" }}{% else %}{{ event.starts_at|date:"g:i A" }}{% endif %}</span>
+        <span>{% include "ui/icon.html" with name="users" %}{% if event.is_walk_in %}{% if event.came %}{{ event.came }} came{% else %}Open for students{% endif %}{% else %}{{ event.registered }} signed up{% if event.came %}, {{ event.came }} came{% endif %}{% endif %}</span>
+      </span>
+    </span>
+    {% if event in waiting %}<span class="btn btn-primary btn-sm">Yes or no?</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}
+  </a>
+</li>

@@ -1,5 +1,5 @@
 """The emails that an event sends by itself: a reminder the evening before, one before the last moment for ideas, and how it was the
-morning after. The worker asks once a minute what is due; where there is no worker, /ops/tick/ does (ops/)."""
+morning after. The worker asks once a minute what is due (ops/)."""
 
 import logging
 from datetime import timedelta

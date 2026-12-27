@@ -1,0 +1,2 @@
+{% comment %}How one part of the website is doing, with the way to its page. check: admins/running.py.{% endcomment %}
+<a class="way is-{{ check.state }}" href="{{ check.url }}">{% include "ui/icon.html" with name=check.icon %}<strong>{% if check.is_wrong %}<span class="visually-hidden">Needs a look: </span>{% endif %}{{ check.title }}</strong><span>{{ check.says }}</span></a>

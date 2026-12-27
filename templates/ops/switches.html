@@ -1,0 +1,6 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}The switches of the whole website, and under them the boxes to write in.{% endcomment %}
+{% block boxes %}
+<fieldset class="switches"><legend class="visually-hidden">Switches</legend>{% for field in form %}{% if field.widget_type == "checkbox" %}{% include "ui/switch.html" %}{% endif %}{% endfor %}</fieldset>
+{% for field in form %}{% if field.widget_type != "checkbox" %}{% include "ui/field.html" %}{% endif %}{% endfor %}
+{% endblock %}

@@ -54,9 +54,8 @@ def own_password_only(people, by) -> dict[int, str]:
     ids = [person.pk for person in people]
     kept = {}
     if not is_admin(by):
-        helps = EventJob.objects.filter(job__in=(EventJob.Job.ORGANISER, EventJob.Job.VOLUNTEER)).values("person")
-        bigger = Person.objects.filter(Q(is_staff=True) | Q(pk__in=helps), pk__in=ids)
-        kept.update(dict.fromkeys(bigger.values_list("pk", flat=True), "has a bigger role, so only an admin can reset their login"))
+        helps = EventJob.objects.filter(job__in=(EventJob.Job.ORGANISER, EventJob.Job.VOLUNTEER), person__in=ids)
+        kept.update(dict.fromkeys(helps.values_list("person", flat=True), "has a bigger role, so only an admin can reset their login"))
     admins = Person.objects.admins().filter(pk__in=ids)
     kept.update(dict.fromkeys(admins.values_list("pk", flat=True), "is an admin, who changes their own password"))
     kept[by.pk] = "that's you; change your own password from your profile"
@@ -67,8 +66,6 @@ class Work:
     """The parts of the site that someone's jobs open now, for the menus."""
 
     def __init__(self, person):
-        admin = is_admin(person)
-        organises = list(person.jobs.current().organisers().values_list("parts", flat=True)) if person.is_authenticated else []
-        self.starts_events = may_start_events(person)
-        self.runs_events = self.starts_events or bool(organises)
-        self.edits_events = admin or any("edit_event" in parts for parts in organises)
+        self.is_admin = is_admin(person)
+        self.starts_events = self.is_admin or may_start_events(person)
+        self.runs_events = self.starts_events or (person.is_authenticated and person.jobs.current().organisers().exists())

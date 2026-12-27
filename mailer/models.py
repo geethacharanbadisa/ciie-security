@@ -57,6 +57,7 @@ class OutboxEmail(models.Model):
     next_attempt_at = models.DateTimeField(default=timezone.now)
     claimed_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    left_at = models.DateTimeField(null=True, blank=True, help_text="When an admin saw that it didn't go out, and left it so.")
 
     class Meta:
         ordering = ["-created_at"]

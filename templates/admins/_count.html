@@ -1,0 +1,2 @@
+{% comment %}How many things need an admin. Only for admins: it asks many parts of the website.{% endcomment %}
+{% if admin_to_do %}<span class="menu-count">{{ admin_to_do }}<span class="visually-hidden"> thing{{ admin_to_do|pluralize }} need{{ admin_to_do|pluralize:"s," }} a look</span></span>{% endif %}

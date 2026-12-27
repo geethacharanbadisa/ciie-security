@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% comment %}One email. email: OutboxEmail; is_hidden: it still holds a code or a password; is_waiting: it can be stopped; can_go_again: whether it can be sent again.{% endcomment %}
+{% block title %}{{ email.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'admin_emails' %}">{% include "ui/icon.html" with name="arrow-left" %}Emails</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ email.get_kind_display }}</span>
+      <h1 class="heading-3">{{ email.title }}</h1>
+      <p>{% include "mailer/_state.html" %}</p>
+    </div>
+  </header>
+  <section class="panel mb-3" aria-label="About this email">
+    <dl class="detail-list mb-0">
+      <div><dt>To</dt><dd>{% if email.person %}<a href="{% url 'admin_person' email.person.pk %}">{{ email.person.display_name }}</a>, {% endif %}{{ email.to_email }}</dd></div>
+      {% if email.event %}<div><dt>Event</dt><dd><a href="{% url 'event_home' email.event.slug %}">{{ email.event.title }}</a></dd></div>{% endif %}
+      <div><dt>Written</dt><dd>{{ email.created_at|date:"D j M Y, g:i A" }}</dd></div>
+      {% if email.attempts > 1 or email.last_error %}<div><dt>Tries</dt><dd>{{ email.attempts }}</dd></div>{% endif %}
+      {% if email.last_error %}<div><dt>What went wrong</dt><dd>{{ email.last_error }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  {% if is_hidden %}<p class="text-secondary">What it says isn't shown here: there is a code or a password in it, only for whoever it goes to.
+    {% if email.status == "failed" %}{% if email.kind == "login" and email.person %}You can <a href="{% url 'admin_person' email.person.pk %}">send them a new one</a>.{% else %}They can ask for a new one on the sign-in page.{% endif %}{% endif %}</p>
+  {% else %}
+  <div class="letter mb-3" data-testid="letter">
+    <p class="letter-subject">{{ email.subject }}</p>
+    <div class="letter-paper">{{ email.text_body|urlize|linebreaks }}</div>
+  </div>
+  {% endif %}
+  {% if can_go_again or is_waiting %}
+  <form method="post">{% csrf_token %}
+    {% if can_go_again %}<button class="btn btn-quiet" type="submit" name="do" value="again"{% if email.status == "sent" %} onclick="return confirm('Send it to {{ email.to_email|escapejs }} once more?')"{% endif %}>{% include "ui/icon.html" with name="mail" %}Send it {% if email.status == "sent" %}once more{% else %}again{% endif %}</button>
+    {% else %}<button class="btn btn-quiet" type="submit" name="do" value="stop">Don't send it</button>{% endif %}
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

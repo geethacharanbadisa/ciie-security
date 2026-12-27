@@ -19,7 +19,8 @@ from events.selectors import places
 from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
-from judging.rubric import eligible_teams, eliminating, sheets_of
+from judging.rubric import eligible_teams, sheets_of
+from judging.selectors import waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from registrations.answers import unanswered
@@ -230,9 +231,9 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
             return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],
                     _to("event_round", event, round_.pk), "Make the mark sheet")
     round_ = next((r for r in rounds if r.state == "open"), None) or next((r for r in rounds if r.state != "closed"), rounds[-1])
-    before = rounds[rounds.index(round_) - 1] if round_ != rounds[0] and round_.state in ("upcoming", "not scheduled") else None
-    if before and eliminating(event) and before.assignments.filter(submitted_at__isnull=False).exists() and not before.outcomes.exists():
-        return f"{before.name} is over. Which teams go on to {round_.name}?", [ADMIN], _to("event_who_goes_on", event, before.pk), "Choose who goes on"
+    if waiting := waiting_to_go_on(rounds):
+        over, next_up = waiting
+        return f"{over.name} is over. Which teams go on to {next_up.name}?", [ADMIN], _to("event_who_goes_on", event, over.pk), "Choose who goes on"
     teams, alone = eligible_teams(round_).count(), without_a_judge(round_).count()
     if alone and round_.state != "closed":
         return (f"{round_.name}: {teams - alone} of {teams} teams have a judge.", ["edit_allocations"],
