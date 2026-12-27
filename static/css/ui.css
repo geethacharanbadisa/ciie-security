@@ -234,11 +234,12 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
   .ways:not(.ways-wide) .way > span { display: none; }
 }
 
-/* How many things need an admin, next to the word in the menus; on a phone, a dot on the button that opens the menu */
+/* How many things need an admin: next to the word in the menus, and on a phone also next to the button that opens the menu */
 .menu-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-full); background: var(--crimson); color: #fff; font-size: 12px; line-height: 20px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .mobile-menu .menu-count { min-width: 28px; height: 28px; margin-left: var(--s-50); font-size: 16px; vertical-align: 4px; }
-.menu-toggle.has-news { position: relative; }
-.menu-toggle.has-news::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; background: var(--crimson); }
+@media (min-width: 992px) { .menu-waiting { display: none; } }
+.menu-waiting { text-decoration: none; }
+.menu-waiting .menu-count { min-width: 28px; height: 28px; font-size: 15px; }
 
 /* A password that shows once: admins/password.html */
 .detail-list .one-password { font-family: var(--mono); font-size: 24px; line-height: 32px; font-weight: 600; user-select: all; }

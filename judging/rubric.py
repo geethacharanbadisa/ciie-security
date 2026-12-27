@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from teams.models import Team
 
-from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Round, RoundOutcome, RubricSettings, Score
+from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
 
 DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
 
@@ -215,8 +215,6 @@ def decide(round_, teams, going_on, by) -> None:
 
 def copy_rubric(source_event, target_event):
     """Copy rounds (matched by order), their criteria and the rubric settings from another event."""
-    from .models import Criterion
-
     made = 0
     for src in Round.objects.filter(event=source_event).prefetch_related("criteria"):
         dst, _ = Round.objects.get_or_create(event=target_event, position=src.position, defaults={"name": src.name})

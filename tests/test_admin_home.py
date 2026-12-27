@@ -177,14 +177,21 @@ def test_the_menu_says_how_many_things_need_an_admin(page_of, admin_user, organi
         found = re.search(r'data-testid="menu-admin">(.*?)</a>', page_of(person, "event_list"), re.S)
         return found and words(found[1])
 
+    def on_a_phone(person):
+        """The number next to the button that opens the menu: one tap to what waits."""
+        found = re.search(r'menu-waiting" href="/admin/">(.*?)</a>', page_of(person, "event_list"), re.S)
+        return found and words(found[1])
+
     assert number(admin_user) == "Admin 1 thing needs a look" and number(organiser) is None
+    assert on_a_phone(admin_user) == "1 thing needs a look" and on_a_phone(organiser) is None
     emails(1, status="failed")
     assert number(admin_user) == "Admin 2 things need a look"
     page = words(page_of(admin_user, "admin_home"))
     assert "Waiting for you (1)" in page and "1 thing needs a look" in page
     OutboxEmail.objects.all().delete()
     decide(asked_change, False, by=admin_user)
-    assert number(admin_user) == "Admin" and "Everything works" in words(page_of(admin_user, "admin_home"))
+    assert number(admin_user) == "Admin" and on_a_phone(admin_user) is None
+    assert "Everything works" in words(page_of(admin_user, "admin_home"))
 
 
 def test_the_events_of_the_next_seven_days(page_of, admin_user, make_event):

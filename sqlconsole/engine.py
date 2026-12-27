@@ -14,6 +14,7 @@ import pghistory
 import sqlparse
 from django.apps import apps
 from django.db import connection, transaction
+from pghistory.models import Event
 
 from ops.secrets import SECRET_COLUMN
 
@@ -69,8 +70,6 @@ def _check_secrets(statement: str):
 
 
 def history_tables() -> set[str]:
-    from pghistory.models import Event
-
     return {m._meta.db_table for m in apps.get_models() if issubclass(m, Event)}
 
 

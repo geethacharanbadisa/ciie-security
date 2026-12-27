@@ -96,7 +96,8 @@
         {% else %}
           <a class="btn btn-ink btn-sm nav-desktop" href="{% url 'signin' %}?next={{ request.get_full_path|urlencode }}">Sign in</a>
         {% endif %}
-        <button class="icon-btn menu-toggle{% if work.is_admin and admin_to_do %} has-news{% endif %}" type="button" data-menu-toggle aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
+        {% if work.is_admin and admin_to_do %}<a class="icon-btn menu-waiting" href="{% url 'admin_home' %}">{% include "admins/_count.html" %}</a>{% endif %}
+        <button class="icon-btn menu-toggle" type="button" data-menu-toggle aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
           <span class="burger" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
       </div>
