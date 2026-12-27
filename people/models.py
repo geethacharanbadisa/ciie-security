@@ -44,6 +44,10 @@ class PersonManager(BaseUserManager):
         """Everyone who may do everything: the people for whom is_portal_admin is true."""
         return self.filter(Q(is_superuser=True) | Q(pk__in=Group.objects.filter(name="Admin").values("user")))
 
+    def with_an_email(self):
+        """Everyone the website can write to."""
+        return self.filter(is_active=True, email__isnull=False)
+
     def create_user(self, email=None, password=None, **extra):
         person = self.model(email=normalise_email(email), **extra)
         if password:
