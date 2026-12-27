@@ -97,6 +97,21 @@ def test_the_marks_page_says_how_strict_each_judge_is(client, ideathon, two_grou
     assert "How strict" not in main_words(client.get(f"{page}{ideathon.rounds.last().pk}"))
 
 
+def test_the_marks_page_says_nothing_about_judges_with_too_few_teams(client, ideathon, marked, admin_user):
+    client.force_login(admin_user)
+    round_, page = make_round(ideathon), reverse("event_marks", args=[ideathon.slug])
+    marked(round_, {"Prof. Asha": {"Alpha": 5, "Beta": 5}, "Prof. Ravi": {"Alpha": 1, "Beta": 1}})
+    said = main_words(client.get(page))
+    assert "Alpha" in said and "How strict" not in said
+    marked(round_, {"Prof. Asha": {"Gamma": 5}, "Prof. Ravi": {"Gamma": 1}})
+    assert "How strict is each judge?" in main_words(client.get(page))
+    # Two judges who work alone are in no way compared, and that is worth knowing.
+    alone = make_round(ideathon, "Final")
+    marked(alone, {"Prof. Asha": {"Alpha": 5, "Beta": 5}, "Prof. Ravi": {"Gamma": 1, "Orbit": 1}})
+    said = main_words(client.get(f"{page}?round={alone.pk}"))
+    assert "How strict is each judge?" in said and "Every judge marked other teams." in said
+
+
 def test_as_many_from_each_group_can_go_on(client, ideathon, two_groups, marked, admin_user):
     client.force_login(admin_user)
     page = client.get(reverse("event_who_goes_on", args=[ideathon.slug, two_groups.pk]))

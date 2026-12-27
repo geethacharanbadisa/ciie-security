@@ -432,10 +432,12 @@ def marks(request, slug):
             **shown, "rows": rows, "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
     round_ = asked or (count or all_rounds or [None])[0]
     rows = standings(round_) if round_ else []
-    compared = compare_judges(round_, rows) if round_ else []
+    compared, apart = (compare_judges(round_, rows), groups_apart(round_, rows)) if round_ else ([], [])
+    if not apart and all(one.more is None for one in compared):
+        compared = []  # there is nothing to say about them yet
     return render(request, "judging/marks.html", {
         **shown, "round": round_, "rows": rows, "missing": sum(len(row.missing) for row in rows),
-        "compared": compared if len(compared) > 1 else [], "far": sum(one.is_far for one in compared), "apart": groups_apart(round_, rows) if round_ else [],
+        "compared": compared, "far": sum(one.is_far for one in compared), "apart": apart,
         "decided": bool(round_) and round_.outcomes.exists(),
         "next_round": rubric.next_round(round_) if round_ and count and rubric.eliminating(event) else None,
     })
