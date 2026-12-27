@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
+from home.exports import build_export
 from judging import allocation, rubric
 from judging.allocation import AllocationError, give_teams, set_teams, share_out, take_away
 from judging.models import Assignment
@@ -14,6 +15,7 @@ from judging.selectors import groups_in
 from judging.services import save_ratings
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
+from tests.excel import rows_of
 from tests.marking import give, give_marks, make_round, make_teams
 
 pytestmark = pytest.mark.django_db
@@ -277,3 +279,20 @@ def test_groups_that_stay_together(ideathon, judges_at):
     change_job(ravi, is_active=False)  # who is switched off doesn't count
     assert together()["Prof. Asha", "Prof. Ravi"]
     assert [group.teams for group in groups_in(round_, ideathon.teams.filter(name="Orbit"))] == [[orbit]]
+
+
+@pytest.mark.parametrize("kind, fine", [("ideathon", "None."), ("hackathon", "None: every faculty member judges one room per round and no mentor judges their own team.")])
+def test_the_excel_file_says_which_rules_were_looked_at(make_event, judge_at, kind, fine):
+    event = make_event(kind=kind)
+    if not event.has("rooms"):
+        event.blocks = [*event.blocks, "rooms"]
+        event.save(update_fields=["blocks"])
+    asha, round_ = judge_at(event, "Prof. Asha"), make_round(event)
+    teams = make_teams(event, "Rocket", "Comet")
+    for team, name in zip(teams, ("R1", "R2"), strict=True):
+        Team.objects.filter(pk=team.pk).update(room=Room.objects.create(event=event, name=name))
+    Assignment.objects.create(round=round_, faculty=asha, team=teams[0])
+    warnings = lambda: [row[0] for row in rows_of(build_export(event, "allocations", None)[1], "Warnings")[1:]]  # noqa: E731
+    assert warnings() == [fine]
+    Assignment.objects.create(round=round_, faculty=asha, team=teams[1])
+    assert warnings() == ([f"Prof. Asha judges in 2 rooms in {round_}: R1, R2."] if event.is_hackathon else [fine])

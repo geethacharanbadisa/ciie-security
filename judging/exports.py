@@ -39,8 +39,8 @@ def allocations_workbook(event, book) -> None:
         text_columns=["Employee ID", "Team no"], if_filled=only_if_filled(event),
     )
     problems = two_rooms(event) + not_theirs_any_more(event)
-    fine = [words for block, words in {"rooms": "every faculty member judges one room per round", "mentors": "no mentor judges their own team"}.items()
-            if event.has(block)]
+    fine = [words for words, is_a_rule in {"every faculty member judges one room per round": event.is_hackathon,
+                                           "no mentor judges their own team": event.has("mentors")}.items() if is_a_rule]
     book.add("Warnings", ["Check these"], [[p] for p in problems] or [[f"None: {get_text_list(fine, 'and')}." if fine else "None."]])
 
 

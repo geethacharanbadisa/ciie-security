@@ -132,10 +132,10 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
         shown = judging()
         return shown.says, shown.button, shown.url
 
-    assert stands() == ("No judges yet.", "Add a judge", page("event_people"))
-    judge = give_job(event, make_person(), Job.JUDGE)[0]
     assert stands() == ("What do the judges look at, and how often?", "Set up the judging", page("event_rounds"))
     round_ = Round.objects.create(event=event, name="Final")
+    assert stands() == ("No judges yet.", "Add a judge", page("event_people"))
+    judge = give_job(event, make_person(), Job.JUDGE)[0]
     assert stands() == ("Final has no mark sheet yet.", "Make the mark sheet", page("event_round", round_.pk))
     Criterion.objects.create(round=round_, label="Idea", max_marks=10)
     teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
@@ -196,13 +196,14 @@ def test_someone_who_may_not_do_the_next_thing_is_shown_the_page_of_it(run, make
     person = make_person()
     event = run("pitching", by=person, switches={"edit_rounds": False, "edit_allocations": False})  # adding judges is off at first
     judging = lambda: stops(event, person)["Judges and marks"]  # noqa: E731
+    assert (judging().says, judging().button) == ("What do the judges look at, and how often? Ask an admin to do this.", "See the rounds")
+    change_job(event.jobs.organisers().get(), switches={"edit_rounds": True})
+    assert judging().button == "Set up the judging"
+    Round.objects.create(event=event, name="Final")
     assert judging().says == "No judges yet. Ask an admin to do this."
     assert (judging().button, judging().url) == ("See the judges", f"{reverse('event_people', args=[event.slug])}#judges")
     give_job(event, make_person(), Job.JUDGE)
-    assert judging().button == "See the rounds"
     # Who may add a round but not make its mark sheet is told the same.
-    change_job(event.jobs.organisers().get(), switches={"edit_rounds": True})
-    Round.objects.create(event=event, name="Final")
     assert (judging().says, judging().button) == ("Final has no mark sheet yet. Ask an admin to do this.", "See the rounds")
 
 
