@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% comment %}Whether a certificate is real. sheet, picture: what stands on it, if it is; is_known: the code was real once; code: the one somebody
+looked for. Without a code there is only the box to type one.{% endcomment %}
+{% block title %}{% if sheet %}{{ sheet.name }}: {{ sheet.title }}{% else %}Check a certificate{% endif %}{% endblock %}
+{% block og_title %}{% if sheet %}{{ sheet.title }}: {{ sheet.name }}{% else %}Check a certificate{% endif %}{% endblock %}
+{% block og_description %}{% if sheet %}{{ sheet.event }}, {{ CLUB_NAME }}{% else %}Every {{ CLUB_NAME }} certificate has a code that shows whether it is real.{% endif %}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  {% if sheet %}
+  <header class="tool-head tool-head-tight" data-testid="real">
+    <div>
+      <span class="pass-status">{% include "ui/icon.html" with name="seal-check" %}This certificate is real</span>
+      <h1 class="heading-3 mt-3">{{ sheet.name }}</h1>
+      <p>{% if sheet.number %}{{ sheet.number }}. {% endif %}{{ sheet.did|capfirst }} {% if sheet.prize %}<strong class="text-body">{{ sheet.prize }}</strong> {{ sheet.at }} {% endif %}<strong class="text-body">{{ sheet.event }}</strong> {{ sheet.when }}.</p>
+    </div>
+  </header>
+  {{ picture }}
+  <p class="text-secondary mt-3">Does yours say the same as this one? Then {{ CLUB_NAME }} gave it to this person.</p>
+  <a class="btn btn-quiet" href="{% url 'certificate_pdf' certificate.code_in_words %}">{% include "ui/icon.html" with name="download" %}Download</a>
+  {% else %}
+  <div class="page-narrow">
+    <header class="tool-head tool-head-tight">
+      <div>
+        {% if code %}
+        <h1 class="heading-3">{% if is_known %}This certificate doesn't count{% else %}No certificate has this code{% endif %}</h1>
+        <p>{% if is_known %}{{ CLUB_NAME }} made it once, but the person on it is not on the event's list any more. Ask {{ CLUB_CONTACT_EMAIL }} if you want to know more.{% else %}Look at the code once more. It is under the square on the certificate, and has 8 letters and numbers.{% endif %}</p>
+        {% else %}
+        <h1 class="heading-3">Is this certificate real?</h1>
+        <p>Every {{ CLUB_NAME }} certificate has a code under the square at the bottom. Type it here, or scan the square with your phone.</p>
+        {% endif %}
+      </div>
+    </header>
+    <form class="form-card" method="get" action="{% url 'certificate_look_up' %}">
+      <label class="form-label" for="code">The code</label>
+      <div class="box-and-button"><input class="form-control form-control-lg" id="code" name="code" value="{% if not is_known %}{{ code }}{% endif %}" placeholder="ABCD-EFGH" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn btn-primary btn-lg" type="submit">Check it</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

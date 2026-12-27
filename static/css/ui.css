@@ -325,3 +325,6 @@ form:has([name="all_rounds_count"][value="False"]:checked) .shares { display: no
 form:has([name="looks_at"]):not(:has([name="looks_at"][value="same"]:checked)) .field:has([name="source"]) { display: none; }
 form:has([name="looks_at"][value="same"]:checked) .field:has([name="often"]) { display: none; }
 form:has([name="per_team"]):not(:has([name="per_team"][data-groups]:checked)) .field:has([name="in_groups"]) { display: none; }
+
+/* A certificate on a page: certificates/pens.py */
+.certificate { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--r-lg); font-family: var(--font); text-anchor: middle; }

@@ -11,6 +11,7 @@ from access.models import EventJob
 from access.rules import Rights
 from access.services import change_job, give_job
 from attendance.services import add_list
+from certificates.services import give_out
 from events.models import Event
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
@@ -52,10 +53,10 @@ def home_of(client, event) -> str:
 
 def test_the_stops_follow_what_the_event_has(run, organiser):
     first = ["The event's page", "Who does what", "People"]
-    assert list(stops(run("session"), organiser)) == [*first, "Who came", "Report"]
-    after = ["Judges and marks", "Who came", "Winners", "Report"]
+    assert list(stops(run("session"), organiser)) == [*first, "Who came", "Certificates", "Report"]
+    after = ["Judges and marks", "Who came", "Winners", "Certificates", "Report"]
     assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
-    timed = ["Judges and marks", "Times", "Who came", "Winners", "Report"]
+    timed = ["Judges and marks", "Times", "Who came", "Winners", "Certificates", "Report"]
     assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed]
     assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *timed]
     # An event from before the kinds: a pass for everyone, and winners.
@@ -64,9 +65,9 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
 
 def test_what_the_website_cant_do_yet_is_said(run, client, organiser):
     event = run("session")
-    assert coming_later(event) == ["Certificates", "Ask how it was"]
+    assert coming_later(event) == ["Ask how it was"]
     client.force_login(organiser)
-    assert "Coming to this page later: certificates, ask how it was." in home_of(client, event)
+    assert "Coming to this page later: ask how it was." in home_of(client, event)
 
 
 def test_every_link_on_the_page_opens(run, client, organiser, admin_user, make_person):
@@ -258,6 +259,20 @@ def test_who_came_says_which_pages_an_event_has(run, organiser, admin_user):
     assert stops(hack, admin_user)["Who came"].url == reverse("classroom_lists", args=[hack.slug])
 
 
+def test_certificates_wait_for_whoever_gives_them_out(run, organiser, make_person):
+    event = run("session")
+    registration, _ = register(event=event, person=make_person())
+    shown = lambda: stops(event, organiser)["Certificates"]  # noqa: E731
+    assert (shown().says, shown().missing) == ("Everyone who comes gets one, once you give them out.", False)
+    Event.objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
+    event.refresh_from_db()
+    assert (shown().says, shown().missing) == ("Nobody was ticked as here, so nobody gets one.", False)
+    tick_here(registration, by=organiser)
+    assert (shown().says, shown().button, shown().now) == ("They are not given out yet.", "Give them out", True)
+    give_out(event, by=organiser)
+    assert (shown().says, shown().missing) == ("They are out. Everyone finds theirs on My events.", False)
+
+
 def test_what_is_not_theirs_is_not_offered(run, client, make_person):
     """An organiser with everything switched off sees where the event stands, and can change nothing."""
     person = make_person()
@@ -265,7 +280,7 @@ def test_what_is_not_theirs_is_not_offered(run, client, make_person):
     change_job(event.jobs.get(), switches=dict.fromkeys(event.jobs.get().parts, False))
     client.force_login(person)
     shown, page = stops(event, person), home_of(client, event)
-    assert not {"Questions at sign-up", "Winners", "Report"} & set(shown)
+    assert not {"Questions at sign-up", "Winners", "Certificates", "Report"} & set(shown)
     for name in ("event_what", "event_when", "event_who", "event_blocks", "event_cancel", "event_people_add", "hackathon_import_start", "event_marks"):
         assert f'href="{reverse(name, args=[event.slug])}' not in page, name
     assert "Excel files" not in page and "Close sign-up" in page  # the switch for sign-up is every organiser's

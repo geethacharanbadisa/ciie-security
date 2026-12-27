@@ -11,6 +11,7 @@ from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
 from attendance.selectors import as_it_stands, days_without_a_list, lists_of, rounds_without_a_list, where_to_tick
+from certificates.selectors import rules_of as certificate_rules
 from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
@@ -43,7 +44,8 @@ class Stop:
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _who_came, _winners, _report]
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _who_came, _winners,
+              _certificates, _report]
     if event.status == Event.Status.CANCELLED:
         makers = [_page, _who_does_what, _people, _teams]
     stops = [stop for make in makers if (stop := make(event, rights))]
@@ -315,6 +317,20 @@ def _winners(event, rights) -> Stop | None:
     is_shown = all(prize.is_shown for prize in chosen)
     says = f"{_how_many(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
     return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown)
+
+
+def _certificates(event, rights) -> Stop | None:
+    if not event.has("certificates") or not rights.can("edit_event"):
+        return None
+    stop = Stop("Certificates", "certificate", "Everyone who comes gets one, once you give them out.", _to("event_certificates", event),
+                "See the certificates")
+    if certificate_rules(event).given_at:
+        stop.says = "They are out. Everyone finds theirs on My events." if event.is_over else "Everyone who comes can open theirs once the event is over."
+    elif event.is_over and not places(event).who_came().exists():
+        stop.says = "Nobody was ticked as here, so nobody gets one."
+    elif event.is_over:
+        stop.says, stop.button, stop.missing = "They are not given out yet.", "Give them out", True
+    return stop
 
 
 def _report(event, rights) -> Stop | None:

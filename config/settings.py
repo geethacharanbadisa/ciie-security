@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "attendance",
     "checkin",
     "results",
+    "certificates",
     "judging",
     "hackathon",
     "times",

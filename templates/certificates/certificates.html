@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}The certificates of an event, for its organisers. sample: a picture of one; people: how many get one; won: how many of the
+certificates are for a prize; nameless: [(who, what is wrong with the name, their place)]; certificates: [(the certificate, what it is for)].{% endcomment %}
+{% block title %}Certificates · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Certificates</h1>
+    <p>Everyone who was there gets one{% if "winners" in event.blocks %}, and the winners get one that says so{% endif %}. They open it on My events and download it.</p>
+  </div>
+</header>
+
+<section class="next-step{% if rules.given_at %} is-quiet{% endif %} mb-4" data-testid="give">
+  {% if rules.given_at %}
+  <div><h2 class="heading-5">{% if event.is_over %}They are out{% else %}Ready to go out{% endif %}</h2><p>{% if event.is_over %}{{ people }} {{ people|pluralize:"person,people" }} can open theirs.{% else %}Everyone who comes can open theirs once the event is over.{% endif %} {{ rules.given_by.display_name|default:"Someone" }} did this on {{ rules.given_at|date:"j M, g:i A" }}.</p></div>
+  <form method="post" action="{% url 'event_certificates_give' event.slug %}">{% csrf_token %}<button class="btn btn-quiet" type="submit" name="out" value="0">Take them back</button></form>
+  {% else %}
+  <div><h2 class="heading-5">{% if event.is_over %}{% if people %}{{ people }} {{ people|pluralize:"person waits,people wait" }} for theirs{% else %}Nobody was ticked as here{% endif %}{% else %}Give them out when you like{% endif %}</h2><p>{% if event.is_over and not people %}Tick who came first. A certificate is only for them.{% else %}Is everything right on the one below? {% if event.is_over %}Then give them out.{% else %}You can give them out now already. People can open theirs once the event is over.{% endif %}{% endif %}</p>{% if people and event.is_over and "winners" in event.blocks and not won %}<p data-testid="no-winners">The winners are not on the event's page yet. Once they are, their certificates say what they won.</p>{% endif %}</div>
+  <form method="post" action="{% url 'event_certificates_give' event.slug %}">{% csrf_token %}<button class="btn btn-primary" type="submit" name="out" value="1">Give them out</button></form>
+  {% endif %}
+</section>
+
+{% if nameless %}
+<section class="panel mb-4" aria-labelledby="names" data-testid="nameless">
+  <h2 class="panel-title" id="names">{% include "ui/icon.html" with name="warning" %}{{ nameless|length }} {{ nameless|length|pluralize:"name needs,names need" }} a look</h2>
+  <p class="text-secondary">Without a name in English letters there is no certificate. They can write it themselves too, when they open theirs.</p>
+  <ul class="reg-list">{% for person, why, place in nameless %}<li class="reg-row"><span><strong>{{ person.display_name }}</strong><br><span class="caption-2 text-secondary">{{ why }}</span></span>{% if place and can.edit_teams and not event.is_hackathon %}<a class="btn btn-quiet btn-sm" href="{% url 'participant_details' event.slug place %}">Write the name</a>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<figure class="mb-4">
+  {{ sample }}
+  <figcaption class="side-by-side mt-3">
+    <span>{% if signers %}{% for signer in signers %}{{ signer.name }}{% if not forloop.last %} and {% endif %}{% endfor %} sign{{ signers|length|pluralize:"s," }}.{% else %}Nobody signs yet. The code on it already shows that it is real.{% endif %}{% if rules.helpers_too %} Whoever helps gets one too.{% endif %}</span>
+    <a class="btn btn-quiet btn-sm" href="{% url 'event_certificates_who_signs' event.slug %}">{% if signers %}Change{% else %}Who signs?{% endif %}</a>
+  </figcaption>
+</figure>
+
+{% if certificates %}
+<section class="mb-5" aria-labelledby="who">
+  <div class="side-by-side mb-3">
+    <h2 class="heading-6 mb-0" id="who">Who gets one ({{ people }})</h2>
+    <div class="link-row">
+      <a href="{% url 'event_certificates_pdf' event.slug %}">{% include "ui/icon.html" with name="printer" %}All in one file</a>
+      {% if won %}<a href="{% url 'event_certificates_pdf' event.slug %}?only=won">{% include "ui/icon.html" with name="trophy" %}Only the winners</a>{% endif %}
+    </div>
+  </div>
+  {% include "ui/find_box.html" with words="Find a name or an ID" %}
+  <div data-list data-none="Nobody on this list matches." data-one="1 matches." data-many="match.">
+    <div class="over-list"><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
+    <ul class="names">
+      {% for certificate, award in certificates %}{% with person=award.person %}
+      <li class="place" data-name="{{ person.display_name|lower }} {{ person.student_id }} {{ award.team|lower }}" data-testid="certificate">
+        <a class="place-who" href="{{ certificate.get_absolute_url }}"><span class="place-text"><span class="tick-name">{{ person.display_name }}<small>{% if award.prize %}{{ award.prize }}{% elif award.jobs %}Helped as {{ award.jobs|join:" and " }}{% else %}{{ person.student_id|default:person.institution|default:"Took part" }}{% endif %}{% if award.team %} · {{ award.team }}{% endif %}</small></span></span>{% include "ui/icon.html" with name="arrow-right" %}</a>
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block extra_body %}{% if certificates %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endif %}{% endblock %}

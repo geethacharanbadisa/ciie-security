@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% comment %}Who signs the certificates of an event, and who gets one besides those who take part. lines: a form for each who signs;
+with_signature: the names whose signature is there already; before: the last event where somebody signed, and signed_before: who.{% endcomment %}
+{% block title %}Who signs · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_certificates' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Certificates</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Who signs?</h1>
+      <p>One or two people, or nobody. The code on each certificate shows that it is real, signed or not.</p>
+    </div>
+  </header>
+  {% if before %}
+  <section class="next-step mb-4" data-testid="same">
+    <div><h2 class="heading-5">The same as last time?</h2><p>{% for signer in signed_before %}{{ signer.name }}{% if not forloop.last %} and {% endif %}{% endfor %} signed at {{ before.title }}.</p></div>
+    <form method="post" action="{% url 'event_certificates_same_signers' event.slug %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Yes, the same</button></form>
+  </section>
+  {% endif %}
+  <form class="form-card" method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    {{ lines.management_form }}
+    {% for line in lines %}
+    <fieldset class="mb-4">
+      <legend class="heading-6 mb-3">{% if forloop.first %}On the left{% else %}On the right{% endif %}</legend>
+      {% include "ui/field.html" with field=line.name %}
+      {% include "ui/field.html" with field=line.role %}
+      {% if line.name.value in with_signature %}<p class="form-text" data-testid="has-signature">{{ line.name.value }}'s signature is on it already. Choose a file only for another one.</p>{% endif %}
+      {% include "ui/field.html" with field=line.signature %}
+    </fieldset>
+    {% endfor %}
+    {% for field in form %}{% include "ui/box.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+</div>
+{% endblock %}

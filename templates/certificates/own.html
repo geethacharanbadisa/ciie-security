@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% comment %}Someone's own certificate at an event: mine, one for each thing they get one for. Without any: out says whether people can open theirs
+now, and why_no_name what is wrong with their name.{% endcomment %}
+{% block title %}Your certificate · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Your certificate{% if mine|length > 1 %}s{% endif %}</h1>
+      {% if mine %}<p>Is your name right? It is <strong class="text-body">{{ user.full_name }}</strong>. <a href="{% url 'profile' %}?next={{ request.path }}">Change it</a> before you download.</p>{% endif %}
+    </div>
+  </header>
+  {% block before %}{% endblock %}
+  {% for one in mine %}
+  <section class="mb-5" aria-label="{{ one.sheet.title }}" data-testid="certificate">
+    {{ one.picture }}
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <a class="btn btn-primary btn-lg" href="{% url 'certificate_pdf' one.certificate.code_in_words %}">{% include "ui/icon.html" with name="download" %}Download</a>
+      <a class="btn btn-quiet btn-lg" href="{{ one.linkedin }}" target="_blank" rel="noopener">Add it to LinkedIn</a>
+    </div>
+    <label class="form-label mt-4" for="link{{ forloop.counter }}">A link to show it to others</label>
+    <div class="box-and-button"><input class="form-control" id="link{{ forloop.counter }}" value="{{ one.sheet.address }}" readonly><button class="btn btn-quiet" type="button" data-copy="link{{ forloop.counter }}" hidden>Copy</button></div>
+  </section>
+  {% empty %}
+  <div class="empty-state mb-4" data-testid="none">
+    <div class="empty-icon">{% include "ui/icon.html" with name="certificate" %}</div>
+    {% if why_no_name %}
+    <h2>First your name</h2>
+    <p>{% if user.full_name %}Your name has letters that a certificate can't show. Write it in English letters.{% else %}It stands on your certificate, and the website doesn't know it yet.{% endif %}</p>
+    <a class="btn btn-primary" href="{% url 'profile' %}?next={{ request.path }}">Write my name</a>
+    {% elif event.status == "cancelled" %}
+    <h2>This event was cancelled</h2>
+    <p>So there are no certificates.</p>
+    {% elif not event.is_over %}
+    <h2>Not yet</h2>
+    <p>If you are there, you find your certificate here once the event is over.</p>
+    {% elif not out %}
+    <h2>Not yet</h2>
+    <p>The organisers haven't given out the certificates. Look again in a few days.</p>
+    {% else %}
+    <h2>There is none for you</h2>
+    <p>You are not on the list of who was there. If you were, tell an organiser{% if user.student_id %} your KL ID, {{ user.student_id }}{% endif %}. They can still put you on it, and then your certificate is here.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

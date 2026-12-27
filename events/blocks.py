@@ -36,8 +36,8 @@ BLOCKS = {
     "judges": Block("Judges give marks", "Faculty members mark the teams that the organisers give them.", needs="teams"),
     "rounds": Block("More than one round", "The best teams of a round go on to the next one.", needs="judges"),
     "winners": Block("Show the winners", "On the event's page, once two people have checked them."),
-    "certificates": Block("Certificates", "Everyone who came can download one.", ready=False),
-    "feedback": Block("Ask how it was", "A few questions for everyone who came.", ready=False),
+    "certificates": Block("Certificates", "Everyone who came can download one.", needs="names"),
+    "feedback": Block("Ask how it was", "A few questions for everyone who came.", needs="names", ready=False),
     "report": Block("Report for the college", "Its numbers are counted by the website."),
 }
 
