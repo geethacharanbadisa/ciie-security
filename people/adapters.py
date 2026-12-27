@@ -1,6 +1,8 @@
 import base64
 import json
 import logging
+from types import SimpleNamespace
+from urllib.parse import urlparse
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.core.exceptions import ImmediateHttpResponse
@@ -54,9 +56,6 @@ class AccountAdapter(DefaultAccountAdapter):
 
 
 def _club_site():
-    from types import SimpleNamespace
-    from urllib.parse import urlparse
-
     return SimpleNamespace(name=settings.CLUB_NAME, domain=urlparse(settings.SITE_URL).netloc)
 
 

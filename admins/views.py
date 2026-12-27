@@ -12,11 +12,11 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from events.models import Event
-from events.selectors import with_counts
 from ops.models import BackupRun
 from ops.selectors import worker
 from people.decorators import admins_only
 from people.models import Person
+from registrations.selectors import with_counts
 
 from . import changes as history
 from .context_processors import number_of

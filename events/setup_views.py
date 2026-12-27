@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import is_admin, may_start_events
 from access.selectors import event_for
+from home.last_look import answers_of
 from home.moving import change_and_move
 from people.decorators import admins_only
 from teams.forms import TeamSizeForm
@@ -29,7 +30,7 @@ from . import services
 from .blocks import BLOCKS
 from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, TellForm, WhatForm, WhenForm, WhoForm
 from .models import Event, EventKind, Question
-from .selectors import answers_of, everyone_to_tell, places
+from .selectors import everyone_to_tell, places
 
 # The pages with one question each: (form, heading, which page of a new event it is, the page before it)
 QUESTIONS = {

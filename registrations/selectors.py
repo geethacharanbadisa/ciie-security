@@ -1,6 +1,7 @@
 """Looking things up about who takes part in what."""
 
-from django.db.models.functions import Lower
+from django.db.models import Count, OuterRef, Subquery
+from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 from django.utils.formats import date_format
 
@@ -13,6 +14,18 @@ from .answers import unanswered
 from .models import Registration
 
 Status, Source = Event.Status, Registration.Source
+
+
+def _how_many(rows) -> Coalesce:
+    """How many of these rows each event has. A small query of its own, because joining two lists to an event pairs up
+    all their rows."""
+    return Coalesce(Subquery(rows.filter(event=OuterRef("pk")).order_by().values("event").annotate(n=Count("pk")).values("n")), 0)
+
+
+def with_counts(events):
+    """These events, each with .registered (how many people have a place) and .came (how many of them were there)."""
+    have_a_place = Registration.objects.with_a_place()
+    return events.annotate(registered=_how_many(have_a_place), came=_how_many(have_a_place.who_came()))
 
 
 def everyone_at(event):

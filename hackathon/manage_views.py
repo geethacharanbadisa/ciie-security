@@ -7,7 +7,9 @@ has the pages of its own blocks (events/blocks.py). At the other kinds of event,
 and mentors are on Who does what (access/views.py).
 """
 
+import re
 from copy import copy
+from decimal import Decimal
 
 from django import forms
 from django.contrib import messages
@@ -16,7 +18,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.forms import inlineformset_factory
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -48,6 +50,8 @@ from teams.forms import RoomForm, TeamForm
 from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
+from .bulk import clear_counts, clear_students_and_teams, remove_faculty
+from .day_views import RandomForm
 
 
 def _ctx(request, event, section, **extra):
@@ -270,8 +274,6 @@ CLEAR_WORD = "REMOVE ALL"
 @login_required
 def students_clear(request, slug):
     """Admins only: wipe everyone who takes part in this event, and every team, after typing a phrase."""
-    from . import bulk
-
     event = event_for(request.user, slug)
     if not is_admin(request.user):
         raise PermissionDenied
@@ -280,7 +282,7 @@ def students_clear(request, slug):
         if request.POST.get("confirm", "").strip().upper() != CLEAR_WORD:
             messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
         else:
-            done = bulk.clear_students_and_teams(event)
+            done = clear_students_and_teams(event)
             if event.is_hackathon:
                 messages.success(request, f"Removed {done['students']} students, {done['teams']} teams, {done['marks']} marks and "
                                           f"{done['allocations']} judging allocations. Faculty, rounds and the rubric were kept.")
@@ -289,7 +291,7 @@ def students_clear(request, slug):
             return redirect(back)
     return render(request, "hackathon/clear_students.html", _ctx(
         request, event, "students", title=_clear_label(event), back=back,
-        counts=bulk.clear_counts(event), word=CLEAR_WORD,
+        counts=clear_counts(event), word=CLEAR_WORD,
     ))
 
 
@@ -908,8 +910,6 @@ def allocations(request, slug):
         by_room = {}
         for team in sorted(Team.objects.filter(event=event).select_related("room"), key=team_number_order):
             by_room.setdefault(team.room, []).append(team)
-        from .day_views import RandomForm
-
         extra = {"top_template": "hackathon/_allocate_teams.html", "alloc_rounds": list(Round.objects.filter(event=event)),
                  "random_form": RandomForm(event=event, initial={"every_round": True, "round": Round.objects.filter(event=event).first()}),
                  "alloc_faculty": list(event.jobs.judges().active().select_related("person")),
@@ -1067,8 +1067,6 @@ class RubricSettingsForm(forms.Form):
             self.fields[f"w_{r.pk}"] = forms.DecimalField(label=f"Weight of {r.name}", min_value=0, max_value=1, decimal_places=2, max_digits=4)
 
     def clean_bands_text(self):
-        import re
-
         bands = []
         for line in self.cleaned_data["bands_text"].splitlines():
             if not line.strip():
@@ -1083,8 +1081,6 @@ class RubricSettingsForm(forms.Form):
         return bands
 
     def clean(self):
-        from decimal import Decimal
-
         cleaned = super().clean()
         weights = [cleaned.get(f"w_{r.pk}") for r in self.rounds]
         if self.rounds and None not in weights and abs(sum(weights, Decimal(0)) - 1) >= Decimal("0.005"):
@@ -1143,8 +1139,6 @@ def rubric_settings(request, slug):
 @login_required
 def rubric_download(request, slug):
     """This event's rubric as a .json file, in the format "Import rubric from a file" reads."""
-    from django.http import HttpResponse
-
     event = event_for(request.user, slug, "manage_fields", "judges")
     response = HttpResponse(rubric_file.export_text(event), content_type="application/json; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{event.slug}-rubric.json"'
@@ -1280,8 +1274,6 @@ def teams_bulk(request, slug):
 @login_required
 @require_POST
 def faculty_bulk(request, slug):
-    from . import bulk
-
     event = event_for(request.user, slug, block="judges")
     roles = _ticked(request, event.jobs.judges().select_related("person"))
     action = request.POST.get("do")
@@ -1291,7 +1283,7 @@ def faculty_bulk(request, slug):
         _email_logins(request, event, "faculty", [r.person for r in roles if r.is_active])
     elif action == "remove":
         must(request.user, "add_judges", event)
-        removed, off = bulk.remove_faculty(roles)
+        removed, off = remove_faculty(roles)
         messages.success(request, f"{removed} removed from this event's faculty.")
         if off:
             messages.warning(request, f"{off} {'has' if off == 1 else 'have'} allocations, so they were switched off instead of removed.")

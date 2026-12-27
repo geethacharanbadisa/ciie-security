@@ -16,12 +16,12 @@ from access.services import change_job, give_job
 from attendance.models import AttendanceList, Presence
 from attendance.selectors import groups_on, list_now, lists_of, noted_about, people_on
 from attendance.services import AttendanceError, add_list, list_to_tick, note, one_for_each_day, one_for_each_round, remove_list, rename_list, untick
-from events.selectors import with_counts
 from events.models import Event
 from home.exports import build_export
 from judging.models import Round, RoundOutcome
 from people.models import Person
 from registrations.models import Registration
+from registrations.selectors import with_counts
 from registrations.services import RegistrationError, cancel, register
 from reports.selectors import numbers_of
 from teams.models import Team, TeamMember

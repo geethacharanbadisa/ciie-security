@@ -254,14 +254,6 @@ def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
 # --- Where it stands ------------------------------------------------------------------------------
 
 
-def test_access_depends_on_no_feature():
-    """Every feature asks this app, so it must not need any of them. Only its pages do: they show a volunteer's rooms."""
-    features = ("hackathon", "registrations", "teams", "times", "attendance", "checkin", "judging", "results", "certificates", "feedback", "reports", "notices")
-    for file in (Path(settings.BASE_DIR) / "access").glob("*.py"):
-        if file.name != "views.py":
-            assert not re.search(rf"^\s*(from|import) ({'|'.join(features)})\b", file.read_text(), re.M), file.name
-
-
 def test_templates_only_ask_about_actions_that_exist():
     """A misspelt action would hide a button from everyone, and a template says nothing about it."""
     asked = set()

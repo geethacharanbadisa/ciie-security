@@ -16,12 +16,12 @@ from feedback.selectors import still_to_say
 from notices.selectors import messages_for
 from registrations.answers import unanswered
 from registrations.models import Registration
-from registrations.selectors import coming_up, signup_state, why_they_stay
+from registrations.selectors import coming_up, signup_state, why_they_stay, with_counts
 from results.selectors import prizes
 from teams.selectors import problems_are_out, problems_of, rules_of
 
 from .models import Event
-from .selectors import places, with_counts
+from .selectors import places
 from .services import set_signup
 
 PAST_SHOWN = 10  # on Run events, before someone asks for all of them
