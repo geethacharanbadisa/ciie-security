@@ -271,10 +271,14 @@ class DayBefore(Letter):
     def ideas(self) -> Ideas:
         return Ideas(self.event)
 
+    @cached_property
+    def teams_are_open(self) -> bool:
+        return NoTeam(self.event).is_for_now()
+
     def _team(self, place) -> list[tuple[str, str]]:
-        """Who is in it, when it is on, and what it still has to do."""
+        """Who is in it, when it is on, and what there is still to do."""
         if not place.is_in_a_team:
-            return []
+            return [("Still to do", "Start a team, or ask someone who leads one to add you")] if self.teams_are_open else []
         team, facts = place.team, about_the_team(place)
         if own := next_time(self.times[team.pk]):
             facts.append(("Your team is on", f"{day_and_time(own.starts_at)}{f', {own.where}' if own.where else ''}"))
