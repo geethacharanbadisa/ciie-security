@@ -11,6 +11,8 @@ from django.views.decorators.http import require_POST
 from access.parts import RUN_EVENT
 from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
+from certificates.selectors import events_with_one_for
+from feedback.selectors import still_to_say
 from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay
@@ -18,7 +20,7 @@ from results.selectors import prizes
 from teams.selectors import problems_are_out, problems_of, rules_of
 
 from .models import Event
-from .selectors import with_counts
+from .selectors import places, with_counts
 from .services import set_signup
 
 PAST_SHOWN = 10  # on Run events, before someone asks for all of them
@@ -57,6 +59,16 @@ def event_list(request):
     return render(request, "events/list.html", {"events": events[:60], "tab": tab, "q": query, "my_events": mine})
 
 
+def _after_it(person, event) -> dict:
+    """What someone finds on the page of an event once it is over."""
+    if not (event.is_over and person.is_authenticated):
+        return {}
+    return {
+        "asks": still_to_say(person).filter(event=event).exists(), "has_certificate": events_with_one_for(person).filter(pk=event.pk).exists(),
+        "somebody_came": places(event).who_came().exists(),
+    }
+
+
 def event_detail(request, slug):
     event = get_object_or_404(Event, slug=slug)
     can = Rights(request.user, event)
@@ -82,6 +94,7 @@ def event_detail(request, slug):
             "prizes": prizes(event, only_shown=True),
             "team_rules": rules_of(event) if event.has("teams") else None,
             "problems": problems_of(event) if event.has("problems") and problems_are_out(event) else [],
+            **_after_it(request.user, event),
         },
     )
 

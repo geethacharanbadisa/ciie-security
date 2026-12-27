@@ -18,6 +18,12 @@ def is_under(path, places):
 
 
 @register.filter
+def is_one_of(name, names):
+    """{% if page|is_one_of:"my_events pass" %}"""
+    return name in names.split()
+
+
+@register.filter
 def up_to(last):
     """{% for n in 4|up_to %}: 1, 2, 3, 4."""
     return range(1, int(last) + 1)

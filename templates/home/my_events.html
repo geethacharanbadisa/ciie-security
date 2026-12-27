@@ -42,6 +42,13 @@
   </section>
 {% endif %}
 
+{% if after %}
+<section class="mb-5" aria-labelledby="after-title" data-testid="after">
+  <h2 class="heading-6 mb-3" id="after-title">After the event</h2>
+  <div class="job-cards">{% for card in after %}{% include "home/_card.html" %}{% endfor %}</div>
+</section>
+{% endif %}
+
 {% if upcoming %}
   <h2 class="heading-6 mb-3">Also coming up</h2>
   <ul class="reg-list mb-5">
@@ -61,23 +68,19 @@
   <ul class="podium mb-5">{% for r in results %}<li class="place"><span class="pos">{{ r.position }}</span><span>at <strong>{{ r.event.title }}</strong></span></li>{% endfor %}</ul>
 {% endif %}
 
-{% if past or worked_at %}
+{% if behind %}
   <h2 class="heading-6 mb-3">Past and cancelled</h2>
   <ul class="reg-list mb-5">
-    {% for card in worked_at %}
+    {% for line in behind %}
       <li class="reg-row">
-        <span><span class="r-title">{{ card.event.title }}</span><br><span class="caption-2 text-secondary">{{ card.event.starts_at|date:"j M Y" }}</span></span>
-        <a class="btn btn-quiet btn-sm" href="{{ card.url }}">{{ card.button }}</a>
-      </li>
-    {% endfor %}
-    {% for r in past %}
-      <li class="reg-row">
-        <span><span class="r-title">{{ r.event.title }}</span><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"j M Y" }}</span></span>
-        <span class="d-flex align-items-center gap-2">
-          {% if r.event.status == "cancelled" %}<span class="tag">Event cancelled</span>
-          {% elif not r.is_confirmed %}<span class="tag">Cancelled</span>
-          {% else %}{% include "registrations/_home_button.html" with registration=r look="btn-quiet btn-sm" %}
-          {% if r.came %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}{% endif %}
+        <span><span class="r-title">{{ line.event.title }}</span><br><span class="caption-2 text-secondary">{{ line.event.starts_at|date:"j M Y" }}</span></span>
+        <span class="d-flex flex-wrap align-items-center gap-2">
+          {% if line.has_certificate %}<a class="btn btn-quiet btn-sm" href="{% url 'own_certificate' line.event.slug %}">{% include "ui/icon.html" with name="certificate" %}My certificate</a>{% endif %}
+          {% for card in line.cards %}<a class="btn btn-quiet btn-sm" href="{{ card.url }}">{{ card.button }}</a>{% endfor %}
+          {% if line.event.status == "cancelled" %}<span class="tag">Event cancelled</span>
+          {% elif line.place and not line.place.is_confirmed %}<span class="tag">Cancelled</span>
+          {% elif line.place %}{% include "registrations/_home_button.html" with registration=line.place look="btn-quiet btn-sm" %}
+          {% if line.place.came %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}{% endif %}
         </span>
       </li>
     {% endfor %}
@@ -85,7 +88,7 @@
 {% endif %}
 
 {% if not cards and not work.runs_events %}
-  {% if not next_up and not past and not worked_at %}
+  {% if not next_up and not behind %}
   <div class="empty-state mb-5">
     <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
     <h2>No events yet</h2>

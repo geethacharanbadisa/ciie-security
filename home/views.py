@@ -13,6 +13,7 @@ from events.services import needs_a_yes
 from registrations.selectors import events_of
 from times.selectors import next_time_of
 
+from .behind import after_the_event, behind, certificates_of
 from .cards import cards_for
 from .exports import files_for
 from .stops import stops_of
@@ -21,15 +22,13 @@ from .stops import stops_of
 @never_cache
 @login_required
 def my_events(request):
-    """What their jobs at events ask of them, then the events they take part in."""
-    cards, takes_part = cards_for(request.user), events_of(request.user)
+    """What their jobs at events ask of them, then the events they take part in, and those behind them."""
+    cards, takes_part, with_certificate = cards_for(request.user), events_of(request.user), certificates_of(request.user)
     for place in filter(None, [takes_part["next_up"], *takes_part["upcoming"]]):
         place.team_time = next_time_of(place)
     return render(request, "home/my_events.html", {
-        "cards": [card for card in cards if not card.over],
-        "worked_at": [card for card in cards if card.over][::-1],
-        **takes_part,
-    })
+        "cards": [card for card in cards if not card.over], "after": after_the_event(request.user, with_certificate),
+        "behind": behind([card for card in cards if card.over], takes_part.pop("past"), with_certificate), **takes_part})
 
 
 @never_cache

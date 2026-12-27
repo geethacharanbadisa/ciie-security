@@ -57,6 +57,7 @@
 
   <aside class="col-lg-4" aria-label="Registration">
     <div class="ticket" id="ticket">
+      {% if registration and event.is_over %}{% include "events/_ticket_after.html" %}{% else %}
       <div class="t-top">
         {% if registration.just_came %}
           <span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}You were here</span>
@@ -85,7 +86,14 @@
           <p class="mb-0 body-5">{{ closed_reason }}</p>
         {% endif %}
       </div>
+      {% endif %}
     </div>
+    {% if has_certificate and not registration %}
+      <div class="coord-box">
+        <div class="eyebrow mb-2">You helped here</div>
+        <a class="btn btn-quiet w-100" href="{% url 'own_certificate' event.slug %}">{% include "ui/icon.html" with name="certificate" %}My certificate</a>
+      </div>
+    {% endif %}
     {% if can.run_event %}
       <div class="coord-box">
         <div class="eyebrow mb-2">You run this event</div>
@@ -95,7 +103,14 @@
   </aside>
 </div>
 
-{% if registration and not registration.just_came %}
+{% if registration and event.is_over %}
+  {% if asks or has_certificate %}
+  <div class="sticky-cta" data-sticky-cta="ticket">
+    <div><strong>You were here</strong><span>{{ event.starts_at|date:"D j M Y" }}</span></div>
+    {% if asks %}<a class="btn btn-primary" href="{% url 'say_how_it_was' event.slug %}?next={{ request.path }}">How was it?</a>{% else %}<a class="btn btn-primary" href="{% url 'own_certificate' event.slug %}">My certificate</a>{% endif %}
+  </div>
+  {% endif %}
+{% elif registration and not registration.just_came %}
   <div class="sticky-cta" data-sticky-cta="ticket">
     <div><strong>You're registered</strong><span>{{ event.starts_at|date:"D j M, g:i A" }}</span></div>
     {% if "teams" in event.blocks or "pass" in event.blocks %}{% include "registrations/_home_button.html" with look="btn-primary" %}{% endif %}
