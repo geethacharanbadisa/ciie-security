@@ -29,7 +29,7 @@ class GiveTimesForm(forms.Form):
     def __init__(self, *args, event, round_=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["start"].initial = (round_ and round_.opens_at) or event.starts_at
-        self.fields["pause_from"].one_of_several = self.fields["pause_until"].one_of_several = True
+        self.fields["pause_from"].is_needed = self.fields["pause_until"].is_needed = True
         places = self.fields["places"]
         if event.has("rooms"):
             places.required = False

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% comment %}The report of an event as it stands now. facts: the table at the top; parts: what comes below it (both in reports/selectors.py);
+missing: [(what, the page where it is filled in)]; numbers: what the website counted.{% endcomment %}
+{% block title %}Report · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Report for the college</h1>
+    <p>The website fills in what it knows, and you write the rest. Then download it, add your photos and hand it in.</p>
+  </div>
+  <div class="tool-actions"><a class="btn {% if missing or report.handed_in_at %}btn-quiet{% else %}btn-primary{% endif %}" href="{% url 'event_report_word' event.slug %}">{% include "ui/icon.html" with name="download" %}Download as Word</a></div>
+</header>
+{% if event.is_practice %}<div class="alert alert-info">This is a practice event. Keep it out of the reports for the college.</div>{% endif %}
+
+<section class="next-step{% if report.handed_in_at %} is-quiet{% endif %} mb-4" data-testid="how-far">
+  {% if report.handed_in_at %}
+  <div><h2 class="heading-5">It is handed in</h2><p>{{ report.handed_in_by.display_name|default:"Someone" }} noted that on {{ report.handed_in_at|date:"j M Y" }}.</p></div>
+  <form method="post" action="{% url 'event_report_hand_in' event.slug %}">{% csrf_token %}<button class="btn btn-quiet" type="submit" name="done" value="0">Not yet after all</button></form>
+  {% elif missing %}
+  <div>
+    <h2 class="heading-5">{{ missing|length }} {{ missing|length|pluralize:"thing is,things are" }} missing{% if not event.is_over %} so far{% endif %}</h2>
+    <ul class="missing-list">{% for what, url in missing %}<li><a href="{{ url }}">{{ what }}</a></li>{% endfor %}</ul>
+  </div>
+  {% if event.is_over %}<form method="post" action="{% url 'event_report_hand_in' event.slug %}">{% csrf_token %}<button class="btn btn-quiet" type="submit" name="done" value="1">It is handed in like this</button></form>{% endif %}
+  {% elif not event.is_over %}
+  <div><h2 class="heading-5">Everything is filled in so far</h2><p>The numbers come once the event is over.</p></div>
+  {% else %}
+  <div><h2 class="heading-5">Everything is filled in</h2><p>Is it with the college now? Then say so here, and nobody hands it in twice.</p></div>
+  <form method="post" action="{% url 'event_report_hand_in' event.slug %}">{% csrf_token %}<button class="btn btn-quiet" type="submit" name="done" value="1">It is handed in</button></form>
+  {% endif %}
+</section>
+
+<article class="panel paper mb-4" aria-label="The report">
+  <h2 class="heading-4">{{ event }}</h2>
+  <table class="table table-sm kv-table">
+    {% for what, value in facts %}<tr><th>{{ what }}</th><td>{% if value %}{{ value }}{% else %}<span class="text-secondary">Still missing</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  <p><a href="{% url 'event_report_names' event.slug %}">Change who was in charge</a></p>
+  {% for part in parts %}
+  <section data-testid="part">
+    <h3 class="heading-6">{{ part.title }}{% if part.is_written %} <a class="paper-change" href="{% url 'event_report_words' event.slug %}">{% if part.text %}Change{% else %}Write it{% endif %}</a>{% endif %}</h3>
+    {% if part.text %}{{ part.text|linebreaks }}{% elif part.is_written %}<p class="text-secondary">Still missing</p>{% endif %}
+    {% for words, lines in part.lists %}{% if words %}<p>{{ words }}</p>{% endif %}<ul>{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}
+  </section>
+  {% endfor %}
+  <section>
+    <h3 class="heading-6">Only in the Word file</h3>
+    <p class="text-secondary">A line for the signature of the faculty in charge, a place for the photos{% if numbers.came %}, and the {% if with_names %}{{ numbers.came }} {{ numbers.came|pluralize:"name,names" }} of everyone who came{% else %}number of people who came, without their names: only organisers who may download Excel files get those{% endif %}{% endif %}.</p>
+  </section>
+</article>
+
+{% if numbers.how %}<p class="caption-2 text-secondary mb-5">How people were noted: {% for name, n in numbers.how %}{{ name|lower }} {{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% if "pass" in event.blocks %} A scan proves that a pass was shown, not that its owner was there. <a href="{% url 'door_counts' event.slug %}">See the counts</a>{% endif %}</p>{% endif %}
+</div>
+{% endblock %}

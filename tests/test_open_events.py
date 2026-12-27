@@ -14,10 +14,10 @@ from attendance.services import MOST_IDS, AttendanceError, add_ids, add_list, ad
 from events import services
 from events.forms import WhoForm
 from events.models import Event
-from events.selectors import report_numbers
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person, register
+from reports.selectors import numbers_of
 from tests.excel import xlsx
 from tests.reading import words
 
@@ -241,11 +241,10 @@ def test_the_pages_of_the_team_speak_of_numbers(client, talk, volunteer, organis
 def test_the_report_counts_who_came(client, talk, organiser, make_person):
     make_person(full_name="Dr. Sita", employee_id="1234", kind=Person.Kind.FACULTY)
     add_ids(list_to_tick(talk), f"{ASHA} {RAVI} 1234", by=organiser)
-    numbers = report_numbers(talk)
-    assert (numbers["attended"], numbers["kl_attended"], numbers["registered_online"]) == (3, 2, 0)
+    assert numbers_of(talk).who_came == "3 people: 2 KL students and 1 faculty member"
     client.force_login(organiser)
     page = words(client.get(reverse("event_report", args=[talk.slug])).content.decode())
-    assert "Nobody had to: it was open for students" in page and "registered online" not in page
+    assert "Who came 3 people: 2 KL students and 1 faculty member" in page and "Signed up" not in page
 
 
 def test_they_give_their_name_when_they_sign_in(client, talk, organiser, visitor):

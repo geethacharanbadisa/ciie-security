@@ -40,7 +40,7 @@ class SetUpForm(forms.Form):
                     (self.SAME, with_a_line("The same as at another event", "With the same rounds.")),
                     (self.OWN, with_a_line("Our own list", "You write it on the next page."))]
         self.fields["looks_at"].choices = [choice for choice in looks_at if others or choice[0] != self.SAME]
-        self.fields["source"].queryset, self.fields["source"].one_of_several = others, True
+        self.fields["source"].queryset, self.fields["source"].is_needed = others, True
         for name, asked in (("looks_at", makes_sheets), ("source", makes_sheets and others), ("often", event.has("rounds"))):
             if not asked:
                 del self.fields[name]
@@ -328,7 +328,7 @@ class AwayForm(forms.Form):
         self.rounds, self.others = rounds, {str(other.pk): other for other, _ in others}
         self.fields["when"].queryset = judge.event.rounds.filter(pk__in=[round_.pk for round_ in rounds])
         self.fields["when"].label_from_instance = lambda round_: f"Only in {round_.name}"
-        self.fields["when"].one_of_several = True
+        self.fields["when"].is_needed = True
         nobody = (self.NOBODY, "Nobody: one judge fewer")
         self.fields["to"].choices = [nobody] if not others else [
             (self.SHARED, "The other judges share them"), nobody,

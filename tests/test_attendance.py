@@ -15,12 +15,12 @@ from access.services import change_job, give_job
 from attendance import services
 from attendance.models import AttendanceList, ChangeRequest, Presence
 from attendance.selectors import classrooms, noted_about
-from events.selectors import report_numbers
 from hackathon.bulk import clear_students_and_teams
 from home.exports import build_export
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from reports.selectors import numbers_of
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
 
@@ -301,8 +301,8 @@ def test_who_came_to_an_event_with_classrooms_counts_like_everywhere(client, hac
         on = services.make_links(event, [hack["rooms"][0]], f"{hours} hours ago", timezone.now() - timedelta(hours=hours), 30, by=admin_user)[0]
         for name in ("Asha", "Bala", "Chitra"):
             services.note(on, regs[name], name in here, by=admin_user, how=How.LINK)
-    numbers = report_numbers(event)
-    assert (numbers["attended"], numbers["each_time"]) == (2, [("3 hours ago", 2), ("1 hours ago", 1)])
+    numbers = numbers_of(event)
+    assert (numbers.came, numbers.each_time) == (2, [("3 hours ago", 2), ("1 hours ago", 1)])
     assert [str(presence) for presence in noted_about(regs["Bala"])] == [
         "Bala Example: here (3 hours ago · L502)", "Bala Example: not here (1 hours ago · L502)"]
     type(event).objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=1), ends_at=timezone.now() - timedelta(minutes=1))

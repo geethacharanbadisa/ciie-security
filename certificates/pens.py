@@ -14,10 +14,10 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
+from ops.logo import LOGO, LOGO_SHAPE, logo_on_white
+
 from .letters import font
 from .sheet import HEIGHT, WIDTH, draw
-
-LOGO, LOGO_SHAPE = "img/logo-full-light.webp", 193 / 900  # how high it is for its width
 
 
 def _dark_squares(address):
@@ -47,11 +47,9 @@ def _fits_in(picture, wide, high) -> tuple[float, float]:
 
 
 @cache
-def _logo_on_white() -> ImageReader:
-    logo = Image.open(settings.BASE_DIR / "static" / LOGO).convert("RGBA")
-    white = Image.new("RGB", logo.size, "white")
-    white.paste(logo, mask=logo.getchannel("A"))
-    return ImageReader(white)
+def _logo() -> ImageReader:
+    """Always the same one, so a file with many pages holds it once."""
+    return ImageReader(logo_on_white())
 
 
 class PdfPen:
@@ -85,7 +83,7 @@ class PdfPen:
 
     def logo(self, x, y, wide):
         high = wide * LOGO_SHAPE
-        self.canvas.drawImage(_logo_on_white(), x, HEIGHT - y - high, wide, high)
+        self.canvas.drawImage(_logo(), x, HEIGHT - y - high, wide, high)
 
     def picture(self, x, y, picture, wide, high):
         w, h = _fits_in(picture, wide, high)

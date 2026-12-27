@@ -249,7 +249,7 @@ def test_only_its_organisers_change_an_event(client, draft, make_person):
     give_job(event, helper, EventJob.Job.ORGANISER, switches={"edit_event": False})
     for person in (stranger, helper):
         client.force_login(person)
-        for name in ("event_what", "event_when", "event_who", "event_check", "event_cancel", "event_report_details"):
+        for name in ("event_what", "event_when", "event_who", "event_check", "event_cancel", "event_report_names"):
             assert client.get(reverse(name, args=[event.slug])).status_code == 403, name
         for name in ("event_publish", "event_ask", "event_hide", "event_delete", "event_send_back"):
             assert client.post(reverse(name, args=[event.slug])).status_code == 403, name
@@ -496,22 +496,3 @@ def test_once_people_have_answered_a_question_is_hidden_instead_of_deleted(clien
 def test_the_page_for_questions_is_only_there_where_an_event_has_them(client, starter, draft):
     client.force_login(starter)
     assert client.get(reverse("event_questions", args=[draft("session").slug])).status_code == 404
-
-
-# --- The report --------------------------------------------------------------------------------------
-
-
-def test_the_report_asks_only_for_what_the_website_cant_know(client, starter, draft):
-    event = draft(starts_at=timezone.make_aware(datetime(2030, 3, 4, 16, 0)), ends_at=timezone.make_aware(datetime(2030, 3, 4, 18, 0)), venue="L501")
-    client.force_login(starter)
-    page = reverse("event_report_details", args=[event.slug])
-    form = client.get(page).context["form"]
-    assert (form["academic_year"].value(), form["time_slot"].value()) == ("2029-30", "4:00 PM to 6:00 PM")
-    assert "Student lead" in to(client, "event_report", event)
-    response = client.post(page, {
-        "unit": "KL-CIIE", "academic_year": "2029-30", "time_slot": "4:00 PM to 6:00 PM", "faculty_in_charge_name": "Dr. Rao",
-        "faculty_in_charge_id": "1234", "student_lead_name": "Asha", "student_lead_id": "2300012345", "report_status": "ready",
-    })
-    assert response["Location"] == reverse("event_report", args=[event.slug])
-    report = to(client, "event_report", event)
-    assert "Nothing missing" in report and "Ready for sign-off" in report and "Dr. Rao" in report

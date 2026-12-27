@@ -10,7 +10,6 @@ urlpatterns = [
     path("terms/", TemplateView.as_view(template_name="pages/terms.html"), name="terms"),
     path("e/<slug:slug>/", views.event_detail, name="event_detail"),
     path("manage/", views.manage, name="manage"),
-    path("manage/<slug:slug>/report/", views.report, name="event_report"),
     path("manage/<slug:slug>/registration/", views.toggle_registration, name="event_toggle_registration"),
     # Making an event, and changing it
     path("events/new/", setup_views.new, name="event_new"),
@@ -30,7 +29,6 @@ urlpatterns = [
     path("manage/<slug:slug>/questions/add/", setup_views.question, name="event_question_add"),
     path("manage/<slug:slug>/questions/<int:pk>/", setup_views.question, name="event_question"),
     path("manage/<slug:slug>/questions/<int:pk>/delete/", setup_views.question_delete, name="event_question_delete"),
-    path("manage/<slug:slug>/report/details/", setup_views.report_details, name="event_report_details"),
     path("events/kinds/", setup_views.kinds, name="event_kinds"),
     path("events/kinds/add/", setup_views.kind, name="event_kind_add"),
     path("events/kinds/<slug:slug>/", setup_views.kind, name="event_kind"),

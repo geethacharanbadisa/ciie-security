@@ -7,18 +7,21 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
 from attendance.selectors import as_it_stands, days_without_a_list, lists_of, rounds_without_a_list, where_to_tick
 from certificates.selectors import rules_of as certificate_rules
 from events.models import Event
-from events.selectors import missing_in_report, places, report_numbers
+from events.selectors import places
 from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, eliminating, sheets_of
 from registrations.answers import unanswered
+from reports.selectors import missing, report_of
 from results.selectors import prizes
 from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of
 from times.selectors import round_to_plan, times_in, without_a_time
@@ -340,6 +343,14 @@ def _how_was_it(event, rights) -> Stop | None:
 def _report(event, rights) -> Stop | None:
     if not event.has("report") or not rights.can("edit_event"):
         return None
-    missing = len(missing_in_report(event, report_numbers(event)))
-    return Stop("Report", "file-text", f"{_how_many(missing, 'thing')} to fill in." if missing else "Everything is filled in.",
-                _to("event_report", event), "Open the report", missing=event.is_over and missing > 0)
+    report = report_of(event)
+    stop = Stop("Report", "file-text", "", _to("event_report", event), "Open the report")
+    if report.handed_in_at:
+        stop.says = f"Handed in on {date_format(timezone.localtime(report.handed_in_at), 'j M')}."
+    elif not event.is_over:
+        stop.says = "The website fills in most of it. You write the rest after the event."
+    else:
+        left = len(missing(event, report))
+        stop.says = f"{_how_many(left, 'thing')} to fill in." if left else "Everything is filled in. Download it and hand it in."
+    stop.missing = event.is_over and not report.handed_in_at
+    return stop

@@ -2,8 +2,6 @@
 
 from django import forms
 from django.db.models import Q
-from django.utils import timezone
-from django.utils.formats import date_format
 
 from .blocks import BLOCKS
 from .fields import MomentInput, with_a_line
@@ -174,22 +172,3 @@ class QuestionForm(forms.ModelForm):
     def clean_options(self) -> list[str]:
         lines = [line.strip() for line in self.cleaned_data["options"].splitlines()]
         return [line for line in lines if line] if self.cleaned_data.get("kind") in Question.CHOICE_KINDS else []
-
-
-class ReportForm(forms.ModelForm):
-    """What the report says besides its numbers. The year and the time are filled in from the day of the event."""
-
-    class Meta:
-        model = Event
-        fields = ["unit", "academic_year", "time_slot", "faculty_in_charge_name", "faculty_in_charge_id", "student_lead_name",
-                  "student_lead_id", "report_status"]
-        labels = {"unit": "Organising unit", "time_slot": "Time", "report_status": "How far is the report?"}
-        widgets = {"report_status": forms.RadioSelect}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        event = self.instance
-        starts, ends = timezone.localtime(event.starts_at), timezone.localtime(event.ends_at)
-        first = starts.year if starts.month >= 6 else starts.year - 1  # a new academic year starts in June
-        self.initial["academic_year"] = event.academic_year or f"{first}-{(first + 1) % 100:02}"
-        self.initial["time_slot"] = event.time_slot or f"{date_format(starts, 'g:i A')} to {date_format(ends, 'g:i A')}"

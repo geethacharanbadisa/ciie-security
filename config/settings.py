@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "results",
     "feedback",
     "certificates",
+    "reports",
     "judging",
     "hackathon",
     "times",

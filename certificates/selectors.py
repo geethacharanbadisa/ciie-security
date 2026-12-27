@@ -7,7 +7,6 @@ from django.conf import settings
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.text import get_text_list
 
 from access.models import EventJob
@@ -143,11 +142,8 @@ def _what_they_did(award) -> dict[str, str]:
 
 def _when(event) -> str:
     """"on 10 January 2027", or "from 30 January to 2 February 2027"."""
-    first, last = timezone.localdate(event.starts_at), timezone.localdate(event.ends_at)
-    if first == last:
-        return f"on {date_format(first, 'j F Y')}"
-    start = "j F Y" if first.year != last.year else "j F" if first.month != last.month else "j"
-    return f"from {date_format(first, start)} to {date_format(last, 'j F Y')}"
+    is_one_day = timezone.localdate(event.starts_at) == timezone.localdate(event.ends_at)
+    return f"{'on' if is_one_day else 'from'} {event.days}"
 
 
 def _number_of(person) -> str:

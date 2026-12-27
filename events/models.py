@@ -89,11 +89,6 @@ class Event(models.Model):
         WALK_IN = "walk_in", "Open for students"
         ADDED = "added", "Only people the organisers add"
 
-    class ReportStatus(models.TextChoices):
-        DRAFT = "draft", "Draft"
-        READY = "ready", "Ready for sign-off"
-        PUBLISHED = "published", "Published"
-
     title = models.CharField(max_length=200)
     slug = models.SlugField(
         "short link",
@@ -147,18 +142,6 @@ class Event(models.Model):
     )
     door_token = models.CharField(max_length=40, default=new_door_token, editable=False)
     form_version = models.PositiveIntegerField(default=1, editable=False)
-
-    # Report fields, held as data so the report can only use what was collected.
-    unit = models.CharField("organising unit", max_length=120, blank=True)
-    academic_year = models.CharField(max_length=20, blank=True, help_text="For example 2026-27.")
-    faculty_in_charge_name = models.CharField(max_length=150, blank=True)
-    faculty_in_charge_id = models.CharField("faculty in charge ID", max_length=50, blank=True)
-    student_lead_name = models.CharField(max_length=150, blank=True)
-    student_lead_id = models.CharField("student lead ID", max_length=50, blank=True)
-    time_slot = models.CharField(max_length=100, blank=True, help_text="As the report should show it.")
-    report_status = models.CharField(
-        max_length=20, choices=ReportStatus.choices, default=ReportStatus.DRAFT
-    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -218,6 +201,15 @@ class Event(models.Model):
         starts, ends = timezone.localtime(self.starts_at), timezone.localtime(self.ends_at)
         end = date_format(ends, "g:i A" if ends.date() == starts.date() else "D j M Y, g:i A")
         return f"{date_format(starts, 'D j M Y, g:i A')} to {end}"
+
+    @property
+    def days(self) -> str:
+        """"2 January 2027", or "30 January to 2 February 2027"."""
+        first, last = timezone.localdate(self.starts_at), timezone.localdate(self.ends_at)
+        end = date_format(last, "j F Y")
+        if first == last:
+            return end
+        return f"{date_format(first, 'j F Y' if first.year != last.year else 'j F' if first.month != last.month else 'j')} to {end}"
 
     @property
     def entry(self) -> Entry:

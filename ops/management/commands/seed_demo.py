@@ -61,8 +61,6 @@ class Command(BaseCommand):
                 status=Event.Status.PUBLISHED,
                 earns_points=True,
                 points_note="2 SIL points for attending",
-                unit="KL-CIIE",
-                academic_year="2026-27",
             ),
         )
         give_job(event, organiser, EventJob.Job.ORGANISER, by=boss)

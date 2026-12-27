@@ -1,6 +1,5 @@
 """Looking things up about events."""
 
-from collections import Counter
 from dataclasses import dataclass
 
 from django.db.models import Count, OuterRef, Subquery
@@ -8,10 +7,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from attendance.models import Presence
-from attendance.selectors import came_when, first_presences
 from registrations.models import Registration
-from results.models import Result
 from teams.selectors import rules_of
 
 from .models import Event
@@ -71,36 +67,3 @@ def _who_can_come(event) -> list[str]:
 
 def _day_and_time(moment) -> str:
     return date_format(timezone.localtime(moment), "D j M Y, g:i A")
-
-
-# --- The report -------------------------------------------------------------------------------------
-
-
-def report_numbers(event) -> dict:
-    """What the report counts. Whoever came counts once, on however many lists they were ticked."""
-    came = first_presences(event)
-    how = Counter(presence.how for presence in came)
-    return {
-        "registered_online": places(event).filter(source__in=Registration.SEAT_SOURCES).count(),
-        "attended": len(came),
-        "kl_attended": sum(person.is_from_kl and not person.is_faculty for person in (presence.registration.person for presence in came)),
-        "each_time": came_when(event),
-        "how": [(label, how[key]) for key, label in Presence.How.choices if how[key]],  # as they were noted first
-        "winners_waiting": event.results.exclude(status=Result.Status.PUBLISHED).count(),
-    }
-
-
-def missing_in_report(event, numbers) -> list[str]:
-    """What the report still needs, in words."""
-    boxes = {
-        "Organising unit": event.unit, "Academic year": event.academic_year,
-        "Faculty in charge": event.faculty_in_charge_name, "Faculty in charge ID": event.faculty_in_charge_id,
-        "Student lead": event.student_lead_name, "Student lead ID": event.student_lead_id,
-        "Time slot": event.time_slot, "Venue": event.venue,
-    }
-    missing = [name for name, value in boxes.items() if not value]
-    if event.is_over and numbers["attended"] == 0:
-        missing.append("Attendance (nobody was marked as here)")
-    if numbers["winners_waiting"]:
-        missing.append("The winners (someone still has to look at them once more)")
-    return missing

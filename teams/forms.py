@@ -118,7 +118,7 @@ class WhichTeamForm(forms.Form):
         self.fields["team"].choices = [("", "Choose a team"), *((pk, self._label(team)) for pk, team in self.teams.items())]
         self.fields["new_name"].widget.attrs["autocomplete"] = "off"
         for field in self.fields.values():
-            field.one_of_several = True
+            field.is_needed = True
         if not self.teams:
             del self.fields["team"]
             self.fields["new_name"].label = "Name of the new team"

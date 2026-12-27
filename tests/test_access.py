@@ -301,7 +301,7 @@ def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
 
 def test_access_depends_on_no_feature():
     """Every feature asks this app, so it must not need any of them. Only its pages do: they show a volunteer's rooms."""
-    features = ("hackathon", "registrations", "teams", "attendance", "checkin", "results")
+    features = ("hackathon", "registrations", "teams", "times", "attendance", "checkin", "judging", "results", "certificates", "feedback", "reports")
     for file in (Path(settings.BASE_DIR) / "access").glob("*.py"):
         if file.name != "views.py":
             assert not re.search(rf"^\s*(from|import) ({'|'.join(features)})\b", file.read_text(), re.M), file.name

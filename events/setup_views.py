@@ -1,7 +1,7 @@
 """The pages that make an event, change it, and put it on the website.
 
 A new event is made in four short pages: what, when, who, and a last look. The same pages change it later. The other pages
-here are about its questions at sign-up and what the report says, and for admins about its blocks and the kinds of event.
+here are about its questions at sign-up, and for admins about its blocks and the kinds of event.
 """
 
 from contextlib import contextmanager
@@ -27,7 +27,7 @@ from teams.services import set_rules
 
 from . import services
 from .blocks import BLOCKS
-from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, ReportForm, SendBackForm, WhatForm, WhenForm, WhoForm
+from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, WhatForm, WhenForm, WhoForm
 from .models import Event, EventKind, Question
 from .selectors import answers_of, places
 
@@ -263,7 +263,7 @@ def kind(request, slug=None):
     return render(request, "events/kind.html", {"form": form, "is_new": not slug})
 
 
-# --- Questions at sign-up, and the report --------------------------------------------------------------
+# --- Questions at sign-up ---------------------------------------------------------------------------
 
 
 @never_cache
@@ -298,17 +298,3 @@ def question_delete(request, slug, pk):
     with _told(request, "The question is deleted."):
         services.delete_question(get_object_or_404(event.questions, pk=pk))
     return redirect("event_questions", slug)
-
-
-@never_cache
-@login_required
-def report_details(request, slug):
-    """What the report says besides its numbers."""
-    event = event_for(request.user, slug, "edit_event", "report")
-    form = ReportForm(request.POST or None, instance=copy(event))
-    if request.method == "POST" and form.is_valid():
-        services.change(event, **form.cleaned_data)
-        messages.success(request, "Saved.")
-        return redirect("event_report", slug)
-    return render(request, "events/ask.html", {"form": form, "heading": "What the report says", "title": event.title,
-                                               "back_url": reverse("event_report", args=[slug]), "back_name": "Report", "button": "Save"})

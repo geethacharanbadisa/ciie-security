@@ -18,7 +18,7 @@ from results.selectors import prizes
 from teams.selectors import problems_are_out, problems_of, rules_of
 
 from .models import Event
-from .selectors import missing_in_report, report_numbers, with_counts
+from .selectors import with_counts
 from .services import set_signup
 
 PAST_SHOWN = 10  # on Run events, before someone asks for all of them
@@ -104,17 +104,6 @@ def manage(request):
         "groups": [("Waiting for your yes", waiting), ("Now and next", ahead), ("Past and cancelled", shown)], "waiting": waiting,
         "has_events": bool(events), "all_past": len(past) if len(shown) < len(past) else 0,
     })
-
-
-@login_required
-def report(request, slug):
-    event = event_for(request.user, slug, "edit_event")
-    numbers = report_numbers(event)
-    return render(
-        request,
-        "events/report.html",
-        {"event": event, "numbers": numbers, "missing": missing_in_report(event, numbers), "prizes": prizes(event, only_shown=True)},
-    )
 
 
 @login_required

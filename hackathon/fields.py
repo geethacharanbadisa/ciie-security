@@ -183,7 +183,7 @@ class DetailsForm(forms.Form):
             if person is not None:
                 field.initial = value_of(d, person, values)
             if applies_to == "student" and d.builtin in ("email", "student_id") and person is None:
-                field.required, field.one_of_several = False, True
+                field.required, field.is_needed = False, True
                 if d.builtin == "email":
                     field.help_text = "Not needed with a KL ID: they then sign in with ID@kluniversity.in."
             self.fields[f"f_{d.key}"] = field

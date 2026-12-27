@@ -235,9 +235,9 @@ def test_the_winners_in_the_report_and_in_the_excel_file(client, ideathon, teams
     choose(ideathon, [("1st place", everyone_in(teams[0]))], by=organiser)
     client.force_login(second)
     report = lambda: words(client.get(reverse("event_report", args=[ideathon.slug])).content.decode())  # noqa: E731
-    assert "The winners (someone still has to look at them once more)" in report() and "1st place: Rocket" not in report()
+    assert "The winners: someone still has to look at them once more" in report() and "1st place: Rocket" not in report()
     show(ideathon, by=second)
-    assert "The winners (" not in report() and "Winners 1st place: Rocket" in report()
+    assert "The winners:" not in report() and "Winners 1st place: Rocket" in report()
 
     rows = rows_of(client.get(reverse("event_export", args=[ideathon.slug, "results"])).content, "Results")
     column = rows[0].index("Team")

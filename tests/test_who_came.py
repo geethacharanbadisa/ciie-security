@@ -16,13 +16,14 @@ from access.services import change_job, give_job
 from attendance.models import AttendanceList, Presence
 from attendance.selectors import groups_on, list_now, lists_of, noted_about, people_on
 from attendance.services import AttendanceError, add_list, list_to_tick, note, one_for_each_day, one_for_each_round, remove_list, rename_list, untick
-from events.selectors import report_numbers, with_counts
+from events.selectors import with_counts
 from events.models import Event
 from home.exports import build_export
 from judging.models import Round, RoundOutcome
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, cancel, register
+from reports.selectors import numbers_of
 from teams.models import Team, TeamMember
 from tests.reading import words
 
@@ -340,7 +341,7 @@ def test_someone_new_goes_on_the_list_with_a_tick(client, session, volunteer, co
     # Someone who was on the list and only not found: an ordinary tick, and no need for a name.
     client.post(address, {"name": "", "kl_id_or_email": "2300012345", "phone": ""})
     assert here.presences.get().how == How.LIST and Person.objects.filter(student_id="2300012345").count() == 1
-    assert report_numbers(session)["how"] == [("Ticked on the list", 1), ("Walk-in", 1)]
+    assert numbers_of(session).how == [("Ticked on the list", 1), ("Walk-in", 1)]
     client.post(address, {"name": "", "kl_id_or_email": "2300012345", "phone": ""})
     assert "Asha Rao had a tick already." in client.get(address).content.decode()
 
@@ -396,11 +397,11 @@ def test_a_list_for_each_day(client, two_days, organiser, come):
     for place in (asha, ravi):
         tick(client, place, on=second)
     assert "1 of 2 are here" in words(client.get(first.get_absolute_url()).content.decode())  # each has its own ticks
-    numbers = report_numbers(two_days)
-    assert (numbers["attended"], numbers["each_time"]) == (2, [("Day 1", 1), ("Day 2", 2)])
+    numbers = numbers_of(two_days)
+    assert (numbers.came, numbers.each_time) == (2, [("Day 1", 1), ("Day 2", 2)])
     assert [str(presence.list) for presence in noted_about(asha)] == ["Day 1", "Day 2"]
     page = client.get(reverse("event_report", args=[two_days.slug])).content.decode()
-    assert "Day 1: 1 Day 2: 2" in words(page)
+    assert "Each time Day 1: 1, Day 2: 2" in words(page)
 
 
 def test_ticks_from_today_make_the_first_list_that_of_today(two_days, organiser, come):
@@ -507,7 +508,7 @@ def test_everyone_who_came_counts_once(session, organiser, come):
     Registration.objects.filter(pk=gone.pk).update(status="cancelled")  # as an older version of the portal could do it
     counted = with_counts(Event.objects).get(pk=session.pk)
     assert (counted.registered, counted.came) == (2, 2)
-    assert report_numbers(session)["attended"] == 2 and session.registrations.who_came().count() == 3
+    assert numbers_of(session).came == 2 and session.registrations.who_came().count() == 3
 
 
 def test_whoever_came_keeps_their_place(session, organiser, come):
@@ -542,7 +543,7 @@ def test_the_report_says_how_people_were_noted(client, session, volunteer, come,
     client.post(reverse("who_came_add", args=[session.slug, list_to_tick(session).pk]), {"name": "Ravi Kumar", "kl_id_or_email": "2300099999"})
     client.force_login(organiser)
     page = client.get(reverse("event_report", args=[session.slug])).content.decode()
-    assert "Ticked on the list: 1 Walk-in: 1" in words(page) and "Scan" not in page and "Each time" not in page and "results published" not in page
+    assert "How people were noted: ticked on the list 1, walk-in 1." in words(page) and "scan" not in page and "Each time" not in page
 
 
 def test_an_excel_file_has_only_the_columns_an_event_needs(client, session, ideathon, volunteer, come, organiser):
