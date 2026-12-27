@@ -1,4 +1,4 @@
-"""The background worker: email queue now, scheduled backups if configured.
+"""The background worker: the email queue, the letters that events send by themselves, and scheduled backups if configured.
 
 Optional on free hosting. Without it, emails go out straight after each
 page saves them, and /ops/tick/ or send_mail_queue pick up retries.
@@ -17,19 +17,21 @@ from django.db import close_old_connections
 from django.utils import timezone
 
 from mailer.services import send_pending
+from notices.clock import send_what_is_due
 from ops.models import BackupRun
 
 log = logging.getLogger(__name__)
+LETTERS_EVERY = timedelta(minutes=1)
 
 
 class Command(BaseCommand):
-    help = "Run the background worker (email queue and scheduled backups)."
+    help = "Run the background worker (email queue, letters that go out by themselves, and scheduled backups)."
 
     def add_arguments(self, parser):
         parser.add_argument("--sleep", type=float, default=5.0)
 
     def handle(self, *args, sleep, **options):
-        self.running = True
+        self.running, self.letters_from = True, timezone.now()
         signal.signal(signal.SIGTERM, self._stop)
         signal.signal(signal.SIGINT, self._stop)
         self.stdout.write("Worker started.")
@@ -37,6 +39,7 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 with pghistory.context(source="worker"):
+                    self._maybe_letters()
                     send_pending(limit=settings.MAIL_RATE_PER_MINUTE)
                     self._maybe_backup()
             except Exception:  # noqa: BLE001 - keep the worker alive, log and carry on
@@ -46,6 +49,11 @@ class Command(BaseCommand):
 
     def _stop(self, *args):
         self.running = False
+
+    def _maybe_letters(self):
+        if timezone.now() >= self.letters_from:
+            self.letters_from = timezone.now() + LETTERS_EVERY
+            send_what_is_due()
 
     def _maybe_backup(self):
         if not settings.BACKUP_RCLONE_REMOTES or not settings.BACKUP_AGE_RECIPIENT:

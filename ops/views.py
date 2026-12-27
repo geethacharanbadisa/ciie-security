@@ -14,6 +14,7 @@ from checkin.models import ScanLog
 from mailer.models import OutboxEmail
 from mailer.selectors import failed_lately, stuck, used_for
 from mailer.services import current_budget, send_pending
+from notices.clock import send_what_is_due
 
 from .models import BackupRun
 
@@ -54,7 +55,8 @@ def status(request):
 
 @csrf_exempt
 def tick(request):
-    """Send queued mail. For free hosting with no worker: call it from any scheduler.
+    """Queue the letters that events send by themselves, and send what is in the queue. For free hosting with no worker: call it
+    from any scheduler.
 
     Needs the OPS_TICK_TOKEN in an "X-Tick-Token" header (or ?token= if the
     scheduler cannot set headers).
@@ -63,5 +65,6 @@ def tick(request):
     given = request.headers.get("X-Tick-Token") or request.GET.get("token") or ""
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
         return HttpResponseForbidden("bad token")
+    send_what_is_due()
     tried = send_pending(limit=settings.MAIL_RATE_PER_MINUTE)
     return JsonResponse({"emails_tried": tried, "queued": OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED).count()})
