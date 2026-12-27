@@ -159,18 +159,28 @@ def _winners_wait_for(event) -> str:
     return ""
 
 
+def _who_came_waits_for(event) -> str:
+    """What is wrong with the list of who came, or ""."""
+    if not (event.is_over and event.has("names")):
+        return ""
+    came = places(event).who_came()
+    if not came.exists():
+        return "nobody is ticked as here"
+    forgotten = places(event).filter(results__status=Result.Status.PUBLISHED).exclude(pk__in=came).distinct().count()
+    return f"{forgotten} of the winners {'is' if forgotten == 1 else 'are'} not ticked as here" if forgotten else ""
+
+
 def missing(event, report) -> list[tuple[str, str]]:
     """[(what is still missing, the page where it is filled in)]"""
     names, words = "event_report_names", "event_report_words"
-    winners_wait_for = _winners_wait_for(event)
-    nobody_came = event.is_over and event.has("names") and not places(event).who_came().exists()
+    winners_wait_for, who_came_waits_for = _winners_wait_for(event), _who_came_waits_for(event)
     looked_for = [
         (report.unit, "The club or department", names), (report.faculty_name, "The faculty member in charge", names),
         (report.faculty_id or not report.faculty_name, "The employee ID of the faculty member in charge", names),
         (report.student_name, "The student lead", names), (report.student_id or not report.student_name, "The KL ID of the student lead", names),
         (event.venue, "The place", "event_when"), (report.objective, "What it was for", words), (report.happened, "What happened", words),
         (report.outcome, "What people took away", words),
-        (not nobody_came, "Who came: nobody is ticked as here", "event_home"),
+        (not who_came_waits_for, f"Who came: {who_came_waits_for}", "event_home"),
         (not winners_wait_for, f"The winners: {winners_wait_for}", "event_winners"),
     ]
     return [(what, reverse(page, args=[event.slug])) for is_there, what, page in looked_for if not is_there]

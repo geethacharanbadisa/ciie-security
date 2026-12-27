@@ -173,6 +173,19 @@ def test_the_winners_stand_in_it_once_everyone_can_see_them(client, make_event, 
     assert not [what for what in what_is_missing(event) if "winners" in what]
 
 
+def test_a_winner_whom_nobody_ticked_is_missing_on_the_list_of_who_came(make_event, organiser, admin_user, team_of):
+    ends = timezone.now() - timedelta(hours=1)
+    event = make_event(kind="pitching", starts_at=ends - timedelta(hours=3), ends_at=ends)
+    (_, asha), (_, ravi) = team_of(event, "Asha Rao", "Jal Mitra"), team_of(event, "Ravi Teja", "Comet")
+    tick_here(asha, by=organiser)
+    choose(event, [("1st place", [ravi]), ("2nd place", [asha])], by=organiser)
+    show(event, by=admin_user)
+    about_the_list = lambda: [what for what in what_is_missing(event) if what.startswith("Who came")]  # noqa: E731
+    assert about_the_list() == ["Who came: 1 of the winners is not ticked as here"]
+    tick_here(ravi, by=organiser)
+    assert about_the_list() == []
+
+
 def test_what_people_said_stands_in_it_without_their_names(client, session, organiser, came):
     for n, name in enumerate(("Asha Rao", "Ravi Kumar", "Kiran Das", "Divya Nair", "Meena Iyer")):
         place = came(session, full_name=name)
