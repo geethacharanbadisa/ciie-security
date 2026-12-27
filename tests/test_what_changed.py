@@ -67,6 +67,14 @@ def test_a_change_on_a_page_says_who_what_before_and_after(page_of, admin_user, 
     assert asha.password not in page and "pbkdf2" not in page
 
 
+def test_a_password_that_an_admin_makes_leaves_a_trace_but_never_shows(page_of, admin_user, make_person):
+    asha = make_person(full_name="Asha Rao", email="asha@example.com", login_id="AB12CD")
+    password = words(re.search(r'one-password">(.*?)<', page_of(admin_user, "admin_person_do", asha.pk, send={"do": "show"}))[1])
+    entry = words(page_of(admin_user, "admin_changes"))
+    assert "Admin Example" in entry and "Changed person Asha Rao Temporary password expires nothing became" in entry
+    assert password not in entry and "must change" not in entry.lower()
+
+
 def test_visits_of_the_same_sort_within_an_hour_are_one_entry(visit, organiser, admin_user, event, place_of):
     list_to_tick(event)
     places = [place_of(event, name) for name in ("Asha Rao", "Bala Iyer", "Chitra Sen", "Dev Shah", "Esha Paul")]

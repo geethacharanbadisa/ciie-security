@@ -51,7 +51,7 @@ class SiteSettings(models.Model):
         constraints = [models.CheckConstraint(condition=Q(pk=1), name="site_settings_single_row")]
 
     def __str__(self):
-        return "Portal switches"
+        return "Switches of the website"
 
     def save(self, *args, **kwargs):
         self.pk = 1

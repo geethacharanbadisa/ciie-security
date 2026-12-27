@@ -24,7 +24,7 @@ def test_switching_something_off_and_on_again(page_of, client, admin_user, event
     site = SiteSettings.load()
     assert (site.registration_open, site.email_paused, site.signin_email_code_enabled) == (False, True, True)
     assert page_of(admin_user, "admin_switches").count("checked") == 1
-    said = save(banner_text="Closed on Friday", sender_name="CIIE Team")
+    said = save(banner_text="Closed\r\non Friday ", sender_name="CIIE Team")
     assert "Saved." in said and "From now on" not in said and not_as_usual() == []
     client.logout()
     assert "Closed on Friday" in words(client.get(reverse("event_list")).content.decode())

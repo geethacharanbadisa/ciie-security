@@ -30,7 +30,7 @@ MOST = 5  # times that, for one page: then the page ends, however few entries it
 SAME_SORT = timedelta(hours=1)
 NAMED = 3  # things of one kind in an entry. When there are more, it only says how many
 ACTIONS = {"insert": "Added", "update": "Changed", "delete": "Removed"}
-NOT_SHOWN = re.compile("token|secret|password|^updated_at$")
+NOT_SHOWN = re.compile("token|secret|^password$|^must_change_password$|^updated_at$")
 TEAM, BY_ITSELF = "team", "itself"  # besides the number of a person, for whom to show
 NOTES = {"worker": "By itself", "sql-console": "in the SQL console"}
 OF_AN_EVENT = re.compile(r"^/(?:manage|e|me|door|faculty|mentor|volunteer)/([\w-]+)/")  # the addresses with the short link of an event in them
