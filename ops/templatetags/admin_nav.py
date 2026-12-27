@@ -11,7 +11,6 @@ import logging
 
 from django import template
 from django.urls import NoReverseMatch, reverse
-from django.utils import timezone
 
 from ops import admin_home
 
@@ -59,13 +58,10 @@ def _counts(user) -> tuple[int, int, int]:
         return 0, 0, 0
     from events.models import Event
     from hackathon.models import FacultyRequest
-    from mailer.models import OutboxEmail
+    from mailer.selectors import failed_lately, stuck
 
-    stuck_before = timezone.now() - admin_home.STUCK_AFTER
     waiting = FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING).count()
-    failed = OutboxEmail.objects.filter(status=OutboxEmail.Status.FAILED).count()
-    stuck = OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED, created_at__lt=stuck_before).count()
-    return Event.objects.waiting().count(), waiting, failed + stuck
+    return Event.objects.waiting().count(), waiting, failed_lately().count() + stuck().count()
 
 
 def _hackathon_items(user, path, home, waiting):

@@ -3,7 +3,7 @@
     send_letter(person, "You have a place", "You have a place at Rust & Go.", Facts([("Team", "Rocket")]), Button("My team", url))
 
 The parts stand between the greeting and the name of the club, in this order: a text is a paragraph of its own. A part with
-nothing in it is left out, so a letter can name every part it might have.
+nothing in it is left out, so a letter can name every part it might have. as_it_arrives() is for a look at one before it goes out.
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.template.loader import render_to_string
 
-from .models import OutboxEmail
 from .services import enqueue_email
 
 
@@ -43,21 +42,34 @@ class Button:
         return f"{self.label}: {self.url}"
 
 
-def send_letter(person, subject: str, *parts, kind: str = OutboxEmail.Kind.OTHER, dedupe_key: str | None = None) -> bool:
-    """Put an email to someone in the queue. Nothing to send it to: False."""
+@dataclass(frozen=True)
+class Words:
+    """What an organiser wrote. It stands apart from the rest, and web addresses in it can be opened."""
+
+    text: str
+
+    def __bool__(self):
+        return bool(self.text)
+
+    def __str__(self):
+        return self.text
+
+
+def as_it_arrives(person, subject: str, *parts) -> dict:
+    """What this person reads, for templates/email/_letter.html."""
+    return {
+        "subject": f"[{settings.CLUB_NAME}] {subject}", "name": person.full_name or "there", "parts": [part for part in parts if part],
+        "club_name": settings.CLUB_NAME, "club": f"{settings.CLUB_NAME} student team", "questions": settings.CLUB_CONTACT_EMAIL,
+    }
+
+
+def send_letter(person, subject: str, *parts, **options) -> bool:
+    """Put an email to someone in the queue. Nothing to send it to: False. options: kind, event, about, no_use_after, dedupe_key
+    and send_now, as for enqueue_email."""
     if not person.email:
         return False
-    name, parts = person.full_name or "there", [part for part in parts if part]
-    club, questions = f"{settings.CLUB_NAME} student team", settings.CLUB_CONTACT_EMAIL
-    enqueue_email(
-        to=person.email,
-        subject=f"[{settings.CLUB_NAME}] {subject}",
-        text="\n\n".join([f"Hi {name},", *map(str, parts), f"{club}\nQuestions: {questions}"]) + "\n",
-        html=render_to_string("email/letter.html", {
-            "name": name, "parts": parts, "club": club, "club_name": settings.CLUB_NAME, "questions": questions,
-        }),
-        kind=kind,
-        person=person,
-        dedupe_key=dedupe_key,
-    )
+    letter = as_it_arrives(person, subject, *parts)
+    paragraphs = [f"Hi {letter['name']},", *map(str, letter["parts"]), f"{letter['club']}\nQuestions: {letter['questions']}"]
+    enqueue_email(to=person.email, subject=letter["subject"], text="\n\n".join(paragraphs) + "\n",
+                  html=render_to_string("email/letter.html", letter), person=person, **options)
     return True

@@ -4,7 +4,8 @@ from django.core import mail
 from django.utils import timezone
 
 from mailer.models import OutboxEmail
-from mailer.services import enqueue_email, send_one, send_pending
+from mailer.selectors import outlook, stuck, used_for
+from mailer.services import enqueue_email, send_one, send_pending, take_back, try_again
 from ops.models import SiteSettings
 
 
@@ -84,6 +85,81 @@ def test_an_expired_code_is_not_sent(db):
     in_time.refresh_from_db()
     assert late.status == "failed" and "expired" in late.last_error and "123" not in late.text_body  # admins see it failed
     assert in_time.status == "sent"
+
+
+def test_letters_to_many_people_leave_room_for_one_person(db, settings):
+    """Codes, then what one person waits for, then messages, and reminders at last. Each has less room than the one before."""
+    settings.MAIL_SEND_INLINE = False
+    settings.MAIL_DAILY_CAP, settings.MAIL_CODE_RESERVE, settings.MAIL_SINGLE_RESERVE = 8, 2, 3  # 3 for messages, 6 for one person's
+    for kind in ("reminder", "message", "change", "login", "code"):
+        for n in range(2):
+            enqueue_email(to="a@example.com", subject=f"{kind} {n}", text="x", kind=kind)
+    send_pending()
+    assert [m.subject for m in mail.outbox] == ["code 0", "code 1", "change 0", "change 1", "login 0", "login 1"]
+    assert outlook(5).today == 0
+    OutboxEmail.objects.filter(status="sent").update(sent_at=timezone.now() - timedelta(hours=25))  # the next day
+    assert outlook(5).today == 0  # the four that wait go first
+    send_pending()
+    assert [m.subject for m in mail.outbox[6:]] == ["message 0", "message 1", "reminder 0"]
+
+
+def test_how_long_letters_to_many_people_take(db, settings):
+    settings.MAIL_RATE_PER_MINUTE = 20
+    assert (outlook(300).today, outlook(301).today, outlook(300).minutes, outlook(301).minutes) == (300, 300, 15, 15)
+    enqueue_email(to="a@example.com", subject="x", text="x", kind="message", send_now=False)
+    assert outlook(300).today == 299 and outlook(10).minutes == 1 and not outlook(10).is_paused
+    SiteSettings.objects.update_or_create(defaults={"email_paused": True})
+    assert outlook(10).is_paused
+
+
+def test_a_letter_that_comes_too_late_is_not_sent(db):
+    now = timezone.now()
+    late, in_time = (enqueue_email(to=f"{name}@example.com", subject=name, text="It starts soon", kind="reminder", send_now=False,
+                                   no_use_after=now + timedelta(minutes=minutes)) for name, minutes in (("late", -1), ("in time", 5)))
+    send_pending()
+    assert [m.subject for m in mail.outbox] == ["in time"]
+    late.refresh_from_db()
+    assert (late.status, late.last_error, late.text_body) == ("failed", "Not sent in time", "It starts soon")
+    assert try_again(OutboxEmail.objects.all()) == 0  # it is still too late
+
+
+def test_taking_letters_back_and_trying_them_again(db):
+    """What went out stays as it is. Nothing with a code or a password in it is sent twice."""
+    of = {status: enqueue_email(to="a@example.com", subject=status, text="x", kind="message", dedupe_key=status, send_now=False)
+          for status in ("sent", "queued", "failed")}
+    of["login"] = enqueue_email(to="a@example.com", subject="login", text="x", kind="login", send_now=False)
+    for status, email in of.items():
+        OutboxEmail.objects.filter(pk=email.pk).update(status="failed" if status == "login" else status, attempts=6)
+    emails = OutboxEmail.objects.all()
+    assert try_again(emails) == 1 and take_back(emails) == 2 and take_back(emails) == 0
+    assert dict(emails.values_list("subject", "status")) == {"sent": "sent", "queued": "cancelled", "failed": "cancelled", "login": "failed"}
+    assert enqueue_email(to="a@example.com", subject="queued", text="x", dedupe_key="queued", send_now=False).pk != of["queued"].pk
+    assert enqueue_email(to="a@example.com", subject="sent", text="x", dedupe_key="sent", send_now=False).pk == of["sent"].pk
+
+
+def test_what_admins_are_warned_about(db, settings):
+    """Emails that wait longer than they should. Letters to many people take their time, unless nothing goes out at all."""
+    for kind in ("confirmation", "message"):
+        enqueue_email(to="a@example.com", subject=kind, text="x", kind=kind, send_now=False)
+    waiting = lambda: sorted(stuck().values_list("subject", flat=True))  # noqa: E731
+    assert waiting() == []
+    OutboxEmail.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+    assert waiting() == ["confirmation", "message"]
+    OutboxEmail.objects.create(to_email="a@example.com", subject="x", text_body="x", status="sent", sent_at=timezone.now())
+    assert waiting() == ["confirmation"]
+    OutboxEmail.objects.filter(status="sent").update(sent_at=timezone.now() - timedelta(hours=1))
+    settings.MAIL_DAILY_CAP = settings.MAIL_CODE_RESERVE + settings.MAIL_SINGLE_RESERVE + 1  # used up: they wait for tomorrow
+    assert waiting() == ["confirmation"]
+
+
+def test_what_the_emails_of_a_day_were_for(client, event, admin_user):
+    now = timezone.now()
+    for kind, about, days in (("code", None, 0), ("message", event, 0), ("change", event, 0), ("other", None, 0), ("message", event, 2)):
+        OutboxEmail.objects.create(to_email="a@example.com", subject="x", text_body="x", kind=kind, event=about, status="sent",
+                                   sent_at=now - timedelta(days=days))
+    assert used_for() == [(event.title, 2), ("Everything else", 1), ("Sign-in codes", 1)]
+    client.force_login(admin_user)
+    assert event.title in client.get("/ops/status/").content.decode()
 
 
 def test_tick_endpoint_needs_token(client, db, settings):

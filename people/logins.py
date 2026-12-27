@@ -122,5 +122,5 @@ def send_login_details(person: Person, *, event=None, role="student") -> bool:
             f"When you sign in you'll choose your own password straight away. The temporary one works until {until}.",
             _what_they_see(event, role),
             "Forgot your password later, or this one expired? Get a code on the sign-in page, then choose a new one.",
-            kind=OutboxEmail.Kind.LOGIN,
+            kind=OutboxEmail.Kind.LOGIN, event=event, about="login", no_use_after=expires_at,
         )

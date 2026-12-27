@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 
 from events.models import Question
-from mailer.letters import Button, Facts, send_letter
+from mailer.letters import Button, Facts, Words, send_letter
 from mailer.models import OutboxEmail
 from people.models import Person
 from registrations.models import Registration
@@ -38,6 +38,13 @@ def test_a_letter_says_the_same_in_both_versions(make_person):
     page = mail.html_body
     assert "Hi Siobhan O&#x27;Brien," in page and "Rust &amp; Go<br>&lt;b&gt;tonight&lt;/b&gt;" in page and "O&#x27;Neill &amp; Sons" in page
     assert 'href="http://localhost:8000/me/"' in page and page.count("<table") == 1
+
+
+def test_what_an_organiser_wrote_can_have_a_link_in_it(make_person):
+    send_letter(make_person(email="s@example.com"), "Hello", Words("Slides: https://example.com/a?b=1&c=2\n<b>Thanks</b>"), Words(""))
+    mail = letter_to("s@example.com")
+    assert "Slides: https://example.com/a?b=1&c=2\n<b>Thanks</b>\n\nKL-CIIE student team" in mail.text_body
+    assert '<a href="https://example.com/a?b=1&amp;c=2"' in mail.html_body and "<br>&lt;b&gt;Thanks&lt;/b&gt;</div>" in mail.html_body
 
 
 def test_nobody_to_send_a_letter_to(make_person):

@@ -12,7 +12,8 @@ from django.views.decorators.csrf import csrf_exempt
 from attendance.models import Presence
 from checkin.models import ScanLog
 from mailer.models import OutboxEmail
-from mailer.services import STUCK_AFTER, current_budget, send_pending
+from mailer.selectors import failed_lately, stuck, used_for
+from mailer.services import current_budget, send_pending
 
 from .models import BackupRun
 
@@ -34,16 +35,17 @@ def status(request):
         "budget": current_budget(),
         "cap": settings.MAIL_DAILY_CAP,
         "reserve": settings.MAIL_CODE_RESERVE,
+        "used_for": used_for(),
         "queued": outbox.filter(status=OutboxEmail.Status.QUEUED).count(),
-        "failed": outbox.filter(status=OutboxEmail.Status.FAILED).count(),
-        "stuck": outbox.filter(status=OutboxEmail.Status.SENDING, claimed_at__lt=now - STUCK_AFTER).count(),
+        "failed": failed_lately().count(),
+        "stuck": stuck().count(),
         "codes_last_hour": outbox.filter(kind=OutboxEmail.Kind.CODE, created_at__gte=hour_ago).count(),
         "noted_last_hour": Presence.objects.filter(is_here=True, at__gte=hour_ago).count(),
         "scans_last_hour": ScanLog.objects.filter(created_at__gte=hour_ago).count(),
         "last_good_backup": last_good,
         "backup_overdue": not last_good or last_good.started_at < now - timedelta(hours=26),
         "recent_backups": BackupRun.objects.all()[:5],
-        "recent_failures": outbox.filter(status=OutboxEmail.Status.FAILED)[:10],
+        "recent_failures": failed_lately()[:10],
         "mail_inline": settings.MAIL_SEND_INLINE,
         "email_backend": settings.EMAIL_BACKEND.rsplit(".", 2)[-2],
     }

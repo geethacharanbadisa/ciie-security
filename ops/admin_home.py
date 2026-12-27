@@ -33,7 +33,6 @@ FRIENDLY = {
     "account.EmailAddress": "Verified email addresses",
     "sqlconsole.SqlRun": "SQL console",
 }
-STUCK_AFTER = timedelta(minutes=15)
 
 
 def _key(app_label, model):
@@ -90,7 +89,7 @@ def home_context(request, app_list):
     from access.selectors import events_where
     from events.models import Event, EventKind
     from hackathon.models import FacultyRequest
-    from mailer.models import OutboxEmail
+    from mailer.selectors import failed_lately, stuck
     from mailer.services import current_budget
     from registrations.models import Registration
 
@@ -112,14 +111,13 @@ def home_context(request, app_list):
     attention = []
     if user.is_portal_admin:
         backup = BackupRun.objects.filter(ok=True).order_by("-started_at").first()
-        failed = OutboxEmail.objects.filter(status=OutboxEmail.Status.FAILED).count()
-        stuck = OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED, created_at__lt=now - STUCK_AFTER).count()
+        failed, waiting = failed_lately().count(), stuck().count()
         week_end = now + timedelta(days=7)
         attention = [
             {"label": "Events waiting for your yes", "value": Event.objects.waiting().count(), "url": reverse("manage"), "alert": True},
             {"label": "Faculty requests waiting", "value": FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING).count(),
              "url": reverse("faculty_requests"), "alert": True},
-            {"label": "Emails failed or stuck", "value": failed + stuck,
+            {"label": "Emails failed or stuck", "value": failed + waiting,
              "url": reverse("admin:mailer_outboxemail_changelist") + ("?status__exact=failed" if failed else "?status__exact=queued"), "alert": True},
             {"label": "Last good backup", "value": _age(backup.started_at if backup else None, now),
              "url": reverse("admin:ops_backuprun_changelist"), "alert": not backup or now - backup.started_at > timedelta(days=2)},

@@ -16,6 +16,8 @@ from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.utils import timezone
 
+from ops.models import SiteSettings
+
 from .models import OutboxEmail
 
 log = logging.getLogger(__name__)
@@ -25,7 +27,11 @@ PRIORITY_BY_KIND = {
     OutboxEmail.Kind.LOGIN: 2,
     OutboxEmail.Kind.CONFIRMATION: 2,
     OutboxEmail.Kind.DOOR_LIST: 2,
+    OutboxEmail.Kind.CHANGE: 2,
+    OutboxEmail.Kind.REMINDER: 4,
 }
+# They go to many people at once and can wait, so they leave some of the day's emails for whoever needs one now.
+FOR_MANY = [OutboxEmail.Kind.MESSAGE, OutboxEmail.Kind.REMINDER]
 MAX_ATTEMPTS = 6
 STUCK_AFTER = timedelta(minutes=15)
 CODE_BODY_REMOVED = "(The code in this email was removed after sending.)"
@@ -42,10 +48,14 @@ def enqueue_email(
     html: str | None = None,
     kind: str = OutboxEmail.Kind.OTHER,
     person=None,
+    event=None,
+    about: str = "",
+    no_use_after=None,
     dedupe_key: str | None = None,
     send_now: bool | None = None,
 ) -> OutboxEmail:
-    """Queue an email. With a dedupe_key, the same email is only queued once."""
+    """Queue an email. With a dedupe_key, the same email is only queued once. send_now=False leaves it to the worker, so that a
+    page which writes to many people doesn't wait for them."""
     values = {
         "to_email": to,
         "subject": subject[:255],
@@ -54,6 +64,9 @@ def enqueue_email(
         "kind": kind,
         "priority": PRIORITY_BY_KIND.get(kind, 3),
         "person": person,
+        "event": event,
+        "about": about,
+        "no_use_after": no_use_after,
     }
     if dedupe_key:
         email, created = OutboxEmail.objects.get_or_create(dedupe_key=dedupe_key, defaults=values)
@@ -73,13 +86,12 @@ def enqueue_email(
 class Budget:
     codes: bool
     other: bool
+    many: bool  # messages and reminders to many people
     sent_last_day: int
 
 
 def current_budget() -> Budget:
     """What the daily cap and the per-minute limits allow right now. Codes have a higher limit per minute."""
-    from ops.models import SiteSettings
-
     now = timezone.now()
     sent = OutboxEmail.objects.filter(status=OutboxEmail.Status.SENT)
     last_day = sent.filter(sent_at__gte=now - timedelta(days=1)).count()
@@ -90,11 +102,14 @@ def current_budget() -> Budget:
         and last_day < settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE
         and not SiteSettings.load().email_paused
     )
-    return Budget(codes=codes, other=other, sent_last_day=last_day)
+    many = other and last_day < settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE
+    return Budget(codes=codes, other=other, many=many, sent_last_day=last_day)
 
 
 def _allowed(email: OutboxEmail, budget: Budget) -> bool:
-    return budget.codes if email.kind == OutboxEmail.Kind.CODE else budget.other
+    if email.kind == OutboxEmail.Kind.CODE:
+        return budget.codes
+    return budget.many if email.kind in FOR_MANY else budget.other
 
 
 def _claim(pk: int) -> OutboxEmail | None:
@@ -109,8 +124,6 @@ def _claim(pk: int) -> OutboxEmail | None:
 
 
 def from_address() -> str:
-    from ops.models import SiteSettings
-
     name, address = parseaddr(settings.DEFAULT_FROM_EMAIL)
     sender_name = SiteSettings.load().sender_name.strip()
     return formataddr((sender_name or name, address))
@@ -182,6 +195,20 @@ def withdraw(pk) -> None:
     )
 
 
+def take_back(emails) -> int:
+    """Don't send those of these emails that still wait. Each gives its key back, so the same letter can go out later after all.
+    Returns how many they were."""
+    return emails.filter(status=OutboxEmail.Status.QUEUED).update(status=OutboxEmail.Status.CANCELLED, dedupe_key=None)
+
+
+def try_again(emails) -> int:
+    """Put those of these emails that failed back in the queue. Not the ones that came too late, and not the ones with a code or
+    a password in them: people get a new one. Returns how many they were."""
+    now = timezone.now()
+    failed = emails.filter(status=OutboxEmail.Status.FAILED).exclude(kind__in=SECRET_KINDS).exclude(no_use_after__lt=now)
+    return failed.update(status=OutboxEmail.Status.QUEUED, next_attempt_at=now, attempts=0)
+
+
 @dataclass
 class Wait:
     """How long an email will still take. No minutes means it can't go out today: the day's emails are used up."""
@@ -203,20 +230,23 @@ def code_wait(pk) -> Wait | None:
     return Wait(1 + int(max(ahead / settings.MAIL_CODES_PER_MINUTE, until_next_try, 0)))
 
 
-def give_up_on_old_codes() -> None:
-    """An expired code is no use to anyone and would only use up the day's emails, so it is not sent any more."""
-    lifetime = timedelta(seconds=settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT)
-    old = OutboxEmail.objects.filter(
-        kind=OutboxEmail.Kind.CODE, status=OutboxEmail.Status.QUEUED, created_at__lt=timezone.now() - lifetime
-    )
-    old.filter(last_error="").update(last_error="Not sent in time: its code had expired")
-    old.update(status=OutboxEmail.Status.FAILED, text_body="(The code in this email had expired.)", html_body="")
+def give_up_on_late_ones() -> None:
+    """An expired code, or a reminder of something that is over, is no use to anyone and would only use up the day's emails. So it
+    is not sent any more."""
+    now, lifetime = timezone.now(), timedelta(seconds=settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT)
+    waiting = OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED)
+    codes = waiting.filter(kind=OutboxEmail.Kind.CODE, created_at__lt=now - lifetime)
+    codes.filter(last_error="").update(last_error="Not sent in time: its code had expired")
+    codes.update(status=OutboxEmail.Status.FAILED, text_body="(The code in this email had expired.)", html_body="")
+    late = waiting.filter(no_use_after__lt=now)
+    late.filter(last_error="").update(last_error="Not sent in time")
+    late.update(status=OutboxEmail.Status.FAILED)
 
 
 def send_pending(limit: int = 50, until: int | None = None) -> int:
     """Send due emails, codes first, within the cap, and stop after the one given. Returns how many were tried."""
     requeue_stuck()
-    give_up_on_old_codes()
+    give_up_on_late_ones()
     tried = 0
     while tried < limit:
         budget = current_budget()
@@ -227,6 +257,8 @@ def send_pending(limit: int = 50, until: int | None = None) -> int:
         ).order_by("priority", "created_at")
         if not budget.other:
             due = due.filter(kind=OutboxEmail.Kind.CODE)
+        elif not budget.many:
+            due = due.exclude(kind__in=FOR_MANY)
         pk = due.values_list("pk", flat=True).first()
         if pk is None:
             break

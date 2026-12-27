@@ -4,10 +4,10 @@ from django.utils import timezone
 
 
 class OutboxEmail(models.Model):
-    """Every email the portal sends goes through this queue.
+    """Every email that the website sends goes through this queue.
 
-    Codes go first (priority 1), then confirmations (2), then everything
-    else (3). A daily cap always keeps room for codes.
+    Codes go first, then what one person waits for, and messages and reminders to many people at last. The limits of a day
+    keep room in the same order (mailer/services.py).
     """
 
     class Kind(models.TextChoices):
@@ -15,6 +15,8 @@ class OutboxEmail(models.Model):
         LOGIN = "login", "Login details (temporary password)"
         CONFIRMATION = "confirmation", "Registration confirmation"
         DOOR_LIST = "door_list", "Door list"
+        CHANGE = "change", "Something changed at an event"
+        MESSAGE = "message", "Message from the organisers"
         REMINDER = "reminder", "Reminder"
         RESULT = "result", "Results"
         OTHER = "other", "Other"
@@ -41,6 +43,12 @@ class OutboxEmail(models.Model):
         on_delete=models.SET_NULL,
         related_name="emails",
     )
+    event = models.ForeignKey("events.Event", null=True, blank=True, on_delete=models.SET_NULL, related_name="emails")
+    about = models.CharField(
+        max_length=40, blank=True, db_default="",
+        help_text='In one word, such as "added" or "message-12". The emails of an event with the same word are one letter to many people.',
+    )
+    no_use_after = models.DateTimeField(null=True, blank=True, help_text="It isn't sent any more after this, such as a reminder of an event that is over.")
     attempts = models.PositiveSmallIntegerField(default=0)
     last_error = models.TextField(blank=True)
     created_at = models.DateTimeField(default=timezone.now)

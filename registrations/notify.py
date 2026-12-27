@@ -88,7 +88,7 @@ def notify_signed_up(registration) -> bool:
         parts += [Button(registration.home["label"], registration.get_home_url()),
                   f"It shows your team, your room and the times of the rounds as the organisers set them up.{no_pass}"]
     sent = send_letter(registration.person, f"You're registered: {event.title}", f"You're registered for {event.title}.", Facts(facts), *parts,
-                       kind=OutboxEmail.Kind.CONFIRMATION)
+                       kind=OutboxEmail.Kind.CONFIRMATION, event=event, about="signed-up")
     if sent:
         _remember(registration)
     return sent
@@ -108,7 +108,7 @@ def notify_added(registration) -> bool:
         *_own_page(registration),
         *_their_questions(registration),
         "Can't come? You can give your place back on the website." if can_leave else "",
-        kind=OutboxEmail.Kind.CONFIRMATION, dedupe_key=f"added-{event.pk}-{person.pk}",
+        kind=OutboxEmail.Kind.CONFIRMATION, event=event, about="added", dedupe_key=f"added-{event.pk}-{person.pk}",
     )
     if sent:
         _remember(registration)
@@ -140,5 +140,5 @@ def send_invite(registration, attempt: int = 1) -> bool:
     return send_letter(
         registration.person, f"{event.title}: sign in to see {about}",
         f"You can now sign in to the {settings.CLUB_NAME} portal to see your place in {event.title}: {sees}.",
-        *_own_page(registration), dedupe_key=invite_key(registration, attempt),
+        *_own_page(registration), event=event, about="invite", dedupe_key=invite_key(registration, attempt),
     )

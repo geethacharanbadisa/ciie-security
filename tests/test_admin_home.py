@@ -13,7 +13,9 @@ HOME = "/admin/"
 def test_dashboard_counts_what_needs_attention(client, admin_user, make_person, make_event):
     applicant = make_person()
     FacultyRequest.objects.create(person=applicant, full_name="A", employee_id="E1", department="CSE", designation="AP", phone="9000000000")
-    OutboxEmail.objects.create(to_email="a@example.com", subject="x", text_body="x", status=OutboxEmail.Status.FAILED)
+    for days in (0, 8):  # what failed longer ago is over
+        OutboxEmail.objects.create(to_email="a@example.com", subject="x", text_body="x", status=OutboxEmail.Status.FAILED,
+                                   created_at=timezone.now() - timedelta(days=days))
     OutboxEmail.objects.create(to_email="b@example.com", subject="x", text_body="x", created_at=timezone.now() - timedelta(hours=1))
     OutboxEmail.objects.create(to_email="c@example.com", subject="x", text_body="x")  # just queued: not stuck
     make_event(title="This week", starts_at=timezone.now() + timedelta(days=2), ends_at=timezone.now() + timedelta(days=2, hours=3))
