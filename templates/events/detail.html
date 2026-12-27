@@ -17,11 +17,11 @@
     <span class="chip">{% include "ui/icon.html" with name="calendar" %}{{ event.starts_at|date:"D j M Y" }}</span>
     {% if event.kl_only %}<span class="tag tag-ink">KL only</span>{% else %}<span class="tag">Open to all</span>{% endif %}
     {% if event.earns_points %}<span class="tag tag-blue">SIL points</span>{% endif %}
-    {% if event.is_over %}<span class="tag">Finished</span>{% elif event.is_full %}<span class="tag tag-red">Full</span>{% endif %}
+    {% if event.status == "cancelled" %}<span class="tag">Cancelled</span>{% elif event.is_over %}<span class="tag">Finished</span>{% elif event.is_full %}<span class="tag tag-red">Full</span>{% endif %}
   </div>
   <h1 class="heading-2" id="event-title">{{ event.title }}</h1>
   {% if event.summary %}<p class="lead-text">{{ event.summary }}</p>{% endif %}
-  {% if not event.is_over %}<div class="hero-count"><span class="hc-label">Starts in</span><span class="hc-live"><span class="dot dot-live" aria-hidden="true"></span>Happening now</span><span class="slide-count slide-count-lg" data-slide-countdown="{{ event.starts_at|date:'c' }}" aria-hidden="true"></span><span class="visually-hidden">{{ event.starts_at|timeuntil }} to go</span></div>{% endif %}
+  {% if not event.is_behind %}<div class="hero-count"><span class="hc-label">Starts in</span><span class="hc-live"><span class="dot dot-live" aria-hidden="true"></span>Happening now</span><span class="slide-count slide-count-lg" data-slide-countdown="{{ event.starts_at|date:'c' }}" aria-hidden="true"></span><span class="visually-hidden">{{ event.starts_at|timeuntil }} to go</span></div>{% endif %}
 </section>
 
 <div class="row g-4 gx-lg-5">
@@ -57,7 +57,7 @@
 
   <aside class="col-lg-4" aria-label="Registration">
     <div class="ticket" id="ticket">
-      {% if registration and event.is_over %}{% include "events/_ticket_after.html" %}{% else %}
+      {% if registration and event.is_behind %}{% include "events/_ticket_after.html" %}{% else %}
       <div class="t-top">
         {% if registration.just_came %}
           <span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}You were here</span>
@@ -103,7 +103,7 @@
   </aside>
 </div>
 
-{% if registration and event.is_over %}
+{% if registration and event.is_behind %}
   {% if asks or has_certificate %}
   <div class="sticky-cta" data-sticky-cta="ticket">
     <div><strong>You were here</strong><span>{{ event.starts_at|date:"D j M Y" }}</span></div>

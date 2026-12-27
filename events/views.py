@@ -109,8 +109,7 @@ def manage(request):
         return redirect("my_events")
     waiting, ahead, past = [], [], []
     for event in events:
-        behind = event.is_over or event.status == Event.Status.CANCELLED
-        (waiting if event.asked_at and is_admin(request.user) else past if behind else ahead).append(event)
+        (waiting if event.asked_at and is_admin(request.user) else past if event.is_behind else ahead).append(event)
     past.reverse()
     shown = past if request.GET.get("past") == "all" else past[:PAST_SHOWN]
     return render(request, "events/manage.html", {

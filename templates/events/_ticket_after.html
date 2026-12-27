@@ -1,7 +1,10 @@
-{% comment %}What stands in the ticket on an event's page once the event is over, for someone who had a place. registration; asks: they can still say
-how it was; has_certificate; somebody_came: the list of who came was used. questions: those of sign-up.{% endcomment %}
+{% comment %}What stands in the ticket on an event's page once the event is over or cancelled, for someone who had a place. registration; asks: they can
+still say how it was; has_certificate; somebody_came: the list of who came was used. questions: those of sign-up.{% endcomment %}
 <div class="t-top">
-  {% if registration.came %}
+  {% if event.status == "cancelled" %}
+    <span class="tag">You had a place</span>
+    <p class="text-secondary mt-3 mb-0">This event was cancelled.</p>
+  {% elif registration.came %}
     <span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}You were here</span>
     <p class="text-secondary mt-3 mb-0">You are on the list of who came.</p>
   {% else %}

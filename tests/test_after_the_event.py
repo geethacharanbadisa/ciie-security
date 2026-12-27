@@ -130,6 +130,15 @@ def test_the_page_of_an_event_says_who_was_there(client, session, asha, place_of
     assert "You had a place The event is over." in main_words(look(client, kiran.person, "event_detail", "python"))  # nobody was ticked
 
 
+def test_a_cancelled_event_says_so_and_not_that_somebody_is_registered(client, make_event, place_of):
+    event = make_event(kind="session", slug="soon")
+    asha = place_of(event, "Asha Rao")
+    Event.objects.filter(pk=event.pk).update(status=Event.Status.CANCELLED)
+    page = main_words(look(client, asha.person, "event_detail", "soon"))
+    assert "You had a place This event was cancelled." in page and "registered" not in page.lower() and "Starts in" not in page
+    assert "Cancel my place" not in page and "Finished" not in page
+
+
 def test_the_certificate_is_on_the_page_of_the_event(client, session, asha, organiser, make_person):
     give_out(session, by=organiser)
     set_rules(session, helpers_too=True)

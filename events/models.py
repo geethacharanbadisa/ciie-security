@@ -196,6 +196,11 @@ class Event(models.Model):
         return self.ends_at < timezone.now()
 
     @property
+    def is_behind(self) -> bool:
+        """Nobody has to come any more: it is over, or it was cancelled."""
+        return self.is_over or self.status == self.Status.CANCELLED
+
+    @property
     def when(self) -> str:
         """"Sat 2 Jan 2027, 5:00 PM to 7:00 PM". Another day at the end is named too."""
         starts, ends = timezone.localtime(self.starts_at), timezone.localtime(self.ends_at)
