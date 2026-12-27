@@ -14,7 +14,7 @@ whether people can't change their own any more.{% endcomment %}
     {% if total %}<p>Open a team to see its people and what they work on.{% if can.edit_teams %} Tick a few to {% if "rooms" in event.blocks %}move them to a room or {% endif %}delete them.{% endif %}</p>{% endif %}
   </div>
   <div class="tool-actions">
-    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=teams">Upload an Excel sheet</a>{% endif %}
+    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=teams">Upload an Excel sheet</a>{% endif %}
     {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'event_team_new' event.slug %}">{% include "ui/icon.html" with name="plus" %}Make a team</a>{% endif %}
   </div>
 </header>

@@ -51,11 +51,11 @@
 <section class="panel step-panel">
   <h2 class="panel-title"><span class="step-num">1</span>Students and teams</h2>
   {% if can.import %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'students' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'upload_file' event.slug 'students' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Upload students Excel</button>
   </form>
-  <p class="caption-2 text-secondary">Columns are matched by name: <strong>Name</strong>, Email, Phone, <strong>KL ID</strong>, Branch, Year, Team name, Project title, Project description, Room, Mentor, plus any registration question by its label. <strong>Name</strong> and <strong>KL ID</strong> are required; the KL ID is the key, so uploading again updates those students. A blank team name means not in a team. <a href="{% url 'hackathon_template' event.slug 'students' %}">Sample file</a>. Online registration also works while the event is open.</p>
+  <p class="caption-2 text-secondary">Columns are matched by name: <strong>Name</strong>, Email, Phone, <strong>KL ID</strong>, Branch, Year, Team name, Project title, Project description, Room, Mentor, plus any registration question by its label. <strong>Name</strong> and <strong>KL ID</strong> are required; the KL ID is the key, so uploading again updates those students. A blank team name means not in a team. <a href="{% url 'upload_sample' event.slug 'students' %}">Sample file</a>. Online registration also works while the event is open.</p>
   {% endif %}
   {% if teams %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
@@ -85,11 +85,11 @@
 <section class="panel step-panel">
   <h2 class="panel-title"><span class="step-num">2</span>Faculty and organisers</h2>
   {% if can.import %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'faculty' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'upload_file' event.slug 'faculty' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Upload faculty Excel</button>
   </form>
-  <p class="caption-2 text-secondary">Reads <strong>Name</strong>, <strong>Email</strong>, <strong>Employee ID</strong>, Department and Phone, and keeps other columns. People are matched by email, then employee ID, so uploading again updates them. <a href="{% url 'hackathon_template' event.slug 'faculty' %}">Sample file</a>.</p>
+  <p class="caption-2 text-secondary">Reads <strong>Name</strong>, <strong>Email</strong>, <strong>Employee ID</strong>, Department and Phone, and keeps other columns. People are matched by email, then employee ID, so uploading again updates them. <a href="{% url 'upload_sample' event.slug 'faculty' %}">Sample file</a>.</p>
   {% endif %}
   {% if can.add_judges %}
   <form method="post" action="{% url 'hackathon_add_faculty' event.slug %}" class="d-flex flex-wrap gap-2 mb-3">{% csrf_token %}
@@ -98,11 +98,11 @@
   </form>
   {% endif %}
   {% if is_admin %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'people' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'upload_file' event.slug 'people' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-quiet" type="submit">Upload organisers, volunteers and mentors Excel</button>
   </form>
-  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Organiser, Volunteer or Mentor), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a switch (for example <strong>Change marks</strong>) set it. People already on the portal get the job on their own account. <a href="{% url 'hackathon_template' event.slug 'people' %}">Sample file</a>. To add one by hand, or change what one can do, use <a href="{% url 'event_people' event.slug %}">Who does what</a>.</p>
+  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Organiser, Volunteer or Mentor), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a switch (for example <strong>Change marks</strong>) set it. People already on the portal get the job on their own account. <a href="{% url 'upload_sample' event.slug 'people' %}">Sample file</a>. To add one by hand, or change what one can do, use <a href="{% url 'event_people' event.slug %}">Who does what</a>.</p>
   {% endif %}
   {% if faculty or organisers %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
@@ -164,10 +164,10 @@
     {% if can.see_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">By floor</a>{% endif %}
   </div>
   {% if can.import %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'rooms' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'upload_file' event.slug 'rooms' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}<button class="btn btn-quiet" type="submit">Upload rooms Excel</button>
   </form>
-  <p class="caption-2 text-secondary">Columns: <strong>Room</strong> number (like L502) and <strong>Max teams</strong>. <a href="{% url 'hackathon_template' event.slug 'rooms' %}">Sample file</a>.</p>
+  <p class="caption-2 text-secondary">Columns: <strong>Room</strong> number (like L502) and <strong>Max teams</strong>. <a href="{% url 'upload_sample' event.slug 'rooms' %}">Sample file</a>.</p>
   {% endif %}
   <h3 class="heading-6 mt-3">Or the other way round: faculty to a room</h3>
   {% endif %}
@@ -197,11 +197,11 @@
       </tbody></table></div>
   {% endfor %}
   {% if can.import %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'allocations' %}" enctype="multipart/form-data" class="file-row mt-3 mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'upload_file' event.slug 'allocations' %}" enctype="multipart/form-data" class="file-row mt-3 mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-quiet" type="submit">Upload allocations Excel</button>
   </form>
-  <p class="caption-2 text-secondary">Columns: <strong>Round</strong>, <strong>Faculty</strong> (email, employee ID, login ID or name), and <strong>Team</strong> (or a team member's email or KL ID, or a whole <strong>Room</strong>). Rows that put one faculty member in two rooms are allowed but listed as warnings; a mentor is never allocated to their own team. <a href="{% url 'hackathon_template' event.slug 'allocations' %}">Sample file</a>.</p>
+  <p class="caption-2 text-secondary">Columns: <strong>Round</strong>, <strong>Faculty</strong> (email, employee ID, login ID or name), and <strong>Team</strong> (or a team member's email or KL ID, or a whole <strong>Room</strong>). Rows that put one faculty member in two rooms are allowed but listed as warnings; a mentor is never allocated to their own team. <a href="{% url 'upload_sample' event.slug 'allocations' %}">Sample file</a>.</p>
   {% endif %}
   {% if can.download %}<a class="btn btn-quiet btn-sm mt-2" href="{% url 'event_export' event.slug 'allocations' %}">{% include "ui/icon.html" with name="download" %}Allocations (Excel)</a>{% endif %}
 </section>

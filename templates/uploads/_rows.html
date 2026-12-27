@@ -1,0 +1,26 @@
+{# What came out of the check: which rows stay out and why, what will happen, and the button that brings the others in. #}
+<section class="panel mb-5">
+  <h2 class="panel-title">{% if skipped %}{% include "ui/icon.html" with name="warning" %}{{ skipped|length }} of {{ sheet.table.rows|length }} rows {{ skipped|length|pluralize:"has a problem,have problems" }}{% else %}{% include "ui/icon.html" with name="check-circle" %}All {{ sheet.table.rows|length }} rows look right{% endif %}</h2>
+  {% if skipped %}
+  <ul class="mb-0">{% for row, reasons in skipped|slice:":10" %}{% for reason in reasons %}<li class="text-danger">{{ reason }}</li>{% endfor %}{% endfor %}</ul>
+  {% if skipped|length > 10 %}<details class="mt-2"><summary>And {{ skipped|length|add:"-10" }} more rows</summary><ul class="mb-0 mt-2">{% for row, reasons in skipped|slice:"10:" %}{% for reason in reasons %}<li class="text-danger">{{ reason }}</li>{% endfor %}{% endfor %}</ul></details>{% endif %}
+  {% endif %}
+  {% if notes %}<p class="mt-3 mb-1"><strong>Look at this before you import:</strong></p><ul class="mb-0" data-testid="notes">{% for note in notes|slice:":10" %}<li>{{ note }}</li>{% endfor %}{% if notes|length > 10 %}<li>and {{ notes|length|add:"-10" }} more like these</li>{% endif %}</ul>{% endif %}
+  <p class="caption-2 text-secondary mt-2 mb-0">Nothing has been saved yet.</p>
+  {% if old %}
+  <div class="alert alert-warning mt-3 mb-0" data-testid="replace-plan">
+    {% if old.removed %}<strong>Replace: {{ old.removed|length }} {% if upload.kind == "teams" %}current team{{ old.removed|length|pluralize }} will be deleted (their {% if event.is_hackathon %}students{% else %}members{% endif %} go to Not in a team){% else %}{% if old.removed|length == 1 %}{{ kind.one }}{% else %}{{ kind.many }}{% endif %} not in this sheet will be removed from this event{% endif %}:</strong>
+    <span class="caption-2">{{ old.removed|slice:":20"|join:" · " }}{% if old.removed|length > 20 %} and {{ old.removed|length|add:"-20" }} more{% endif %}</span>
+    <label class="d-flex gap-2 align-items-center mt-2"><input type="checkbox" name="confirm_replace" value="1" class="form-check-input"> Yes, remove {{ old.removed|pluralize:"it,them" }}</label>
+    {% else %}Replace: nothing to remove; everyone here is in this sheet.{% endif %}
+    {% if old.kept %}<div class="mt-2"><strong>Kept anyway:</strong><ul class="mb-0">{% for name, why in old.kept %}<li>{{ name }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  {% endif %}
+  {% if new_people and event.is_draft %}<p class="mt-3 mb-0">The event isn't on the website yet, so the {{ new_people }} new {{ new_people|pluralize:"person doesn't,people don't" }} get an email now.</p>
+  {% elif new_people %}<label class="d-flex gap-2 align-items-center mt-3"><input type="checkbox" name="email_new" value="1" checked class="form-check-input"> Email the {{ new_people }} {{ new_people|pluralize:"person,people" }} new to this event that they've been added</label>{% endif %}
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    {% if right %}<button class="btn btn-primary" type="submit" name="action" value="import">{% if skipped %}Import the {{ right }} valid row{{ right|pluralize }} and skip the rest{% else %}Import {{ right }} row{{ right|pluralize }}{% endif %}</button>{% endif %}
+    <a class="btn btn-quiet" href="{% url 'event_home' event.slug %}">Cancel</a>
+  </div>
+  {% if right > 150 %}<p class="caption-2 text-secondary mt-3 mb-0">With so many rows this can take up to a minute. Keep the page open until it is done.</p>{% endif %}
+</section>

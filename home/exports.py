@@ -12,11 +12,11 @@ from access.rules import must
 from access.selectors import event_for
 from attendance.exports import attendance_workbook, handoff_workbook
 from events.exports import about_this_file
-from hackathon.exports import staff_sheet, teams_workbook
 from judging.exports import allocations_workbook, marks_workbook
 from registrations.exports import registrations_workbook
 from results.exports import results_workbook
 from spreadsheets.writing import Book, download
+from teams.exports import teams_workbook
 from times.exports import has_times, times_workbook
 
 
@@ -27,16 +27,11 @@ class File:
     needs: str = ""  # the block that it is about
 
 
-def _who_marks(event, book) -> None:
-    allocations_workbook(event, book)
-    staff_sheet(event, book)
-
-
 FILES = {
     "registrations": File("Registrations", registrations_workbook),
     "teams": File("Teams, rooms and mentors", teams_workbook, "teams"),
     "times": File("When each team is on", times_workbook, "times"),
-    "allocations": File("Who marks which team", _who_marks, "judges"),
+    "allocations": File("Who marks which team", allocations_workbook, "judges"),
     "marks": File("Marks by round", marks_workbook, "judges"),
     "attendance": File("Attendance", attendance_workbook, "names"),
     "results": File("Results", results_workbook, "winners"),

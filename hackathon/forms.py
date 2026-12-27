@@ -6,21 +6,6 @@ from judging.models import Round
 from teams.models import Room
 
 
-class UploadForm(forms.Form):
-    file = forms.FileField(
-        label="Excel file (.xlsx)",
-        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".xlsx"}),
-    )
-
-    def clean_file(self):
-        f = self.cleaned_data["file"]
-        if not f.name.lower().endswith(".xlsx"):
-            raise forms.ValidationError("Upload an .xlsx file (Excel). Save older .xls or .csv files as .xlsx first.")
-        if f.size > 5 * 1024 * 1024:
-            raise forms.ValidationError("The file is over 5 MB.")
-        return f
-
-
 class CredentialsForm(forms.Form):
     which = forms.ChoiceField(
         choices=[("new", "Only people who have no password yet"), ("all", "Everyone (old passwords stop working)")],

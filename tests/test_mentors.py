@@ -18,7 +18,7 @@ from judging.models import Assignment, Criterion, Round, Score
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from teams.services import set_mentor
-from tests.excel import xlsx
+from tests.excel import bring_in, xlsx
 from tests.test_people_page import Page, refused
 
 Job = EventJob.Job
@@ -85,7 +85,7 @@ def test_uploads_give_the_job_to_the_faculty_they_name(hack, teacher, admin_user
     give_job(hack, judge, Job.JUDGE)
     give_job(hack, mentor, Job.MENTOR)
     teacher("Dr. Elsewhere", "EMP203")  # on the website, but nothing says that they have anything to do here
-    report = services.import_students(hack, xlsx([
+    report = bring_in(hack, "students", xlsx([
         ["Name", "KL ID", "Team", "Mentor"],
         ["Student One", "2300000501", "Alpha", "emp201"],
         ["Student Two", "2300000502", "Beta", "Dr. Mentor"],
@@ -94,7 +94,7 @@ def test_uploads_give_the_job_to_the_faculty_they_name(hack, teacher, admin_user
     assert report.problems == [] and mentors(hack) == {"Dr. Judge", "Dr. Mentor"}
     assert {team.name: team.mentor_display for team in hack.teams.all()} == {"Alpha": "Dr. Judge", "Beta": "Dr. Mentor", "Gamma": "Dr. Elsewhere"}
     assert Team.objects.get(name="Gamma").mentor is None
-    report = services.import_teams(hack, xlsx([
+    report = bring_in(hack, "teams", xlsx([
         ["Team name", "Mentor", "Member 1 name", "Member 1 KL ID"],
         ["Delta", "emp202@example.com", "Student Four", "2300000504"],
         ["Omega", "Prof. Outside", "Student Five", "2300000505"],
@@ -173,7 +173,7 @@ def test_a_mentor_keeps_the_job_while_they_have_teams(client, page, hack, teache
 
 def test_mentors_come_from_the_same_excel_as_organisers_and_volunteers(client, page, hack):
     Team.objects.create(event=hack, name="Rocket", mentor_name="Dr. Sheet")
-    report = services.import_people(hack, xlsx([
+    report = bring_in(hack, "people", xlsx([
         ["Name", "Role", "Employee ID", "KL ID", "Take attendance"],
         ["Dr. Sheet", "Mentor", "EMP701", "", "Yes"],
         ["Student Example", "mentor", "", "2300000701", ""],

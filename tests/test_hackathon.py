@@ -15,9 +15,9 @@ from details.fields import fields_of
 from details.models import FieldDefinition, PersonDetails
 from home.exports import build_export
 from events.models import Event, EventKind, Question
-from hackathon import services
 from judging.allocation import AllocationError, not_theirs_any_more, two_rooms
 from judging.models import Assignment, Criterion, MarkChange, Round, Score
+from judging.rooms import put_in_room
 from judging.services import close_round_now, open_round_now
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
@@ -25,25 +25,20 @@ from registrations.models import Registration
 from registrations.services import register
 from spreadsheets.reading import NotExcel
 from teams.models import Room, Team, TeamMember
-from tests.excel import rows_of, xlsx
+from tests.excel import bring_in, rows_of, xlsx
 from tests.marking import give_room, typed_marks
 from tests.reading import words
+from uploads.models import ImportMapping, ImportUpload
 
 GOOD_PASSWORD = "river-lantern-42"
 
 
-def wizard(client, slug, kind, file, mapping=None, action="import"):
-    """Go through the import steps: upload, (optionally re-map), then check or import. Returns the last response."""
-    response = client.post(reverse("hackathon_upload", args=[slug, kind]), {"file": file})
-    if response.status_code != 302 or "/import/" not in response["Location"]:
+def wizard(client, slug, kind, file, action="import"):
+    """Upload a sheet, then check or import its rows, or just look at its columns. Returns the last response."""
+    response = client.post(reverse("upload_file", args=[slug, kind]), {"file": file})
+    if response.status_code != 302:
         return response
-    url = response["Location"]
-    if action is None:
-        return client.get(url)
-    data = {"action": action}
-    if mapping is not None:
-        data.update({f"map_{k}": "" if v is None else v for k, v in mapping.items()})
-    return client.post(url, data, follow=True)
+    return client.post(response["Location"], {"action": action}, follow=True) if action else client.get(response["Location"])
 
 
 @pytest.fixture
@@ -96,7 +91,7 @@ def test_events_are_normal_by_default_and_hackathon_pages_need_a_hackathon(clien
 
 def test_student_import_matches_columns_and_makes_teams_rooms_and_mentors(hack, admin_user):
     mentor = make_faculty(hack, "Mentor", employee_id="KLF9")
-    report = services.import_students(hack, xlsx([
+    report = bring_in(hack, "students", xlsx([
         ["S.No", "Student Name", "Email ID", "Mobile", "KL ID", "Dept", "Year", "Team Name", "Project Title", "Problem Statement", "Room No", "Mentor", "Track", "T-shirt"],
         [1, "Asha", "asha@kluniversity.in", 9000000001, 2300011111, "CSE", 3, "Rocket", "Smart bins", "Waste sorting", "Lab 1", "KLF9", "Open", "M"],
         [2, "Ravi", "ravi@example.com", "", "2300022222.0", "ECE", 2, "rocket", "", "", "", "", "", ""],
@@ -122,7 +117,7 @@ def test_student_import_matches_columns_and_makes_teams_rooms_and_mentors(hack, 
     assert not hasattr(Registration.objects.get(event=hack, person__student_id="2300033333"), "team_membership")
 
     # Uploading again matches people by KL ID instead of duplicating them.
-    again = services.import_students(hack, xlsx([["KL ID", "Name", "Team"], [2300033333, "Solo", "Rocket"]]))
+    again = bring_in(hack, "students", xlsx([["KL ID", "Name", "Team"], [2300033333, "Solo", "Rocket"]]))
     assert (again.created, again.updated) == (0, 1)
     assert rocket.members.count() == 3
     assert Registration.objects.filter(event=hack).count() == 3
@@ -132,7 +127,7 @@ def test_student_import_matches_by_kl_id_even_when_the_email_is_someone_elses(ha
     make_person(email="one@example.com", student_id="111")
     two = make_person(email="two@example.com", student_id="222")
     people = Person.objects.count()
-    report = services.import_students(hack, xlsx([["Email", "KL ID", "Name"], ["one@example.com", "222", "X"]]))
+    report = bring_in(hack, "students", xlsx([["Email", "KL ID", "Name"], ["one@example.com", "222", "X"]]))
     assert report.problems == [] and Person.objects.count() == people
     assert Registration.objects.get(event=hack).person == two
     two.refresh_from_db()
@@ -141,23 +136,23 @@ def test_student_import_matches_by_kl_id_even_when_the_email_is_someone_elses(ha
 
 def test_unreadable_file_and_missing_columns_are_reported(hack):
     with pytest.raises(NotExcel):
-        services.import_students(hack, BytesIO(b"not excel"))
-    assert services.import_students(hack, xlsx([["Name", "Team"], ["A", "B"]])).problems
-    assert services.import_allocations(hack, xlsx([["Round", "Room"], ["1", "R1"]])).problems
+        bring_in(hack, "students", BytesIO(b"not excel"))
+    assert bring_in(hack, "students", xlsx([["Name", "Team"], ["A", "B"]])).problems
+    assert bring_in(hack, "allocations", xlsx([["Round", "Room"], ["1", "R1"]])).problems
 
 
 def test_faculty_import_creates_accounts_and_updates_by_employee_id(hack):
-    report = services.import_faculty(hack, xlsx([
+    report = bring_in(hack, "faculty", xlsx([
         ["Faculty Name", "Email ID", "Emp ID", "Dept", "Cabin"],
         ["Dr. A", "A@KLUniversity.in", "KLF1", "CSE", "C-101"],
-        ["Dr. B", "", "KLF2", "ECE", ""],
+        ["Dr. B", "b@kluniversity.in", "KLF2", "ECE", ""],
         ["", "nobody@kluniversity.in", "", "", ""],
     ]))
     assert (report.created, report.updated, len(report.problems)) == (2, 0, 1)
     a = Person.objects.get(email="a@kluniversity.in")
     assert a.is_faculty and a.employee_id == "KLF1" and a.branch == "CSE" and not a.has_usable_password()
     assert hack.jobs.judges().get(person=a).extra == {"Cabin": "C-101"}
-    again = services.import_faculty(hack, xlsx([["Name", "Employee ID", "Phone"], ["Dr. B", "KLF2", "9000000000"]]))
+    again = bring_in(hack, "faculty", xlsx([["Name", "Employee ID", "Phone"], ["Dr. B", "KLF2", "9000000000"]]))
     assert (again.created, again.updated) == (0, 1)
     assert Person.objects.get(employee_id="KLF2").phone == "9000000000"
 
@@ -263,7 +258,7 @@ def test_room_allocation_one_room_per_round_and_mentors_skipped(setup):
 
 def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
     event = setup["event"]
-    report = services.import_allocations(event, xlsx([
+    report = bring_in(event, "allocations", xlsx([
         ["Round", "Faculty Email", "Room", "Team"],
         ["Round 1", "a@kluniversity.in", "R1", ""],
         ["1", "a@kluniversity.in", "", "Gamma"],
@@ -285,12 +280,12 @@ def test_moving_one_team_that_would_split_a_faculty_is_blocked(client, setup, ad
     a = setup["faculty"][0]
     give_room(setup["rounds"][0], a, r1)
     alpha = setup["teams"]["Alpha"]
-    assert "two rooms" in services.room_change_warnings(alpha, r2)[0]
     client.force_login(admin_user)
     response = client.post(reverse("hackathon_move_team", args=[setup["event"].slug, alpha.pk]), {"room": r2.pk}, follow=True)
     assert b"not moved" in response.content and b"two rooms" in response.content
     alpha.refresh_from_db()
     assert alpha.room == r1
+    assert "two rooms" in put_in_room(alpha, r2)[0] and alpha.room == r2  # an Excel sheet moves it, with a warning
 
 
 def test_allocation_page_refuses_a_second_room(client, setup, admin_user):
@@ -805,26 +800,18 @@ def _shirt_field(event, required=True):
 
 
 def test_import_auto_matches_by_header_and_shows_columns_by_letter(client, hack, admin_user):
-    from hackathon.models import ImportUpload
 
     _shirt_field(hack)
     client.force_login(admin_user)
     upload = xlsx([["Student Name", "Email ID", "Shoe size", "T-shirt size", "KL ID"], ["Asha", "asha@example.com", "7", "M", "2300011111"]])
-    page = wizard(client, hack.slug, "students", upload, action=None)  # just upload, then the matching page
-    page = client.get(reverse("hackathon_import", args=[hack.slug, ImportUpload.objects.get().pk]))
+    page = wizard(client, hack.slug, "students", upload, action=None)
     body = page.content.decode()
     assert "What is each column?" in body
     # Each Excel column with its letter, its name, an example of what is in it and the guessed use.
     assert "A Student Name Asha " in words(body)
     assert re.search(r'name="col_3".*?<option value="f:shirt" selected>', body, re.S)
-    assert [c["target"] for c in page.context["columns"]] == ["name", "email", None, "f:shirt", "student_id"]
+    assert [column["use"] for column in page.context["columns"]] == ["name", "email", None, "f:shirt", "student_id"]
     assert "Not matched to any field, so ignored: C (column 3): Shoe size" in body
-    item = ImportUpload.objects.get()
-    from hackathon import imports
-
-    headers = imports.read_item(item).headings
-    mapping = imports.auto_match(headers, imports.targets(hack, "students"))
-    assert (mapping["name"], mapping["email"], mapping["f:shirt"], mapping["student_id"]) == (0, 1, 3, 4)
 
 
 def test_import_blocks_when_a_required_field_has_no_column(client, hack, admin_user):
@@ -836,8 +823,6 @@ def test_import_blocks_when_a_required_field_has_no_column(client, hack, admin_u
 
 
 def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack, admin_user, make_person):
-    from hackathon.models import ImportMapping, ImportUpload
-
     _shirt_field(hack)
     make_person(email="one@example.com", student_id="111")
     make_person(email="two@example.com", student_id="222")
@@ -862,30 +847,25 @@ def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack,
     assert "Import the 1 valid row and skip the rest" in check
 
     item = ImportUpload.objects.get()
-    done = client.post(reverse("hackathon_import", args=[hack.slug, item.pk]), {"action": "import"}, follow=True).content.decode()
+    done = client.post(reverse("upload_steps", args=[hack.slug, item.pk]), {"action": "import"}, follow=True).content.decode()
     assert "1 added, 0 updated, 6 rows skipped." in done
     person = Person.objects.get(student_id="2300000101")
     assert person.contact_email == "good@example.com"  # they sign in with their KL email
     assert Registration.objects.filter(event=hack, person=person).exists()
     assert PersonDetails.objects.get(event=hack, person=person).values == {"shirt": "M"}
-    skipped = rows_of(client.get(reverse("hackathon_import_skipped", args=[hack.slug, item.pk])).content, "Skipped rows")
+    skipped = rows_of(client.get(reverse("upload_skipped", args=[hack.slug, item.pk])).content, "Skipped rows")
     assert [r[0] for r in skipped[1:]] == [3, 4, 5, 6, 7, 8] and "not a valid email" in skipped[1][1]
     assert ImportMapping.objects.get(event=hack, kind="students").mapping["f:shirt"] == "T-shirt size"
 
 
 def test_import_remap_and_remembered_mapping(client, hack, admin_user):
-    from hackathon.models import ImportUpload
 
     client.force_login(admin_user)
     upload = xlsx([["Participant", "Mail", "Roll"], ["Ravi", "ravi@example.com", "2300022222"]])
     first = wizard(client, hack.slug, "students", upload, action="check").content.decode()
     assert "&quot;Name&quot; is required, but no column is matched to it." in first
-    item = ImportUpload.objects.get()
-    from hackathon import imports
-
-    mapping = {t.key: None for t in imports.targets(hack, "students")}
-    mapping.update(name=0, email=1, student_id=2)
-    client.post(reverse("hackathon_import", args=[hack.slug, item.pk]), {"action": "import", **{f"map_{k}": "" if v is None else v for k, v in mapping.items()}})
+    steps = reverse("upload_steps", args=[hack.slug, ImportUpload.objects.get().pk])
+    client.post(steps, {"action": "import", "col_0": "name", "col_1": "email", "col_2": "student_id"})
     ravi = Person.objects.get(student_id="2300022222")
     assert (ravi.email, ravi.contact_email) == ("2300022222@kluniversity.in", "ravi@example.com")
     # The next upload with the same headers is matched the same way, without choosing again.
@@ -897,11 +877,11 @@ def test_import_rejects_wrong_files_and_empty_sheets(client, hack, admin_user):
     client.force_login(admin_user)
     wrong = BytesIO(b"name,email\n")
     wrong.name = "list.csv"
-    page = client.post(reverse("hackathon_upload", args=[hack.slug, "students"]), {"file": wrong}, follow=True)
+    page = client.post(reverse("upload_file", args=[hack.slug, "students"]), {"file": wrong}, follow=True)
     assert b"Upload an .xlsx file" in page.content
     broken = BytesIO(b"not really excel")
     broken.name = "broken.xlsx"
-    assert b"could not be read as Excel" in client.post(reverse("hackathon_upload", args=[hack.slug, "students"]), {"file": broken}, follow=True).content
+    assert b"could not be read as Excel" in client.post(reverse("upload_file", args=[hack.slug, "students"]), {"file": broken}, follow=True).content
     empty = wizard(client, hack.slug, "students", xlsx([]), action="check")
     assert b"The first sheet is empty." in empty.content
 

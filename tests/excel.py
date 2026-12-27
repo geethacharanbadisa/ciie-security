@@ -4,6 +4,10 @@ from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
 
+from spreadsheets.reading import read_table
+from uploads import services as uploads
+from uploads.sheet import Report, Sheet
+
 
 def xlsx(rows, sheets=None, name="upload.xlsx") -> BytesIO:
     """A file to upload. sheets: {the name of one more sheet: its rows}."""
@@ -26,3 +30,8 @@ def rows_of(content, sheet=None) -> list[tuple]:
     """What is in a file that was downloaded: in this sheet of it, or in the first."""
     book = load_workbook(BytesIO(content))
     return list((book[sheet] if sheet else book.worksheets[0]).iter_rows(values_only=True))
+
+
+def bring_in(event, kind, file, by=None, **options) -> Report:
+    """Upload a sheet and change nothing on the page that asks what each column is."""
+    return uploads.bring_in(Sheet.guessed(event, kind, read_table(file), **options), by=by)

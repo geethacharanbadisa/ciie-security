@@ -13,7 +13,6 @@ from django.utils import timezone
 
 from access.services import give_job
 from attendance.services import make_links, note
-from hackathon import services
 from hackathon.models import Attendance
 from judging.models import Assignment, Round
 from people.models import Person
@@ -23,7 +22,7 @@ from teams.models import Room, Team, TeamMember
 from teams.selectors import locked_reason, not_in_a_team, rules_of
 from teams.services import TeamError
 from teams.signup import register_team
-from tests.excel import xlsx
+from tests.excel import bring_in, xlsx
 from tests.old_portal import old_names
 from tests.signing_up import new_team
 
@@ -45,7 +44,7 @@ def student(event, n, name=None, team=None, leader=False):
 
 
 def upload(client, event, rows):
-    response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": "students", "file": xlsx(rows)})
+    response = client.post(reverse("upload_start", args=[event.slug]), {"kind": "students", "file": xlsx(rows)})
     assert response.status_code == 302
     return response["Location"]
 
@@ -79,7 +78,7 @@ def test_kl_id_is_trimmed_drops_dot_zero_and_matches_ignoring_case(hack, make_pe
     existing = make_person(email="mixed@example.com", student_id="2300AB01", full_name="Mixed Case")
     numeric = make_person(email="numeric@example.com", student_id="2300000202", full_name="Number Cell")
     people = Person.objects.count()
-    report = services.import_students(hack, xlsx([["Name", "KL ID"], ["Mixed Case", "  2300ab01 "], ["Number Cell", "2300000202.0"]]))
+    report = bring_in(hack, "students", xlsx([["Name", "KL ID"], ["Mixed Case", "  2300ab01 "], ["Number Cell", "2300000202.0"]]))
     assert report.problems == [] and Person.objects.count() == people
     assert set(Registration.objects.filter(event=hack).values_list("person", flat=True)) == {existing.pk, numeric.pk}
 
@@ -91,14 +90,14 @@ def test_duplicate_kl_ids_in_the_file_are_errors_listed_by_row(client, hack, adm
     assert "Row 2: KL ID 2300000401 is also in row 4." in check and "Row 4: KL ID 2300000401 is also in row 2." in check
     choose(client, url, {0: "name", 1: "student_id"}, action="import")
     assert list(Registration.objects.filter(event=hack).values_list("person__student_id", flat=True)) == ["2300000402"]
-    direct = services.import_students(hack, xlsx([["Name", "KL ID"], ["A", "2300000501"], ["B", "2300000501"]]))
-    assert direct.problems == ["Row 3: KL ID 2300000501 is also in row 2."]
+    direct = bring_in(hack, "students", xlsx([["Name", "KL ID"], ["A", "2300000501"], ["B", "2300000501"]]))
+    assert direct.problems == ["Row 2: KL ID 2300000501 is also in row 3.", "Row 3: KL ID 2300000501 is also in row 2."]
 
 
 def test_an_id_already_in_the_hackathon_updates_that_student(hack):
-    first = services.import_students(hack, xlsx([["Name", "KL ID", "Phone"], ["Kiran Example", "2300000601", ""]]))
+    first = bring_in(hack, "students", xlsx([["Name", "KL ID", "Phone"], ["Kiran Example", "2300000601", ""]]))
     people, regs = Person.objects.count(), Registration.objects.count()
-    again = services.import_students(hack, xlsx([["Name", "KL ID", "Phone"], ["Kiran Example", "2300000601", "9000000601"]]))
+    again = bring_in(hack, "students", xlsx([["Name", "KL ID", "Phone"], ["Kiran Example", "2300000601", "9000000601"]]))
     assert (first.created, again.created, again.updated) == (1, 0, 1)
     assert Person.objects.count() == people and Registration.objects.count() == regs
     assert Person.objects.get(student_id="2300000601").phone == "9000000601"
@@ -131,7 +130,7 @@ def test_a_blank_team_name_takes_a_student_out_of_their_team(client, hack, admin
     assert not TeamMember.objects.filter(team=rocket).exists()
     # Without a team column, teams are left as they are.
     TeamMember.objects.create(team=rocket, registration=Registration.objects.get(event=hack))
-    services.import_students(hack, xlsx([["Name", "KL ID", "Phone"], ["Leaving Example", "2300000001", "9000000001"]]))
+    bring_in(hack, "students", xlsx([["Name", "KL ID", "Phone"], ["Leaving Example", "2300000001", "9000000001"]]))
     assert TeamMember.objects.filter(team=rocket).count() == 1
 
 
@@ -144,9 +143,9 @@ def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, mak
                 {"d-f_name": "Portal Example", "d-f_student_id": "2300000801", "d-f_phone": "9000000801", "t-team": ""})
     assert Registration.objects.filter(event=hack, person__student_id="2300000801", team_membership__isnull=True).exists()
     # Team import: a row with no team name is refused, never named after its leader.
-    report = services.import_teams(hack, xlsx([["Team Name", "Member 1 Name", "Member 1 KL ID", "Member 2 Name", "Member 2 KL ID"],
+    report = bring_in(hack, "teams", xlsx([["Team Name", "Member 1 Name", "Member 1 KL ID", "Member 2 Name", "Member 2 KL ID"],
                                                ["", "Lead Example", "2300000802", "Mate Example", "2300000803"]]))
-    assert report.problems == ["Row 2: no team name."]
+    assert report.problems == ["Row 2, column A (Team Name): required, but empty."] and not Team.objects.exists()
     # Registration: entering alone (where teams of 1 are allowed) registers without a team.
     open_hack = make_event(title="Open Hack", kind="hackathon", teams=(1, 3))
     solo = make_person(email="solo@example.com", full_name="Solo Example")
@@ -176,7 +175,7 @@ def test_team_names_are_unique_ignoring_case_and_spaces(hack):
     with pytest.raises(IntegrityError), transaction.atomic():
         Team.objects.bulk_create([Team(event=hack, name="team comet")])
     # The same name in a sheet, however it's spaced or cased, is one team.
-    services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["A Example", "2300000901", "Nova Squad"],
+    bring_in(hack, "students", xlsx([["Name", "KL ID", "Team"], ["A Example", "2300000901", "Nova Squad"],
                                          ["B Example", "2300000902", " nova  squad "], ["C Example", "2300000903", "NOVA SQUAD"]]))
     nova = Team.objects.get(event=hack, name="Nova Squad")
     assert nova.members.count() == 3 and Team.objects.filter(event=hack).count() == 2

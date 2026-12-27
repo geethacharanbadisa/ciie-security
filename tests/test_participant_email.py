@@ -9,7 +9,6 @@ from django.utils import timezone
 
 from access.services import change_job, give_job
 from events.models import Event
-from hackathon import services
 from judging.models import Assignment, Criterion, Round, Score
 from mailer.models import OutboxEmail
 from mailer.services import current_budget
@@ -20,6 +19,7 @@ from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import xlsx
 from tests.test_team_import import choose, upload
+from uploads.sheet import person_from_row
 
 
 @pytest.fixture
@@ -31,13 +31,13 @@ def hack(make_event):
 
 
 def test_students_are_found_or_created_by_kl_id(make_person):
-    new = services.person_from_row({"name": "New One", "student_id": "2300012345"})
+    new = person_from_row({"name": "New One", "student_id": "2300012345"})
     person = new.person
     assert new.created and not new.problem
     assert (person.email, person.kl_email, person.kind, person.student_id) == ("2300012345@kluniversity.in", "2300012345@kluniversity.in", "student", "2300012345")
     # A profile with that KL email but no ID gets the ID attached.
     has_email = make_person(email="2300099999@kluniversity.in", full_name="Had Email")
-    found = services.person_from_row({"name": "Had Email", "student_id": "2300099999", "email": "personal@example.com"})
+    found = person_from_row({"name": "Had Email", "student_id": "2300099999", "email": "personal@example.com"})
     assert found.person == has_email and not found.created
     has_email.refresh_from_db()
     assert (has_email.student_id, has_email.contact_email, has_email.email) == ("2300099999", "personal@example.com", "2300099999@kluniversity.in")
@@ -46,7 +46,7 @@ def test_students_are_found_or_created_by_kl_id(make_person):
 def test_an_id_and_an_email_of_two_people_is_a_clash(make_person):
     make_person(email="2300011111@kluniversity.in", full_name="Owner Of Email")
     make_person(email="x@example.com", student_id="2300022222", full_name="Owner Of Id")
-    found = services.person_from_row({"name": "Mixed", "student_id": "2300022222", "email": "2300011111@kluniversity.in"})
+    found = person_from_row({"name": "Mixed", "student_id": "2300022222", "email": "2300011111@kluniversity.in"})
     assert found.person is None and "belong to different people" in found.problem
 
 

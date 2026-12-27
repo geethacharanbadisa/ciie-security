@@ -34,6 +34,8 @@ def save_values(event, person, given) -> None:
 
 def save_from_sheet(event, person, applies_to, cells) -> None:
     """The same from the row of an Excel sheet: a cell that is empty or that doesn't fit its field changes nothing."""
+    if not any(cells.values()):
+        return
     fields, given = {field.key: field for field in event.detail_fields.filter(applies_to=applies_to, builtin="")}, {}
     for key, cell in cells.items():
         value, problem = clean_value(fields[key], cell) if key in fields and cell else ("", "")

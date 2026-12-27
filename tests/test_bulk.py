@@ -33,7 +33,7 @@ def student(event, sid, name, team=None):
 
 
 def start(client, event, kind, rows):
-    response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": kind, "file": xlsx(rows)})
+    response = client.post(reverse("upload_start", args=[event.slug]), {"kind": kind, "file": xlsx(rows)})
     assert response.status_code == 302
     return response["Location"]
 

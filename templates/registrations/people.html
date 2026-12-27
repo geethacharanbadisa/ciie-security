@@ -13,7 +13,7 @@ show: the key of this one; total: how many have a place.{% endcomment %}
     <p>{% if event.is_walk_in %}Everyone on the list. Nobody signs up: whoever comes goes on it with their ID number.{% else %}Everyone who has a place, whether they signed up or somebody added them.{% endif %}{% if can.edit_teams and total %} Tick a few to {% if "teams" in event.blocks %}put them in a team or {% endif %}remove them.{% endif %}</p>
   </div>
   <div class="tool-actions">
-    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=students">Upload an Excel sheet</a>{% endif %}
+    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=students">Upload an Excel sheet</a>{% endif %}
     {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'participant_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add someone</a>{% endif %}
   </div>
 </header>

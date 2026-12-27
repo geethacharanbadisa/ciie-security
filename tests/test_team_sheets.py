@@ -10,7 +10,6 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from access.services import give_job
-from hackathon.models import ImportUpload
 from home.exports import build_export, files_of
 from spreadsheets.reading import plain
 from teams import ideas
@@ -19,6 +18,7 @@ from teams.models import Room
 from teams.selectors import find_problem
 from tests.excel import rows_of, xlsx
 from times.models import TeamTime
+from uploads.models import ImportUpload
 
 LONG = "A cheap filter " * 20  # 300 characters
 
@@ -36,7 +36,7 @@ def bring(client, admin_user):
     client.force_login(admin_user)
 
     def send(event, kind, rows):
-        steps = client.post(reverse("hackathon_upload", args=[event.slug, kind]), {"file": xlsx(rows)})["Location"]
+        steps = client.post(reverse("upload_file", args=[event.slug, kind]), {"file": xlsx(rows)})["Location"]
         checked = client.post(steps, {"action": "check"})
         client.post(steps, {"action": "import"})
         return checked, ImportUpload.objects.latest("pk").result
@@ -86,7 +86,7 @@ def test_a_sheet_of_people_says_what_their_teams_work_on(ideathon, bring, admin_
     ])
     left_out = ['Row 4: "Flying cars" is left out, because it isn\'t on the list of problems.',
                 'Row 4: "slides.pptx" is left out, because it isn\'t a web address.']
-    assert checked.context["problems"] == [] and checked.context["notes"] == left_out == result["warnings"]
+    assert checked.context["skipped"] == [] and checked.context["notes"] == left_out == result["warnings"]
     assert "Look at this before you import:" in checked.content.decode()
     rockets, comets = ideathon.teams.get(name="Rockets"), ideathon.teams.get(name="Comets")
     assert work(rockets) == ("Waste bins", "Smart bins", "They call when they are full.", "https://drive.google.com/file/d/1")
@@ -116,7 +116,7 @@ def test_a_sheet_of_teams_says_it_too(ideathon, bring):
 def test_without_a_list_a_problem_is_what_the_project_is_about(make_event, bring, kind):
     event = make_event(kind=kind, teams=(1, 3))
     checked, result = bring(event, "students", [["Name", "KL ID", "Team", "Problem Statement"], ["Asha Rao", "2300000101", "Rockets", "Bins are full by noon"]])
-    assert "problem" not in {target.key for target in checked.context["targets"]} and result["warnings"] == []
+    assert "problem" not in {target.key for target in checked.context["sheet"].targets} and result["warnings"] == []
     assert work(event.teams.get()) == (None, "", "Bins are full by noon", "")
 
 
@@ -128,7 +128,7 @@ def test_a_long_title_is_cut_and_nothing_of_it_is_lost(ideathon, bring, kind):
         ["Rockets", LONG, "", "", "Asha Rao", "asha@example.com"],
         ["Comets", LONG, "It is made of sand.", LONG, "Neha Joshi", "neha@example.com"],
     ])
-    assert checked.context["problems"] == [] and result["skipped"] == {}
+    assert checked.context["skipped"] == [] and result["skipped"] == {}
     assert [note.split(":", 2)[2] for note in checked.context["notes"]] == [" a title has 200 characters at most.", " a category has 150 characters at most."]
     rockets, comets = ideathon.teams.get(name="Rockets"), ideathon.teams.get(name="Comets")
     assert len(rockets.project_title) <= 200 and rockets.project_title.endswith("A…") and rockets.project_description == LONG.strip()
@@ -147,7 +147,7 @@ def test_a_name_that_is_too_long_is_pointed_out(make_event, bring, kind, heading
     }[kind]
     row[heading] = "9" * 300 if heading in ("Team number", "Max teams") else "L" * 297 + "502"
     checked, result = bring(make_event(kind="hackathon", teams=(1, 3)), kind, [list(row), list(row.values())])
-    [(line, [reason])] = checked.context["problems"]
+    [(line, [reason])] = checked.context["skipped"]
     assert line == 2 and reason.endswith(f"({heading}): too long. It has 300 characters, and {most} is the most.") and result["added"] == 0
 
 
@@ -155,7 +155,7 @@ def test_the_samples_have_a_column_for_what_is_asked(make_event, ideathon, clien
     client.force_login(admin_user)
 
     def sample(event, kind):
-        book = load_workbook(BytesIO(client.get(reverse("hackathon_template", args=[event.slug, kind])).content))
+        book = load_workbook(BytesIO(client.get(reverse("upload_sample", args=[event.slug, kind])).content))
         return dict(zip(*book["Example"].iter_rows(max_row=2, values_only=True))), {row[0]: row[2] for row in book["What goes in"].iter_rows(values_only=True)}
 
     for kind in ("students", "teams"):
@@ -184,7 +184,7 @@ def test_a_download_can_be_uploaded_again(ideathon, make_event, team_of, bring, 
     second = make_event(kind="ideathon", kl_only=False, teams=(1, 3))
     ideas.add_problems(second, [("Waste bins", "")])
     checked, _ = bring(second, "teams", [headings, *rows])
-    assert checked.context["problems"] == checked.context["notes"] == []
+    assert checked.context["skipped"] == checked.context["notes"] == []
     assert work(second.teams.get(name="Rockets")) == ("Waste bins", "Smart bins", "They call.", "https://example.com/slides")
 
 

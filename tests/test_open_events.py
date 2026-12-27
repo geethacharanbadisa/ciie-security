@@ -261,8 +261,8 @@ def test_a_sheet_brings_the_names_that_are_missing(client, talk, organiser, admi
     add_ids(list_to_tick(talk), f"{ASHA} {RAVI}", by=organiser)
     client.force_login(admin_user)
     sheet = xlsx([["Name", "KL ID"], ["Asha Rao", ASHA], ["Ravi Kumar", RAVI]])
-    steps = client.post(reverse("hackathon_upload", args=[talk.slug, "students"]), {"file": sheet})["Location"]
-    assert client.post(steps, {"action": "check"}).context["problems"] == []
+    steps = client.post(reverse("upload_file", args=[talk.slug, "students"]), {"file": sheet})["Location"]
+    assert client.post(steps, {"action": "check"}).context["skipped"] == []
     client.post(steps, {"action": "import"})
     assert sorted(on_the_list(talk)) == ["Asha Rao", "Ravi Kumar"]
     assert how_many(list_to_tick(talk)) == {"here": 2, "total": 2} and talk.registrations.count() == 2

@@ -22,10 +22,11 @@ from attendance.selectors import open_links
 from events.models import Event
 from judging import allocation
 from judging.models import Assignment, Round
+from judging.rooms import apply_plan, move_group, plan_rooms
 from spreadsheets.writing import Book, download
 from teams.models import Room, Team
 
-from . import rooms as room_tools
+from .by_floor import default_round, floors, mark_attendance, undo_attendance
 from .models import Attendance
 
 
@@ -33,7 +34,7 @@ def _round(request, event):
     pk = request.GET.get("round") or request.POST.get("round")
     if pk and str(pk).isdigit():
         return get_object_or_404(Round, pk=pk, event=event)
-    return room_tools.default_round(event)
+    return default_round(event)
 
 
 # --- Faculty to teams, then rooms --------------------------------------------------------------
@@ -119,7 +120,7 @@ def rooms_plan(request, slug):
         must(request.user, "edit_teams", event)
         if request.POST.get("action") == "apply":
             try:
-                moved = room_tools.apply_plan(round_)
+                moved = apply_plan(round_)
             except ValidationError as exc:
                 for m in exc.messages:
                     messages.error(request, m)
@@ -129,13 +130,13 @@ def rooms_plan(request, slug):
             faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
             room = get_object_or_404(Room, pk=request.POST.get("room"), event=event)
             try:
-                group = room_tools.move_group(round_, faculty, room)
+                group = move_group(round_, faculty, room)
             except ValidationError as exc:
                 messages.error(request, " ".join(exc.messages))
             else:
                 messages.success(request, f"Moved {group.size} team(s) of {group.who()} to {room.name}.")
         return redirect(f"{reverse('hackathon_rooms_plan', args=[slug])}?round={round_.pk}")
-    plan = room_tools.plan_rooms(round_) if round_ else None
+    plan = plan_rooms(round_) if round_ else None
     teams = Prefetch("teams", Team.objects.order_by("name"))
     current = [(room, room.teams.all()) for room in Room.objects.filter(event=event).order_by("block", "floor", "name").prefetch_related(teams)]
     return render(request, "hackathon/rooms_plan.html", {
@@ -160,7 +161,7 @@ def _floor_context(request, event):
     block, floor = request.GET.get("block", ""), request.GET.get("floor", "")
     rights = Rights(request.user, event)
     mine = volunteer_rooms(rights)
-    data, unroomed = room_tools.floors(event, round_, block, floor, room_ids=mine)
+    data, unroomed = floors(event, round_, block, floor, room_ids=mine)
     all_rooms = Room.objects.filter(event=event) if mine is None else Room.objects.filter(pk__in=mine)
     if mine is not None:
         unroomed = []  # other teams are not theirs to see
@@ -223,7 +224,7 @@ def attendance_mark(request, slug):
     faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
     if not _may_mark(request.user, event, round_, faculty):
         raise PermissionDenied  # not judging in one of their rooms
-    room_tools.mark_attendance(round_, request.user, present, faculty=faculty)
+    mark_attendance(round_, request.user, present, faculty=faculty)
     messages.success(request, f"{faculty}: {'present' if present else 'absent'}.")
     return redirect(request.POST.get("next") or f"{reverse('hackathon_floors', args=[slug])}?round={round_.pk}")
 
@@ -237,7 +238,7 @@ def attendance_undo(request, slug, pk):
     if not _may_mark(request.user, event, mark.round, mark.faculty):
         raise PermissionDenied
     try:
-        room_tools.undo_attendance(mark, request.user, request.POST.get("reason", ""))
+        undo_attendance(mark, request.user, request.POST.get("reason", ""))
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
     else:

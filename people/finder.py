@@ -124,10 +124,11 @@ def find(*, student_id="", employee_id="", login_id="", email="", id_first=False
     email = normalise_email(email) or ""
     found = []  # (what was given, whose it is)
     if student_id:
-        found += [("KL ID", _with_id("student_id", student_id)), ("KL email", owner_of(kl_email_for(student_id)))]
-        student = next((person for _, person in found if person), None)
-        if id_first and student:
-            return Match(student)
+        by_id = _with_id("student_id", student_id)
+        by_address = owner_of(kl_email_for(student_id)) if not (id_first and by_id) else None
+        if id_first and (by_id or by_address):
+            return Match(by_id or by_address)
+        found += [("KL ID", by_id), ("KL email", by_address)]
     found += [("employee ID", _with_id("employee_id", employee_id)), ("login ID", _with_id("login_id", login_id))]
     known_by_id = any(person for _, person in found)
     if email:
@@ -263,15 +264,15 @@ def find_or_create(*, name="", student_id="", employee_id="", email="", phone=""
         email = ""  # it is somebody else's address: the KL ID says who this is, so don't give them that one
     if created:
         person = _new_person(student_id, employee_id, email, source)
-    elif email and not person.email:
-        person.email = email
-    elif email and email not in (person.email, person.kl_email) and not person.contact_email:
-        person.contact_email = email
-    for field, value in values.items():
-        if value and not getattr(person, field):
-            setattr(person, field, value)
+    elif email and email not in (person.email, person.kl_email):
+        values["contact_email" if person.email else "email"] = email
+    blanks = {field: value for field, value in values.items() if value and not getattr(person, field)}
+    if not (created or blanks):
+        return Found(person)
+    for field, value in blanks.items():
+        setattr(person, field, value)
     try:
-        person.full_clean(exclude=["password", "kl_email"])
+        person.full_clean(exclude=["password", "kl_email"], validate_unique=False, validate_constraints=False)  # the database refuses those
         with transaction.atomic():
             person.save()
     except (ValidationError, IntegrityError) as exc:

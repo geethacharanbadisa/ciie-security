@@ -5,11 +5,6 @@ from . import day_views, manage_views, views
 
 urlpatterns = [
     path("manage/<slug:slug>/hackathon/", views.dashboard, name="hackathon_dashboard"),
-    path("manage/<slug:slug>/hackathon/upload/<slug:kind>/", views.upload, name="hackathon_upload"),
-    path("manage/<slug:slug>/hackathon/import/", views.import_start, name="hackathon_import_start"),
-    path("manage/<slug:slug>/hackathon/import/<int:pk>/", views.import_step, name="hackathon_import"),
-    path("manage/<slug:slug>/hackathon/import/<int:pk>/skipped/", views.import_skipped, name="hackathon_import_skipped"),
-    path("manage/<slug:slug>/hackathon/template/<slug:kind>/", views.template, name="hackathon_template"),
     path("manage/<slug:slug>/hackathon/allocate/", views.allocate, name="hackathon_allocate"),
     path("manage/<slug:slug>/hackathon/rounds/<int:pk>/advance/", views.advance_teams, name="hackathon_advance"),
     path("manage/<slug:slug>/hackathon/rounds/<int:pk>/<slug:action>/", views.round_action, name="hackathon_round_action"),
@@ -68,7 +63,11 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/rubric/import/", manage_views.rubric_import, name="hackathon_rubric_import"),
     path("me/hackathon/<slug:slug>/", views.my_hackathon, name="my_hackathon"),
     path("me/hackathon/<slug:slug>/team/", views.my_team, name="my_team"),
-    # The addresses of pages that are in judging now.
+    # The addresses of pages that are in judging and in uploads now.
     path("manage/<slug:slug>/hackathon/marks/<int:pk>/change/", RedirectView.as_view(pattern_name="event_marks_change")),
     path("manage/<slug:slug>/hackathon/allocations/judges/<int:pk>/", RedirectView.as_view(pattern_name="event_judge")),
+    path("manage/<slug:slug>/hackathon/import/", RedirectView.as_view(pattern_name="upload_start", query_string=True)),
+    path("manage/<slug:slug>/hackathon/import/<int:pk>/", RedirectView.as_view(pattern_name="upload_steps")),
+    path("manage/<slug:slug>/hackathon/import/<int:pk>/skipped/", RedirectView.as_view(pattern_name="upload_skipped")),
+    path("manage/<slug:slug>/hackathon/template/<slug:kind>/", RedirectView.as_view(pattern_name="upload_sample")),
 ]

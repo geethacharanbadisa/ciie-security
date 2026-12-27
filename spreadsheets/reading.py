@@ -90,20 +90,3 @@ def plain(text) -> str:
     """A heading or a word without what people write differently: capitals, spaces and signs. Letters of every script stay."""
     text = unicodedata.normalize("NFKC", str(text or "")).lower()
     return " ".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split())
-
-
-def match_columns(headings, spellings, also=None) -> dict[int, str]:
-    """{column: field} for the headings we know, the first of each field. spellings: {field: the ways to write it}, in plain
-    words. also: {another spelling: field}."""
-    fields = {}
-    for field, ways in spellings.items():
-        for way in ways:
-            fields.setdefault(way, field)
-    for way, field in (also or {}).items():
-        fields.setdefault(plain(way), field)
-    columns = {}
-    for i, heading in enumerate(headings):
-        field = fields.get(plain(heading))
-        if field and field not in columns.values():
-            columns[i] = field
-    return columns

@@ -297,14 +297,15 @@ def test_excel_report_session_student_and_classroom_wise(client, hack, admin_use
 def test_who_came_to_an_event_with_classrooms_counts_like_everywhere(client, hack, admin_user):
     """In the report, on My events, and when somebody wants to leave."""
     regs, event = hack["regs"], hack["event"]
+    noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=1)  # both on one day, also when it is 1 AM now
     for hours, here in ((3, ["Asha", "Bala"]), (1, ["Asha"])):
-        on = services.make_links(event, [hack["rooms"][0]], f"{hours} hours ago", timezone.now() - timedelta(hours=hours), 30, by=admin_user)[0]
+        on = services.make_links(event, [hack["rooms"][0]], f"{hours} hours before noon", noon - timedelta(hours=hours), 30, by=admin_user)[0]
         for name in ("Asha", "Bala", "Chitra"):
             services.note(on, regs[name], name in here, by=admin_user, how=How.LINK)
     numbers = numbers_of(event)
-    assert (numbers.came, numbers.each_time) == (2, [("3 hours ago", 2), ("1 hours ago", 1)])
+    assert (numbers.came, numbers.each_time) == (2, [("3 hours before noon", 2), ("1 hours before noon", 1)])
     assert [str(presence) for presence in noted_about(regs["Bala"])] == [
-        "Bala Example: here (3 hours ago · L502)", "Bala Example: not here (1 hours ago · L502)"]
+        "Bala Example: here (3 hours before noon · L502)", "Bala Example: not here (1 hours before noon · L502)"]
     type(event).objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=1), ends_at=timezone.now() - timedelta(minutes=1))
     client.force_login(regs["Bala"].person)
     assert "Attended" in client.get(reverse("my_events")).content.decode()

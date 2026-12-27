@@ -49,7 +49,8 @@ def test_a_new_field_gets_a_name_of_its_own_for_the_downloads(make_event):
 
 def test_what_somebody_has_in_the_fields(make_event, make_person):
     event, asha = make_event(kind="ideathon"), make_person(full_name="Asha Rao", email="asha@example.com", student_id="2300012345", phone="")
-    size, bus = add_field(event, "student", "Size"), add_field(event, "student", "Comes by bus")
+    add_field(event, "student", "Size")
+    bus = add_field(event, "student", "Comes by bus")
     FieldDefinition.objects.filter(pk=bus.pk).update(kind=Kind.YES_NO)
     assert values_at(event, None) == values_at(event, asha) == {} and details_of(event, asha, added_only=True) == []
     save_from_sheet(event, asha, "student", {"size": "", "comes-by-bus": "perhaps", "gone": "x"})

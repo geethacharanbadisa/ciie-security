@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "reports",
     "judging",
     "details",
+    "uploads",
     "hackathon",
     "times",
     "notices",

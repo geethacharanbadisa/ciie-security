@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from attendance.services import AttendanceError, add_someone, list_to_tick
 from events.models import Question
-from hackathon import services as sheets
 from mailer.models import OutboxEmail
 from people.models import Person
 from registrations.models import Registration
@@ -21,7 +20,7 @@ from teams.models import Team
 from teams.selectors import membership_of
 from teams.services import TeamError, join, new_team, set_rules
 from teams.signup import register_team
-from tests.excel import xlsx
+from tests.excel import bring_in, xlsx
 from tests.old_portal import old_names
 from tests.reading import main_words
 from tests.signing_up import new_team as boxes
@@ -215,7 +214,7 @@ def test_answers_in_a_sheet_are_read_like_those_on_the_website(ideathon, organis
         ("first", "First time", "yes_no", []), ("age", "Age", "number", []), ("bother", "What bothers you", "long_text", []),
     ]):
         Question.objects.create(event=ideathon, key=key, label=label, kind=kind, options=options, position=n)
-    report = sheets.import_students(ideathon, xlsx([
+    report = bring_in(ideathon, "students", xlsx([
         ["Name", "Email", "Food", "Classes", "First time", "Age", "What bothers you"],
         ["Asha Rao", "asha@example.com", "VEG", "code, drawing", "Y", 20.0, "Shade on the way to C Block"],
         ["Ravi Kumar", "ravi@example.com", "Fish", "Talking, fast", "perhaps", "twenty", ""],
@@ -250,7 +249,7 @@ def by_ticking(client, event, place, team):
 
 
 def by_a_sheet(client, event, place, team):
-    report = sheets.import_students(event, xlsx([["Name", "Email", "Team"], [place.person.full_name, place.person.email, team.name]]))
+    report = bring_in(event, "students", xlsx([["Name", "Email", "Team"], [place.person.full_name, place.person.email, team.name]]))
     assert report.problems == []
 
 
@@ -351,7 +350,7 @@ def test_a_cancelled_place_that_was_still_in_a_team_is_put_right(ideathon, admin
 
 def test_a_refused_row_of_teams_leaves_no_team_behind(ideathon, team_at, organiser):
     team_at(ideathon, "Rockets", "Asha Rao")
-    report = sheets.import_teams(ideathon, xlsx([
+    report = bring_in(ideathon, "teams", xlsx([
         ["Team", "Member 1 name", "Member 1 email", "Member 2 name", "Member 2 email"],
         ["Comets", "Ravi Kumar", "ravi@example.com", "Asha Rao", "asha.rao@example.com"],
     ]), by=organiser)

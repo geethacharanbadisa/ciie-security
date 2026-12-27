@@ -9,14 +9,14 @@ from openpyxl import Workbook, load_workbook
 
 from home.exports import build_export
 from events.models import Question
-from hackathon import imports, services
-from hackathon.models import ImportUpload
 from registrations.services import register
-from spreadsheets.reading import NotExcel, column_name, match_columns, plain, read_table, sheet_names
+from spreadsheets.reading import NotExcel, column_name, plain, read_table, sheet_names
 from spreadsheets.writing import Book
 from teams.models import Team
 from tests.excel import rows_of, xlsx
 from tests.source import source_files
+from uploads import services as uploads
+from uploads.models import ImportUpload
 
 
 def opened(book, sheet=None):
@@ -126,9 +126,7 @@ def test_a_cell_merged_down_counts_for_every_row_it_covers():
     assert read_table(buffer).headings == ["Our teams", ""]
 
 
-def test_a_column_is_known_by_its_heading_however_it_is_written():
-    spellings = {"email": ["email", "e mail"], "student_id": ["kl id"]}
-    assert match_columns(["E-Mail", "Email", "KL  ID.", "Food?"], spellings, {"Food": "q:food"}) == {0: "email", 2: "student_id", 3: "q:food"}
+def test_a_heading_is_the_same_however_it_is_written():
     assert plain(" KL-ID (new) ") == "kl id new" and column_name(27, []) == "AB (column 28): (no header)"
 
 
@@ -146,14 +144,13 @@ def uploaded(make_event, organiser):
 
 def test_words_that_start_with_an_equals_sign_get_in(uploaded):
     item = uploaded([["Name", "KL ID", "Team name", "Project title"], ["Asha Rao", "2300000001", "Rockets", "= love"]])
-    headings, _, _ = imports.read_item(item)
-    imports.run_import(item, imports.auto_match(headings, imports.targets(item.event, "students")), None, item.user)
+    uploads.finish(item, uploads.open_sheet(item, uploads.table_of(item)), by=item.user, tell=False)
     assert Team.objects.get().project_title == "= love"
 
 
 def test_the_file_of_skipped_rows_runs_nothing(uploaded):
     item = uploaded([["Name", "KL ID"], ['=HYPERLINK("http://bad.example")', "0070"]], result={"skipped": {"2": ["The ID is too short."]}})
-    sheet = load_workbook(BytesIO(imports.skipped_rows(item))).active
+    sheet = load_workbook(BytesIO(uploads.skipped_rows(item))).active
     assert [cell.value for cell in sheet[2]] == [2, "The ID is too short.", '=HYPERLINK("http://bad.example")', "0070"]
     assert sheet["C2"].data_type == "s"
 
@@ -162,12 +159,6 @@ def test_a_strange_character_in_an_answer_stops_no_download(event, make_person, 
     Question.objects.create(event=event, key="why", label="Why?", kind="long_text")
     register(event=event, person=make_person(), answers={"why": "One line\x0bthe next"})
     assert rows_of(build_export(event, "registrations", organiser)[1])[1][-1] == "One linethe next"
-
-
-def test_an_import_takes_a_file_or_what_was_read_from_it(make_event):
-    rows = [["Name", "KL ID"], ["Asha Rao", "2300000001"]]
-    first, second = make_event(kind="hackathon"), make_event(kind="hackathon")
-    assert services.import_students(first, xlsx(rows)).created == services.import_students(second, read_table(xlsx(rows))).created == 1
 
 
 def test_only_this_module_knows_about_excel():

@@ -15,6 +15,7 @@ urlpatterns = [
     path("", include("access.urls")),
     path("", include("hackathon.urls")),
     path("", include("judging.urls")),
+    path("", include("uploads.urls")),
     path("", include("results.urls")),
     path("", include("feedback.urls")),
     path("", include("certificates.urls")),

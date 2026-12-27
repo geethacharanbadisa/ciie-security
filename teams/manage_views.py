@@ -19,7 +19,8 @@ from django.views.decorators.http import require_POST
 from access.models import EventJob
 from access.rules import Rights
 from access.selectors import event_for
-from hackathon.rooms import delete_room, save_team, why_not_move
+from attendance.services import AttendanceError, delete_room
+from judging.rooms import save_team, why_not_move
 from people.navigation import next_page
 from times.selectors import times_of
 
@@ -284,7 +285,7 @@ def room_delete(request, slug, pk):
     row = get_object_or_404(event.rooms, pk=pk)
     try:
         delete_room(row)
-    except TeamError as why:
+    except AttendanceError as why:
         messages.error(request, str(why))
         return redirect("event_room", slug, pk)
     messages.success(request, f"{row.name} is deleted.")

@@ -8,10 +8,10 @@ from openpyxl import load_workbook
 
 from events.models import Question
 from details.models import FieldDefinition
-from hackathon.imports import kinds_for
-from hackathon.models import ImportUpload
 from people.models import Person
 from tests.excel import xlsx
+from uploads.kinds import kinds_for
+from uploads.models import ImportUpload
 
 pytestmark = pytest.mark.django_db
 
@@ -32,7 +32,7 @@ def upload(client):
     """The address of the steps for a sheet that was just uploaded."""
 
     def send(event, kind, rows):
-        return client.post(reverse("hackathon_upload", args=[event.slug, kind]), {"file": xlsx(rows)})["Location"]
+        return client.post(reverse("upload_file", args=[event.slug, kind]), {"file": xlsx(rows)})["Location"]
 
     return send
 
@@ -42,7 +42,7 @@ def sample(client):
     """The sheets of a sample file, by name."""
 
     def get(event, kind):
-        answer = client.get(reverse("hackathon_template", args=[event.slug, kind]))
+        answer = client.get(reverse("upload_sample", args=[event.slug, kind]))
         assert answer.status_code == 200
         return {sheet.title: [list(row) for row in sheet.iter_rows(values_only=True)] for sheet in load_workbook(BytesIO(answer.content))}
 
@@ -69,11 +69,11 @@ def test_the_samples_of_an_event_fit_it_and_each_other(client, run, sample, uplo
         assert sheets["Fill this in"] == [headings] and examples
         steps = upload(event, sheet, sheets["Example"])
         page = client.get(steps)
-        assert page.context["errors"] == [] and all(column["target"] for column in page.context["columns"]), sheet
-        asked = {target.label for target in page.context["targets"] if target.required}
+        assert page.context["errors"] == [] and all(column["use"] for column in page.context["columns"]), sheet
+        asked = {target.label for target in page.context["sheet"].targets if target.required}
         assert len(asked) == sum(heading.endswith(" *") for heading in headings)
         checked = client.post(steps, {"action": "check"})
-        assert checked.context["problems"] == [] and checked.context["warnings"] == [], sheet
+        assert checked.context["skipped"] == [] and checked.context["warnings"] == [], sheet
         client.post(steps, {"action": "import"})
         assert ImportUpload.objects.latest("pk").result["skipped"] == {}, sheet
     assert event.registrations.exclude(answers={}).count() == (3 if event.has("questions") else 0)
@@ -113,13 +113,13 @@ def test_a_question_is_explained_with_its_answers(run, sample):
 
 def test_the_upload_page_has_a_sample_for_every_sheet(client, run, make_person):
     event = run("ideathon")
-    page = client.get(reverse("hackathon_import_start", args=[event.slug])).content.decode()
+    page = client.get(reverse("upload_start", args=[event.slug])).content.decode()
     for kind in kinds_for(event, admin=True):
-        assert reverse("hackathon_template", args=[event.slug, kind]) in page
-    assert client.get(reverse("hackathon_template", args=[event.slug, "rooms"])).status_code == 404  # an ideathon has none
-    assert client.get(reverse("hackathon_template", args=[event.slug, "nothing"])).status_code == 404
+        assert reverse("upload_sample", args=[event.slug, kind]) in page
+    assert client.get(reverse("upload_sample", args=[event.slug, "rooms"])).status_code == 404  # an ideathon has none
+    assert client.get(reverse("upload_sample", args=[event.slug, "nothing"])).status_code == 404
     client.force_login(make_person())
-    assert client.get(reverse("hackathon_template", args=[event.slug, "students"])).status_code == 403
+    assert client.get(reverse("upload_sample", args=[event.slug, "students"])).status_code == 403
 
 
 # --- People from other colleges -------------------------------------------------------------------------------------------
@@ -131,7 +131,7 @@ def test_people_without_a_kl_id_come_by_their_email(client, run, upload):
             ["Asha Rao", "2300000101@kluniversity.in", "KL University", "Rocket"], ["Imran Khan", "", "SRM", ""]]
     steps = upload(event, "students", rows)
     assert client.get(steps).context["errors"] == []
-    assert client.post(steps, {"action": "check"}).context["problems"] == [(4, ["Row 4: no KL ID and no email."])]
+    assert client.post(steps, {"action": "check"}).context["skipped"] == [(4, ["Row 4: no KL ID and no email."])]
     done = client.post(steps, {"action": "import"}, follow=True).content.decode()
     assert "2 people added, 0 updated." in done
     neha, asha = Person.objects.get(email="neha@example.com"), Person.objects.get(student_id="2300000101")  # a KL email tells the ID
@@ -148,7 +148,7 @@ def test_an_event_for_kl_people_asks_for_the_id(client, run, upload):
     event = run("pitching", kl_only=True)
     page = client.get(upload(event, "students", [["Name", "Email", "College"], ["Neha Joshi", "neha@example.com", "VIT-AP"]]))
     assert page.context["errors"] == ['"KL ID" is required, but no column is matched to it.']
-    assert "College" not in [target.label for target in page.context["targets"]]
+    assert "College" not in [target.label for target in page.context["sheet"].targets]
 
 
 # --- Teams that are there already -----------------------------------------------------------------------------------------
@@ -172,7 +172,7 @@ def test_an_empty_team_column_is_pointed_out(client, run, upload, kind):
     assert event.teams.get().members.count() == 2
     # One empty cell among others means what it says.
     steps = upload(event, "students", [headings, ["Asha Rao", "2300000101", "Rocket"], ["Ravi Kumar", "2300000102", ""]])
-    assert client.get(steps).context["warnings"] == [] and client.get(steps).context["leaving"] == 1
+    assert client.get(steps).context["warnings"] == [] and client.get(steps).context["teams"].leaving == 1
     client.post(steps, {"action": "check"}), client.post(steps, {"action": "import"})
     assert event.teams.get().members.count() == 1
 

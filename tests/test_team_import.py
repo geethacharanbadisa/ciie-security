@@ -6,13 +6,13 @@ from django.urls import reverse
 from openpyxl import Workbook
 
 from details.models import FieldDefinition
-from hackathon.models import ImportMapping, ImportUpload
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Team, TeamMember
-from tests.excel import rows_of, xlsx
+from tests.excel import bring_in, rows_of, xlsx
 from tests.signing_up import new_team
+from uploads.models import ImportMapping, ImportUpload
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def hack(make_event):
 
 
 def upload(client, event, kind, file):
-    response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": kind, "file": file})
+    response = client.post(reverse("upload_start", args=[event.slug]), {"kind": kind, "file": file})
     assert response.status_code == 302, response.content[-1500:]
     return response["Location"]
 
@@ -35,8 +35,8 @@ def test_import_page_is_easy_to_find(client, hack, admin_user):
     client.force_login(admin_user)
     for section, kind in (("students", "students"), ("teams", "teams"), ("faculty", "faculty")):
         page = client.get(reverse(f"hackathon_manage_{section}", args=[hack.slug])).content.decode()
-        assert f'/import/?kind={kind}' in page and "Import from Excel" in page
-    start = client.get(reverse("hackathon_import_start", args=[hack.slug]) + "?kind=teams").content.decode()
+        assert f'{reverse("upload_start", args=[hack.slug])}?kind={kind}' in page and "Import from Excel" in page
+    start = client.get(reverse("upload_start", args=[hack.slug]) + "?kind=teams").content.decode()
     assert "one row per team" in start and 'value="teams" checked' in start
 
 
@@ -45,9 +45,9 @@ def test_each_column_is_shown_with_samples_and_any_mapping_can_be_chosen(client,
     url = upload(client, hack, "students", xlsx([["Full Name", "Mail", "Roll", "Shirt"], ["Asha", "asha@example.com", "2300011111", "M"]]))
     page = client.get(url)
     cols = page.context["columns"]
-    assert [(c["letter"], c["header"], c["samples"]) for c in cols] == [("A", "Full Name", ["Asha"]), ("B", "Mail", ["asha@example.com"]),
+    assert [(c["letter"], c["heading"], c["cells"]) for c in cols] == [("A", "Full Name", ["Asha"]), ("B", "Mail", ["asha@example.com"]),
                                                                      ("C", "Roll", ["2300011111"]), ("D", "Shirt", ["M"])]
-    assert [c["target"] for c in cols] == ["name", "email", None, None]  # guessed from the headers
+    assert [c["use"] for c in cols] == ["name", "email", None, None]  # guessed from the headers
     assert "+ New field" in page.content.decode()
     # Choose every column, making "Shirt" a new custom field on the spot.
     choose(client, url, {0: "name", 1: "email", 2: "student_id", 3: "__new__"}, action="import")
@@ -58,7 +58,7 @@ def test_each_column_is_shown_with_samples_and_any_mapping_can_be_chosen(client,
     assert ImportMapping.objects.get(event=hack, kind="students").mapping == {"name": "Full Name", "email": "Mail", "student_id": "Roll", f"f:{field.key}": "Shirt"}
     # The next sheet with the same headers is matched the same way.
     url2 = upload(client, hack, "students", xlsx([["Full Name", "Mail", "Roll", "Shirt"], ["Bo", "bo@example.com", "2300022222", "L"]]))
-    assert [c["target"] for c in client.get(url2).context["columns"]] == ["name", "email", "student_id", f"f:{field.key}"]
+    assert [c["use"] for c in client.get(url2).context["columns"]] == ["name", "email", "student_id", f"f:{field.key}"]
 
 
 def test_every_kind_of_problem_is_listed_before_saving(client, hack, admin_user, make_person):
@@ -110,14 +110,14 @@ def test_team_import_one_row_per_team(client, hack, admin_user, make_person):
         ["Twice", "Again", "Asha", "asha@example.com", "Kai", "kai@example.com", "", "", ""],
     ]))
     page = client.get(url)
-    targets = [c["target"] for c in page.context["columns"]]
+    targets = [c["use"] for c in page.context["columns"]]
     assert targets == ["team", "project_title", "m1_name", "m1_email", "m2_name", "m2_email", "m2_student_id", "m3_name", "m3_email"]
     check = choose(client, url, dict(enumerate(targets))).content.decode()
     assert "Row 4: the team name &quot;rocket&quot; is also in row 2." in check
-    assert "Row 5: Solo has 1 member(s); teams here have 2 to 3." in check
+    assert "Row 5: Solo has 1 member; teams here have 2 to 3." in check
     assert "Row 7, column D (Member 1 Email): &quot;asha@example.com&quot; is also in row 2." in check
     done = choose(client, url, dict(enumerate(targets)), action="import").content.decode()
-    assert "3 team(s) added" in done  # Rocket, Comet and Big (3 members is within 2 to 3)
+    assert "3 teams added" in done  # Rocket, Comet and Big (3 members is within 2 to 3)
     rocket = Team.objects.get(event=hack, name="Rocket")
     assert rocket.project_title == "Smart bins"
     members = {(m.registration.person.email, m.is_leader) for m in rocket.members.all()}
@@ -243,15 +243,13 @@ def test_team_names_in_merged_cells_go_to_every_member(client, hack, admin_user)
 
 
 def test_reimport_with_team_names_clears_the_teams_of_one_made_before(client, hack, admin_user):
-    from hackathon import services
-
-    services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["Solo Sam", "2300000021", "Solo Sam"], ["Lead", "2300000022", "Nova"]]))
+    bring_in(hack, "students", xlsx([["Name", "KL ID", "Team"], ["Solo Sam", "2300000021", "Solo Sam"], ["Lead", "2300000022", "Nova"]]))
     assert Team.objects.filter(event=hack, name="Solo Sam").exists()  # a team named after its only member, as older imports made
-    report = services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["Solo Sam", "2300000021", "Nova"]]))
+    report = bring_in(hack, "students", xlsx([["Name", "KL ID", "Team"], ["Solo Sam", "2300000021", "Nova"]]))
     assert not Team.objects.filter(event=hack, name="Solo Sam").exists()
     assert Team.objects.get(event=hack, name="Nova").members.count() == 2
     assert any("the team \"Solo Sam\" goes away" in w for w in report.warnings)
     # A named team that empties out is kept: only a team of one named after its student is removed.
-    services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["Lead", "2300000022", "Other"], ["Solo Sam", "2300000021", "Other"]]))
+    bring_in(hack, "students", xlsx([["Name", "KL ID", "Team"], ["Lead", "2300000022", "Other"], ["Solo Sam", "2300000021", "Other"]]))
     nova = Team.objects.get(event=hack, name="Nova")
     assert not nova.members.exists()

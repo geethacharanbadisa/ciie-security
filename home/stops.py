@@ -106,7 +106,7 @@ def _people(event, rights) -> Stop:
     if signs_up and event.status != Event.Status.CANCELLED:
         stop.signup = "open" if event.registration_enabled else "closed"
     if event.has("excel") and rights.can("import"):
-        stop.links.append(("Upload an Excel sheet", f"{_to('hackathon_import_start', event)}?kind=students"))
+        stop.links.append(("Upload an Excel sheet", f"{_to('upload_start', event)}?kind=students"))
     if event.is_hackathon and rights.can("email_people"):
         stop.links.append(("Email them how to sign in", _to("hackathon_invites", event)))
     return stop
@@ -134,7 +134,7 @@ def _teams(event, rights) -> Stop | None:
         says += f" {_how_many(alone, 'person is', 'people are')} not in a team."
     stop = Stop("Teams", "users", says, _to("event_teams", event), "See the teams")
     if event.has("excel") and rights.can("import"):
-        stop.links.append(("Upload teams", f"{_to('hackathon_import_start', event)}?kind=teams"))
+        stop.links.append(("Upload teams", f"{_to('upload_start', event)}?kind=teams"))
     return stop
 
 

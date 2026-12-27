@@ -290,7 +290,7 @@ def test_what_is_not_theirs_is_not_offered(run, client, make_person):
     client.force_login(person)
     shown, page = stops(event, person), home_of(client, event)
     assert not {"Questions at sign-up", "Winners", "Certificates", "Report"} & set(shown)
-    for name in ("event_what", "event_when", "event_who", "event_blocks", "event_cancel", "event_people_add", "hackathon_import_start", "event_marks"):
+    for name in ("event_what", "event_when", "event_who", "event_blocks", "event_cancel", "event_people_add", "upload_start", "event_marks"):
         assert f'href="{reverse(name, args=[event.slug])}' not in page, name
     assert "Excel files" not in page and "Close sign-up" in page  # the switch for sign-up is every organiser's
 

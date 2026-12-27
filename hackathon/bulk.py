@@ -1,120 +1,22 @@
-"""Changes to many rows at once: replacing a list on import, taking the ticked faculty out, and clearing an event. Replacing
-keeps and lists whoever has allocations, marks or attendance."""
+"""Changes to many rows at once: taking the ticked faculty out, and clearing an event."""
 
-from dataclasses import dataclass, field
-
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import ProtectedError
 
-from access.models import EventJob
 from access.services import remove_job
 from attendance.models import Presence
-from attendance.selectors import noted_about
 from attendance.services import forget as forget_attendance
 from certificates.services import forget as forget_certificates
 from checkin.services import forget as forget_scans
 from details.services import forget as forget_details
+from events.models import Event
 from judging.models import Assignment, RoundOutcome, Score
-from people.finder import find
 from registrations.models import Registration
-from registrations.services import cancel
+from results.models import Result
 from teams.models import Team
-from teams.selectors import is_used
-from teams.services import drop_if_empty
 
 from .models import Attendance
-
-REPLACE_KINDS = ("students", "teams", "faculty")
-
-
-def replace_right(kind) -> str:
-    """What someone must be allowed to do here before they may remove the old rows."""
-    return "add_judges" if kind == "faculty" else "edit_teams"
-
-
-# --- Replace on import ----------------------------------------------------------------------------
-
-
-def sheet_keys(kind, headers, rows, mapping) -> set:
-    """What the sheet says about who is in it, to tell who is missing from it: {("student_id", "2300012345"), ...}."""
-    if kind == "teams":
-        return set()  # every current team is replaced, whatever the sheet holds
-    columns = [(key, mapping.get(key)) for key in ("student_id", "employee_id", "email")]
-    return {(key, row[i]) for row in rows for key, i in columns if i is not None and i < len(row) and row[i]}
-
-
-def people_in_sheet(keys) -> set[int]:
-    """Everyone the sheet names, by any ID or email in a row, found the way the import finds them."""
-    matches = (find(**{key: value}) for key, value in keys)
-    return {match.person.pk for match in matches if match.person}
-
-
-@dataclass
-class ReplacePlan:
-    remove: list = field(default_factory=list)  # registrations, teams or judges' jobs
-    keep: list = field(default_factory=list)  # (row, why kept)
-
-    def names(self, rows) -> list[str]:
-        return [_label(r) for r in rows]
-
-
-def _label(row) -> str:
-    if isinstance(row, Registration):
-        return row.person.display_name + (f" ({row.person.student_id})" if row.person.student_id else "")
-    if isinstance(row, EventJob):
-        return row.person.display_name
-    return (f"{row.number}. " if row.number else "") + row.name
-
-
-def replace_plan(event, kind, keys) -> ReplacePlan:
-    """What "Replace the old list" removes: students or faculty not in the sheet, or (teams import) every current team,
-    as the sheet makes them again. Kept: anything with allocations, marks, attendance or a round decision."""
-    plan = ReplacePlan()
-    in_sheet = people_in_sheet(keys)
-    if kind == "students":
-        regs = (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
-                .select_related("person", "team_membership__team").order_by("person__full_name"))
-        for reg in regs:
-            if reg.person_id in in_sheet:
-                continue
-            if reg.team is not None and is_used(reg.team):
-                plan.keep.append((reg, f"their team {reg.team.name} has allocations, marks or attendance"))
-            elif noted_about(reg) or reg.change_requests.exists():
-                plan.keep.append((reg, "they have attendance"))
-            else:
-                plan.remove.append(reg)
-    elif kind == "faculty":
-        for role in event.jobs.judges().select_related("person").order_by("person__full_name"):
-            if role.person_id in in_sheet:
-                continue
-            if role.assignments.exists() or role.attendance.exists():
-                plan.keep.append((role, "they have allocations or attendance"))
-            else:
-                plan.remove.append(role)
-    else:
-        for team in Team.objects.filter(event=event).order_by("name"):
-            if is_used(team):
-                plan.keep.append((team, "it has allocations, marks, attendance or a round decision"))
-            else:
-                plan.remove.append(team)
-    return plan
-
-
-def apply_replace(event, kind, keys, by=None) -> ReplacePlan:
-    """Do it (inside the import's transaction). Returns what was removed and what was kept."""
-    plan = replace_plan(event, kind, keys)
-    if kind == "students":
-        teams = {cancel(registration, by=by) for registration in plan.remove}
-        for team in filter(None, teams):
-            drop_if_empty(team)  # nobody of it is in the new list
-    elif kind == "faculty":
-        for role in plan.remove:
-            remove_job(role)
-    else:
-        for team in plan.remove:
-            team.delete()  # its members stay on the list, without a team
-    return plan
-
 
 # --- Ticked rows: faculty --------------------------------------------------------------------------
 
@@ -137,7 +39,6 @@ def _takes_part(event):
 
 def clear_counts(event) -> dict:
     """What "Remove all students and teams" would delete, for the confirmation page."""
-    from results.models import Result
     regs = _takes_part(event)
     assignments = Assignment.objects.filter(team__event=event)
     return {
@@ -155,10 +56,6 @@ def clear_students_and_teams(event) -> dict:
     """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance, results and
     certificates. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is deleted only when
     nothing else uses it (no other event, no job anywhere, not an admin)."""
-    from django.contrib.auth import get_user_model
-    from registrations.models import Registration as Reg
-    from results.models import Result
-
     counts = clear_counts(event)
     regs = _takes_part(event)
     person_ids = list(regs.values_list("person_id", flat=True))
@@ -182,8 +79,6 @@ def clear_students_and_teams(event) -> dict:
         except ProtectedError:
             continue
         accounts += 1
-    from events.models import Event
-
-    taken = Reg.objects.filter(event=event, status=Reg.Status.CONFIRMED, source__in=list(Reg.SEAT_SOURCES)).count()
+    taken = Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, source__in=list(Registration.SEAT_SOURCES)).count()
     Event.objects.filter(pk=event.pk).update(seats_taken=taken)
     return {**counts, "accounts": accounts}

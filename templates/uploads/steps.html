@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% comment %}What each column is (step 2) and, once somebody asked for it, what is wrong with the rows (step 3). It is one form, so that a
+choice can still be changed after the rows were checked.{% endcomment %}
+{% block title %}{{ kind.name }} from Excel · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "home/_back.html" %}
+{% if step == 2 %}
+{% include "uploads/_head.html" with title="What is each column?" %}
+{% include "uploads/_other_sheet.html" %}
+{% else %}
+{% include "uploads/_head.html" with title="Check the rows" %}
+{% endif %}
+
+{% if errors %}<div class="alert alert-danger"><strong>Fix these before importing:</strong><ul class="mb-0">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+{% if warnings %}<div class="alert alert-warning"><ul class="mb-0">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></div>{% endif %}
+
+<form method="post">{% csrf_token %}
+  {% if step == 3 %}
+  {# The first button of a form is what Enter presses, and that must not be the one that imports. #}
+  <button class="visually-hidden" type="submit" name="action" value="check" tabindex="-1" aria-hidden="true">Check again</button>
+  {% include "uploads/_rows.html" %}
+  <h2 class="heading-5 mb-3">Something to change first?</h2>
+  {% endif %}
+
+  <section class="panel mb-4">
+    <h2 class="panel-title">Your columns</h2>
+    <p class="caption-2 text-secondary">Guessed from the column names{% if upload.mapping %} and your last choices{% endif %}. Change any of them, or choose Skip. Fields marked * must be used.{% if sees_fields %} To change the fields themselves, see <a href="{% url 'hackathon_manage_fields' event.slug %}">Fields</a>.{% endif %}</p>
+    <div class="row g-2 d-none d-md-flex caption-2 text-secondary pb-2" aria-hidden="true"><div class="col-md-3">Name in your file</div><div class="col-md-5">What is in it</div><div class="col-md-4">Use it as</div></div>
+    <ul class="list-unstyled mb-0">{% for column in columns %}
+      <li class="border-top py-3"><div class="row g-2 align-items-center">
+        <div class="col-md-3"><strong>{{ column.letter }}</strong>&ensp;{{ column.heading|default:"(no name)" }}</div>
+        <div class="col-md-5 caption-2 text-secondary text-break">{{ column.cells|join:" · "|truncatechars:120|default:"(empty)" }}</div>
+        <div class="col-md-4"><select class="form-select form-select-sm" name="col_{{ column.index }}" aria-label="Use column {{ column.letter }} as">
+          <option value="">Skip this column</option>
+          {% for target in sheet.targets %}<option value="{{ target.key }}"{% if target.key == column.use %} selected{% endif %}>{{ target.label }}{% if target.required %} *{% endif %}</option>{% endfor %}
+          {% if may_add_fields %}<option value="__new__">+ New field: "{{ column.heading|default:'New field' }}"</option>{% endif %}
+        </select></div>
+      </div></li>
+    {% endfor %}</ul>
+  </section>
+
+  <details class="panel share-out mb-4"{% if sheet.same %} open{% endif %}>
+    <summary><h2 class="panel-title d-inline">The same for every row?</h2></summary>
+    <p class="caption-2 text-secondary">Something that isn't in the sheet, for example Department = MDIE.</p>
+    {% for key, value in same %}
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      <select class="form-select form-select-sm" style="max-width:18rem" name="const_key_{{ forloop.counter0 }}" aria-label="Field">
+        <option value="">Choose a field</option>
+        {% for target in unused %}<option value="{{ target.key }}"{% if target.key == key %} selected{% endif %}>{{ target.label }}</option>{% endfor %}
+      </select>
+      <input class="form-control form-control-sm" style="max-width:18rem" name="const_val_{{ forloop.counter0 }}" value="{{ value }}" aria-label="Value for every row" placeholder="Value for every row">
+    </div>
+    {% endfor %}
+  </details>
+
+  {% if may_replace %}
+  <section class="panel mb-4" aria-labelledby="old-list">
+    <h2 class="panel-title" id="old-list">The list you have now</h2>
+    <div class="d-flex flex-column gap-1">
+      <label class="d-flex gap-2 align-items-center"><input class="form-check-input" type="radio" name="old_list" value="add"{% if not replacing %} checked{% endif %}> Add to it: new rows are added, rows already here are updated</label>
+      <label class="d-flex gap-2 align-items-center"><input class="form-check-input" type="radio" name="old_list" value="replace"{% if replacing %} checked{% endif %}> Replace it: {% if upload.kind == "teams" %}delete the current teams and make them again from this sheet{% else %}remove {{ kind.name|lower }} who are not in this sheet{% endif %}</label>
+    </div>
+    <p class="caption-2 text-secondary mt-2 mb-0">Anything with allocations, marks or attendance is never removed; it's kept and listed. You'll see who would be removed before anything is saved.</p>
+  </section>
+  {% endif %}
+
+  {% if upload.kind == "students" and "teams" in event.blocks %}
+  <section class="panel mb-4" aria-labelledby="team-mode">
+    <h2 class="panel-title" id="team-mode">Form teams by:</h2>
+    <div class="d-flex flex-column gap-1 mb-2">
+      {% for key, label in team_modes %}<label class="d-flex gap-2 align-items-center"><input class="form-check-input" type="radio" name="team_mode" value="{{ key }}"{% if key == team_mode %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    </div>
+    <p class="caption-2 text-secondary">Choose, then press Check the rows. Team number: rows with the same number are one team. A team with no name is called "Team" and its number; its leader can rename it.</p>
+    {% if teams.summary %}<p class="mb-1"><strong>{{ teams.summary }}</strong></p>{% endif %}
+    {% if teams.no_team %}
+    <p class="caption-2 text-secondary mb-0">No team {% if team_mode == "name" %}name{% else %}number{% endif %}: {% for row, who in teams.no_team|slice:":8" %}Row {{ row }}{% if who %} ({{ who }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% if teams.no_team|length > 8 %} and {{ teams.no_team|length|add:"-8" }} more{% endif %}.{% if teams.leaving %} {{ teams.leaving }} of them {{ teams.leaving|pluralize:"is,are" }} in a team now and will be taken out of it.{% endif %} Put them in teams afterwards on the Teams page. Values in merged cells count for every row of the merge.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 mb-4">
+    {% if step == 2 %}
+    <button class="btn btn-primary" type="submit" name="action" value="check">Check the rows</button>
+    <a class="btn btn-quiet" href="{% url 'event_home' event.slug %}">Cancel</a>
+    {% else %}
+    <button class="btn btn-quiet" type="submit" name="action" value="check">Check again</button>
+    {% endif %}
+  </div>
+  {% if step == 2 and sheet.table.rows|length > 150 %}<p class="caption-2 text-secondary mb-4">With so many rows this can take up to a minute. Keep the page open until it is done.</p>{% endif %}
+</form>
+{% if step == 3 %}{% include "uploads/_other_sheet.html" %}{% endif %}
+{% endblock %}

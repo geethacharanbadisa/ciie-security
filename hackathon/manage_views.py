@@ -28,6 +28,7 @@ from access.parts import RUN_EVENT
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
+from attendance.services import AttendanceError, delete_room
 from details.fields import added_columns, fields_of
 from details.forms import CLASH, DetailsForm, FieldForm
 from details.models import FieldDefinition
@@ -35,6 +36,7 @@ from events.fields import MomentInput
 from judging import allocation, rubric, rubric_file
 from judging.forms import BaseCriterionFormSet
 from judging.models import Assignment, Criterion, Round
+from judging.rooms import save_team, why_not_move
 from judging.selectors import events_to_copy_from
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
@@ -46,7 +48,6 @@ from teams.forms import RoomForm, TeamForm
 from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
-from . import rooms as room_tools
 
 
 def _ctx(request, event, section, **extra):
@@ -80,7 +81,7 @@ def _list(request, event, section, title, headers, rows, add_url=None, intro="",
         bulk = None
     import_url = None
     if import_kind and can(request.user, "import", event):
-        import_url = reverse("hackathon_import_start", args=[event.slug]) + f"?kind={import_kind}"
+        import_url = reverse("upload_start", args=[event.slug]) + f"?kind={import_kind}"
     return render(request, "hackathon/manage_list.html", _ctx(
         request, event, section, title=title, headers=headers, rows=rows, add_url=add_url, intro=intro, add_label=add_label,
         import_url=import_url, filters=filters or [], extra_url=extra_url, extra_label=extra_label, bulk=bulk, **extra,
@@ -327,7 +328,7 @@ def teams(request, slug):
               "actions": ([("room", "Move to a room", "")] if event.has("rooms") else [])
                          + [("delete", "Delete", "Delete the N ticked teams? Their members go to Not in a team.")]} if can_edit else None,
         add_url=_url(event, "team_add") if can_edit else None,
-        import_url=(reverse("hackathon_import_start", args=[event.slug]) + "?kind=teams")
+        import_url=(reverse("upload_start", args=[event.slug]) + "?kind=teams")
         if event.has("excel") and can(request.user, "import", event) else None,
     ))
 
@@ -406,7 +407,7 @@ def team_edit(request, slug, pk=None):
         return _team_members(request, event, team)
     if request.method == "POST" and form.is_valid():
         try:
-            new = room_tools.save_team(form.save(commit=False), by=request.user)
+            new = save_team(form.save(commit=False), by=request.user)
         except team_tools.TeamError as exc:
             form.add_error(exc.box, str(exc))
         else:
@@ -503,8 +504,8 @@ def room_delete(request, slug, pk):
     event = _hackathon(request, slug, "edit_teams", "rooms")
     room = get_object_or_404(Room, pk=pk, event=event)
     try:
-        room_tools.delete_room(room)
-    except team_tools.TeamError as why:
+        delete_room(room)
+    except AttendanceError as why:
         messages.error(request, str(why))
         return redirect("hackathon_manage_room_edit", slug, pk)
     messages.success(request, "Room deleted. Its teams now have no room.")
@@ -1264,7 +1265,7 @@ def teams_bulk(request, slug):
         if room is None:
             messages.error(request, "Choose a room.")
         else:
-            problems = room_tools.why_not_move(teams, room)
+            problems = why_not_move(teams, room)
             if problems:
                 for p in problems:
                     messages.error(request, p)

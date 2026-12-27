@@ -33,7 +33,7 @@ PROMPTS = ["Sample prompt: a good point", "Sample prompt: a next step"]
 
 
 def run_import(client, event, kind, file, **extra):
-    response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": kind, "file": file})
+    response = client.post(reverse("upload_start", args=[event.slug]), {"kind": kind, "file": file})
     assert response.status_code == 302, response.content[:300]
     return client.post(response["Location"], {"action": "import", **extra}, follow=True)
 
@@ -250,7 +250,7 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     slug = event.slug
     for name, args in (("hackathon_dashboard", [slug]), ("hackathon_marks", [slug]), ("hackathon_manage_teams", [slug]),
                        ("hackathon_manage_faculty", [slug]), ("hackathon_rubric_settings", [slug]),
-                       ("hackathon_rubric_download", [slug]), ("hackathon_import_start", [slug]),
+                       ("hackathon_rubric_download", [slug]), ("upload_start", [slug]),
                        ("hackathon_advance", [slug, round1.pk]), ("event_export", [slug, "marks"]),
                        ("hackathon_login_details", [slug, "faculty"]), ("faculty_requests", [])):
         assert client.get(reverse(name, args=args)).status_code == 403, name

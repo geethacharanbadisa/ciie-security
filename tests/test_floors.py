@@ -10,10 +10,10 @@ from openpyxl import load_workbook
 
 from access.services import change_job, give_job
 from attendance.services import make_links, note
-from hackathon import rooms as room_tools
 from hackathon.models import Attendance
 from judging.allocation import copy_teams, share_out, two_rooms
 from judging.models import Assignment, Criterion, Round, Score
+from judging.rooms import apply_plan, move_group, plan_rooms, why_not_move
 from judging.selectors import groups_in
 from people.models import Person
 from registrations.services import register
@@ -112,13 +112,13 @@ def test_room_assignment_explains_what_is_short(hack):
         Assignment.objects.create(round=round1, faculty=a, team=team, source=Assignment.Source.RANDOM)
     Room.objects.create(event=event, name="R206", capacity=4)
     Room.objects.create(event=event, name="R207", capacity=4)
-    plan = room_tools.plan_rooms(round1)
+    plan = plan_rooms(round1)
     assert plan.errors == ["Dr. A's 8 teams must share one room, but the largest room holds 4. Add a bigger room, or allocate fewer teams to them."]
     with pytest.raises(ValidationError):
-        room_tools.apply_plan(round1)
+        apply_plan(round1)
     assert not Team.objects.filter(event=event, room__isnull=False).exists()
     Room.objects.filter(event=event).update(capacity=3)
-    assert "8 teams, but the rooms hold 6 in total" in room_tools.plan_rooms(round1).errors[0]
+    assert "8 teams, but the rooms hold 6 in total" in plan_rooms(round1).errors[0]
 
 
 def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
@@ -127,17 +127,17 @@ def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
     r206 = Room.objects.create(event=event, name="R206", capacity=4)
     r207 = Room.objects.create(event=event, name="R207", capacity=4)
     Room.objects.create(event=event, name="S101", capacity=3)
-    room_tools.apply_plan(round1)
+    apply_plan(round1)
     team = Team.objects.filter(event=event, room=r206).first()
     other = r207 if team.room == r206 else r206
-    problems = room_tools.why_not_move([team], other)
+    problems = why_not_move([team], other)
     assert any("two rooms" in p for p in problems)
     faculty = Assignment.objects.filter(round=round1, team=team).first().faculty
     full = Room.objects.create(event=event, name="R208", capacity=1)
     with pytest.raises(ValidationError, match="holds 1 teams"):
-        room_tools.move_group(round1, faculty, full)
+        move_group(round1, faculty, full)
     big = Room.objects.create(event=event, name="R209", capacity=10)
-    group = room_tools.move_group(round1, faculty, big)
+    group = move_group(round1, faculty, big)
     assert all(Team.objects.get(pk=t.pk).room == big for t in group.teams)
 
 
@@ -148,7 +148,7 @@ def judged(hack):
     share_out([round1], 1, in_groups=True)
     Room.objects.create(event=event, name="R206", capacity=4)
     Room.objects.create(event=event, name="R207", capacity=4)
-    room_tools.apply_plan(round1)
+    apply_plan(round1)
     a = Assignment.objects.filter(round=round1).first()
     Score.objects.create(assignment=a, criterion=round1.criteria.get(), marks=Decimal("7.75"))
     a.remarks = "Secret remark"
@@ -253,7 +253,7 @@ def test_the_file_of_new_logins_has_volunteers_too(client, judged, admin_user):
 
 
 def _wizard(client, slug, kind, file):
-    response = client.post(reverse("hackathon_upload", args=[slug, kind]), {"file": file})
+    response = client.post(reverse("upload_file", args=[slug, kind]), {"file": file})
     return client.post(response["Location"], {"action": "import"}, follow=True)
 
 
@@ -261,7 +261,7 @@ def test_rooms_volunteers_and_member_allocations_import(client, hack, admin_user
     event, round1 = hack["event"], hack["round"]
     client.force_login(admin_user)
     page = _wizard(client, event.slug, "rooms", xlsx([["Room", "Max teams", "Notes"], ["r 206", 4, "Projector"], ["Main hall", 10, ""], ["R207", "many", ""]]))
-    assert b"1 room(s) added" in page.content
+    assert b"1 room added" in page.content
     r206 = Room.objects.get(event=event, name="R206")
     assert (r206.capacity, r206.block, r206.floor) == (4, "R", "2")
     assert not Room.objects.filter(event=event, name__icontains="hall").exists()

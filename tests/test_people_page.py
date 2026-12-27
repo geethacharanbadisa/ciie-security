@@ -14,13 +14,12 @@ from access.models import EventJob
 from access.parts import ORGANISER_PARTS, PRESETS
 from access.services import change_job, give_job
 from events.models import Event
-from hackathon import services
 from hackathon.models import Attendance
 from judging.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
-from tests.excel import rows_of, xlsx
+from tests.excel import bring_in, rows_of, xlsx
 from tests.marking import give_room
 
 Job = EventJob.Job
@@ -374,7 +373,7 @@ def test_a_volunteer_never_judges_the_teams_they_take_attendance_for(client, pag
     round2 = Round.objects.create(event=event, name="Round 2", position=2)
     made, not_given = give_room(round2, judge, l503)
     assert made == 0 and "they volunteer in L503" in str(not_given[0])
-    report = services.import_allocations(event, xlsx([["Round", "Faculty", "Team"], ["Round 2", judge.person.email, "Team L503"]]))
+    report = bring_in(event, "allocations", xlsx([["Round", "Faculty", "Team"], ["Round 2", judge.person.email, "Team L503"]]))
     assert "volunteer in L503" in report.problems[0]
     assert not Assignment.objects.filter(round=round2).exists()
 
@@ -453,9 +452,9 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
     event = hack["event"]
     known = make_person(email="2300000601@kluniversity.in", full_name="Known Student", student_id="2300000601")
     client.force_login(admin_user)
-    start = client.get(reverse("hackathon_import_start", args=[event.slug]) + "?kind=people").content.decode()
+    start = client.get(reverse("upload_start", args=[event.slug]) + "?kind=people").content.decode()
     assert "Organisers, volunteers and mentors" in start
-    response = client.post(reverse("hackathon_upload", args=[event.slug, "people"]), {"file": xlsx([
+    response = client.post(reverse("upload_file", args=[event.slug, "people"]), {"file": xlsx([
         ["Name", "Role", "Employee ID", "KL ID", "Email", "Rooms", "Change marks"],
         ["Dr. New Org", "Supervisor", "EMP401", "", "neworg@example.com", "", "Yes"],  # what older sheets call an organiser
         ["Known Student", "volunteer", "", "2300000601", "", "L502, l503", "Yes"],
@@ -479,14 +478,14 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
 
 
 def test_a_sheet_gives_only_the_jobs_that_an_event_has(ideathon):
-    report = services.import_people(ideathon["event"], xlsx([
+    report = bring_in(ideathon["event"], "people", xlsx([
         ["Name", "Role", "Employee ID"], ["Dr. Org", "Organiser", "EMP401"], ["Dr. Guide", "Mentor", "EMP402"]]))
     assert report.problems == ["Row 3: the role \"Mentor\" isn't Organiser or Volunteer."]
     assert not ideathon["event"].jobs.mentors().exists() and ideathon["event"].jobs.organisers().count() == 1
 
 
 def test_a_cell_that_is_neither_yes_nor_no_leaves_the_switch_alone(hack):
-    report = services.import_people(hack["event"], xlsx([
+    report = bring_in(hack["event"], "people", xlsx([
         ["Name", "Role", "Employee ID", "Download Excel files", "Publish results"], ["Dr. Org", "Organiser", "EMP401", "maybe", "no"]]))
     row = hack["event"].jobs.organisers().get()
     assert "download" in row.parts and "publish" not in row.parts
@@ -497,7 +496,7 @@ def test_only_admins_upload_that_sheet(client, hack, make_person):
     organiser = make_person()
     give_job(hack["event"], organiser, Job.ORGANISER, switches={"import": True})
     client.force_login(organiser)
-    response = client.post(reverse("hackathon_upload", args=[hack["event"].slug, "people"]), {"file": xlsx([["Name", "Role", "KL ID"]])})
+    response = client.post(reverse("upload_file", args=[hack["event"].slug, "people"]), {"file": xlsx([["Name", "Role", "KL ID"]])})
     assert response.status_code == 403
 
 

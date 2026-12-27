@@ -16,7 +16,7 @@ from access.services import give_job
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import Room, Team, TeamMember, TeamRules, clean_team_name
+from .models import Room, Team, TeamMember, TeamRules, clean_room_code, clean_team_name, parse_room_code
 from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, rules_of, size_limits
 
 
@@ -82,7 +82,7 @@ def join(registration, team, *, may_lead=True, extra=None) -> Team | None:
             member.extra = {**member.extra, **extra}
             member.save(update_fields=["extra"])
         return None
-    left = leave(registration)
+    left = _take_out(member) if member else None
     leads = may_lead and not team.members.filter(is_leader=True).exists()
     try:
         with transaction.atomic():
@@ -97,8 +97,10 @@ def join(registration, team, *, may_lead=True, extra=None) -> Team | None:
 def leave(registration) -> Team | None:
     """Take someone out of their team, and say which one it was, if any."""
     member = membership_of(registration)
-    if member is None:
-        return None
+    return _take_out(member) if member else None
+
+
+def _take_out(member) -> Team:
     member.delete()
     longest_there = member.team.members.order_by("pk").first()
     if member.is_leader and longest_there:
@@ -210,9 +212,17 @@ def save_room(room) -> Room:
     return room
 
 
+def room_called(event, name) -> Room | None:
+    """The room with this number at an event, made if there is none. None when nothing is typed."""
+    name = clean_room_code(name) if parse_room_code(name) else " ".join((name or "").split())
+    if not name:
+        return None
+    return Room.objects.filter(event=event, name__iexact=name).first() or Room.objects.create(event=event, name=name)
+
+
 @transaction.atomic
 def move_to_room(teams, room) -> None:
-    """Put these teams in one room, or in none. Whether they fit there is asked first (hackathon.rooms.why_not_move)."""
+    """Put these teams in one room, or in none. Whether they fit there is asked first (judging.rooms.why_not_move)."""
     Team.objects.filter(pk__in=[team.pk for team in teams]).update(room=room)
 
 

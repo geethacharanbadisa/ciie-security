@@ -8,11 +8,12 @@ from django.urls import reverse
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from hackathon.imports import kinds_for, targets
-from hackathon.models import ImportUpload
 from registrations.services import register
 from teams.models import Team, TeamMember
 from tests.excel import xlsx
+from uploads.columns import targets
+from uploads.kinds import kinds_for
+from uploads.models import ImportUpload
 
 pytestmark = pytest.mark.django_db
 Job = EventJob.Job
@@ -107,7 +108,7 @@ def test_only_the_columns_that_an_event_needs(run):
 
 def test_a_sheet_for_something_else_is_refused(run, client, admin_user):
     session = run("session")
-    upload = lambda kind: client.post(reverse("hackathon_upload", args=[session.slug, kind]), {"file": xlsx([["Name"]])})  # noqa: E731
+    upload = lambda kind: client.post(reverse("upload_file", args=[session.slug, kind]), {"file": xlsx([["Name"]])})  # noqa: E731
     assert upload("teams").status_code == 404 and upload("rooms").status_code == 404
     assert upload("people").status_code == 403  # there is such a sheet, for admins
     client.force_login(admin_user)
@@ -118,9 +119,9 @@ def test_a_sheet_for_something_else_is_refused(run, client, admin_user):
 def test_a_sheet_of_teams_with_a_column_for_rooms(run, client):
     """An ideathon leaves the rooms out, and takes the rest."""
     event = run("ideathon")
-    page = client.get(reverse("hackathon_import_start", args=[event.slug])).content.decode()
+    page = client.get(reverse("upload_start", args=[event.slug])).content.decode()
     assert "Teams (one row per team, with its members)" in page and "Rooms" not in page and "Judges (one row per person)" in page
-    step = client.post(reverse("hackathon_upload", args=[event.slug, "teams"]), {"file": xlsx([
+    step = client.post(reverse("upload_file", args=[event.slug, "teams"]), {"file": xlsx([
         ["Team name", "Room", "Member 1 name", "Member 1 email", "Member 2 name", "Member 2 email"],
         ["Rocket", "L502", "Asha Rao", "asha@example.com", "Ravi Kumar", "ravi@example.com"]])})["Location"]
     check = client.post(step, {"action": "check"}).content.decode()
@@ -132,7 +133,7 @@ def test_a_sheet_of_teams_with_a_column_for_rooms(run, client):
 
 def test_a_session_takes_its_people_from_a_sheet(run, client):
     event = run("session")
-    step = client.post(reverse("hackathon_upload", args=[event.slug, "students"]), {"file": xlsx([
+    step = client.post(reverse("upload_file", args=[event.slug, "students"]), {"file": xlsx([
         ["Name", "KL ID", "Team name"], ["Asha Rao", "2300000911", "Rocket"], ["Ravi Kumar", "2300000912", ""]])})["Location"]
     assert "Form teams by" not in client.get(step).content.decode()
     client.post(step, {"action": "check"}), client.post(step, {"action": "import"})

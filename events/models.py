@@ -9,6 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from ops.models import SiteSettings
+
 from .blocks import BLOCKS
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
@@ -260,8 +262,6 @@ class Event(models.Model):
 
     def registration_state(self, site=None) -> tuple[bool, str]:
         """Whether registration is open now, and if not, why (for the page)."""
-        from ops.models import SiteSettings
-
         now = timezone.now()
         if self.status == self.Status.CANCELLED:
             return False, "This event was cancelled."

@@ -66,6 +66,8 @@ def register(
                 existing = (
                     Registration.objects.select_for_update().filter(event=event, person=person).first()
                 )
+                if existing:
+                    existing.event, existing.person = event, person  # the same ones, so nobody has to fetch them again
                 if existing and existing.is_confirmed:
                     return existing, False
                 if takes_seat:

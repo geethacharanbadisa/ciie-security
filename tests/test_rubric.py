@@ -217,7 +217,7 @@ def test_only_advanced_teams_reach_the_next_round(client, setup, admin_user, mak
     page = client.get(reverse("judge_teams", args=[event.slug])).content.decode()
     assert reverse("judge_sheet", args=[stale.pk]) not in page
     # The floor list for round 2 leaves Beta out.
-    from hackathon.rooms import floors
+    from hackathon.by_floor import floors
 
     data, _ = floors(event, round2)
     names = [t["team"].name for _, rooms in data for r in rooms for t in r["teams"]]

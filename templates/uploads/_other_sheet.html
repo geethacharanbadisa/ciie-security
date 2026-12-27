@@ -1,0 +1,9 @@
+{# A file can hold more sheets than one, and other rows over the names of the columns. #}
+<details class="panel share-out mb-4"{% if sheets|length > 1 or upload.header_row or errors %} open{% endif %}>
+  <summary><h2 class="panel-title d-inline">Another sheet, or the names are in another row?</h2></summary>
+  <form method="post" class="d-flex flex-wrap align-items-end gap-2">{% csrf_token %}<input type="hidden" name="action" value="sheet">
+    <div><label class="form-label" for="up-sheet">Sheet</label><select id="up-sheet" name="sheet" class="form-select">{% for name in sheets %}<option value="{{ name }}"{% if name == upload.sheet_name or not upload.sheet_name and forloop.first %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+    <div><label class="form-label" for="up-row">Column names are in row</label><input id="up-row" name="header_row" type="number" min="0" class="form-control" style="max-width:8rem" value="{{ upload.header_row|default:'' }}" placeholder="first row"></div>
+    <button class="btn btn-quiet" type="submit">Use this sheet</button>
+  </form>
+</details>

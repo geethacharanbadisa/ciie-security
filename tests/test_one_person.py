@@ -4,13 +4,12 @@ import pytest
 from django.urls import reverse
 
 from access.services import give_job
-from hackathon import services
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Team, TeamMember
 from tests.signing_up import new_team
-from tests.excel import xlsx
+from tests.excel import bring_in, xlsx
 from tests.test_team_import import choose, upload
 
 ID, KL_EMAIL, GMAIL = "2300012345", "2300012345@kluniversity.in", "asha@gmail.com"
@@ -32,17 +31,17 @@ def hack(make_event):
 
 
 def student_sheet(client, hack, kl_id, email):
-    report = services.import_students(hack, xlsx([["Name", "KL ID", "Email"], ["As Typed", kl_id, email]]))
+    report = bring_in(hack, "students", xlsx([["Name", "KL ID", "Email"], ["As Typed", kl_id, email]]))
     assert report.problems == [] and report.created == 1
 
 
 def team_sheet(client, hack, kl_id, email):
-    report = services.import_teams(hack, xlsx([["Team", "Member 1 name", "Member 1 KL ID", "Member 1 email"], ["Rocket", "As Typed", kl_id, email]]))
+    report = bring_in(hack, "teams", xlsx([["Team", "Member 1 name", "Member 1 KL ID", "Member 1 email"], ["Rocket", "As Typed", kl_id, email]]))
     assert report.problems == [] and TeamMember.objects.filter(team__name="Rocket").exists()
 
 
 def volunteer_sheet(client, hack, kl_id, email):
-    report = services.import_people(hack, xlsx([["Name", "Role", "KL ID", "Email"], ["As Typed", "Volunteer", kl_id, email]]))
+    report = bring_in(hack, "people", xlsx([["Name", "Role", "KL ID", "Email"], ["As Typed", "Volunteer", kl_id, email]]))
     assert report.problems == [] and report.created == 1
 
 
@@ -127,10 +126,11 @@ def test_the_team_form_never_names_the_people_behind_an_id_or_email(client, hack
 def test_a_faculty_member_already_here_is_used_again_by_a_sheet(hack, make_person, employee_id, email):
     kavya = make_person(**FACULTY)
     before = Person.objects.count()
-    report = services.import_faculty(hack, xlsx([["Name", "Employee ID", "Email"], ["As Typed", employee_id, email]]))
-    assert report.problems == [] and hack.jobs.judges().get().person == kavya
-    if employee_id:  # the sheet of organisers and volunteers always needs one
-        report = services.import_people(hack, xlsx([["Name", "Role", "Employee ID", "Email"], ["As Typed", "Organiser", employee_id, email]]))
+    if email:  # a sheet of faculty needs one in every row
+        report = bring_in(hack, "faculty", xlsx([["Name", "Employee ID", "Email"], ["As Typed", employee_id, email]]))
+        assert report.problems == [] and hack.jobs.judges().get().person == kavya
+    if employee_id:  # and the sheet of organisers and volunteers needs this
+        report = bring_in(hack, "people", xlsx([["Name", "Role", "Employee ID", "Email"], ["As Typed", "Organiser", employee_id, email]]))
         assert report.problems == [] and hack.jobs.organisers().get().person == kavya
     assert Person.objects.count() == before
 

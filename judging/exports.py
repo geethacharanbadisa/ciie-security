@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from django.utils.text import get_text_list
 
+from details.fields import added_columns
 from events.exports import only_if_filled
 from teams.exports import idea_headings, kl_ids, problem_of
 from teams.models import team_number_order
@@ -21,7 +22,7 @@ def _number(value):
 
 
 def allocations_workbook(event, book) -> None:
-    """One row for each team of each judge, and what looks wrong about that."""
+    """One row for each team of each judge, what looks wrong about that, and the judges and organisers."""
     rows = (
         Assignment.objects.filter(round__event=event)
         .select_related("round", "faculty__person", "team__room")
@@ -42,6 +43,23 @@ def allocations_workbook(event, book) -> None:
     fine = [words for words, is_a_rule in {"every faculty member judges one room per round": event.is_hackathon,
                                            "no mentor judges their own team": event.has("mentors")}.items() if is_a_rule]
     book.add("Warnings", ["Check these"], [[p] for p in problems] or [[f"None: {get_text_list(fine, 'and')}." if fine else "None."]])
+    _staff(event, book)
+
+
+def _staff(event, book) -> None:
+    """The judges and the organisers of an event, with the details that it asks its faculty for."""
+    added_headings, added_cells = added_columns(event, "faculty")
+    rows = [
+        [job.person.display_name, job.person.email or "", job.person.employee_id, job.person.branch, "Faculty", job.assignments.count(),
+         *added_cells(job.person_id)]
+        for job in event.jobs.judges().select_related("person").prefetch_related("assignments")
+    ] + [
+        [job.person.display_name, job.person.email or "", job.person.employee_id or job.person.student_id, job.person.branch,
+         f"Organiser ({job.person.get_kind_display()})", ""]
+        for job in event.jobs.organisers().select_related("person")
+    ]
+    book.add("Faculty and organisers", ["Name", "Email", "Employee or KL ID", "Department", "Role", "Teams to judge", *added_headings], rows,
+             text_columns=["Employee or KL ID"])
 
 
 def _so_far(sheets) -> str:

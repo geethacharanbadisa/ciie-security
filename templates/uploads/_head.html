@@ -1,0 +1,9 @@
+{# The heading of a page of an upload. step: which of the four pages it is; title. #}
+{% include "ui/steps.html" with now=step of=4 %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ kind.name }} from Excel</span>
+    <h1 class="heading-3">{{ title }}</h1>
+    <p class="text-break">{{ upload.filename }}</p>
+  </div>
+</header>

@@ -13,7 +13,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
     <h1 class="heading-3">Who marks which team</h1>
     <p>A judge sees and marks only the teams that are given to them here.</p>
   </div>
-  {% if form and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
+  {% if form and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
 </header>
 {% letter_hint "marks" %}
 

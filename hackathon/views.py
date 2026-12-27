@@ -1,11 +1,12 @@
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
+from math import ceil
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,26 +20,27 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, requests_to_answer
 from access.services import give_job
 from details.fields import details_of
-from details.services import add_field
 from events.models import Event
 from judging import allocation, rubric, services as marking
 from judging.models import Assignment, Round
+from judging.rooms import put_in_room, why_not_move
 from judging.selectors import rounds_for_students
+from mailer.models import OutboxEmail
 from people.finder import clean_id, find
 from registrations.models import Registration
-from spreadsheets.reading import NotExcel, column_letter, sheet_names
+from registrations.notify import send_invite
 from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
 from teams.selectors import locked_reason, own_place, size_limits, teams_to_mentor, work_of
 from teams.signup import bring_teammate, create_team
 from times.selectors import next_time, times_of, times_of_each
+from uploads.forms import UploadForm
 
-from . import imports, services
+from . import services
 from .day_views import RandomForm
 from .exports import credentials_file
-from .forms import AllocateForm, CredentialsForm, MoveTeamForm, UploadForm
-from .samples import sample_file
+from .forms import AllocateForm, CredentialsForm, MoveTeamForm
 
 # --- Admins and organisers ------------------------------------------------------
 
@@ -104,212 +106,6 @@ def dashboard(request, slug):
 
 @login_required
 @require_POST
-def upload(request, slug, kind):
-    """Step 1: keep the uploaded file, then go to the column-matching step."""
-    from .models import ImportUpload
-
-    event = event_for(request.user, slug, block="excel")
-    _import_allowed(request, event, kind)
-    form = UploadForm(request.POST, request.FILES)
-    if not form.is_valid():
-        messages.error(request, " ".join(form.errors.get("file", ["Choose a file."])))
-        return redirect(request.META.get("HTTP_REFERER") or reverse_lazy_dashboard(slug))
-    content = form.cleaned_data["file"].read()
-    try:
-        sheet_names(content)
-    except NotExcel as exc:
-        messages.error(request, str(exc))
-        return redirect("hackathon_dashboard", slug)
-    item = ImportUpload.objects.create(event=event, kind=kind, user=request.user, filename=form.cleaned_data["file"].name, content=content)
-    return redirect("hackathon_import", slug, item.pk)
-
-
-def reverse_lazy_dashboard(slug):
-    from django.urls import reverse
-
-    return reverse("hackathon_dashboard", args=[slug])
-
-
-def _import_allowed(request, event, kind):
-    must(request.user, "import", event)
-    if kind not in imports.kinds_for(event, admin=True):
-        raise Http404
-    if kind not in imports.kinds_for(event, admin=is_admin(request.user)):
-        raise PermissionDenied
-
-
-@never_cache
-@login_required
-def import_start(request, slug):
-    """"Import from Excel": choose what the file holds, then upload it."""
-    event = event_for(request.user, slug, "import", "excel")
-    if request.method == "POST":
-        return upload(request, slug, request.POST.get("kind", ""))
-    return render(request, "hackathon/import_start.html", {
-        "event": event, "kinds": imports.kinds_for(event, admin=is_admin(request.user)).items(), "chosen": request.GET.get("kind", "students"),
-        "upload_form": UploadForm(), "largest_team": size_limits(event)[1],
-    })
-
-
-@never_cache
-@login_required
-def import_step(request, slug, pk):
-    """Steps 2 to 4: say what each Excel column is, check every row, then import the valid rows."""
-    from .models import ImportUpload
-
-    event = event_for(request.user, slug, block="excel")
-    item = get_object_or_404(ImportUpload, pk=pk, event=event)
-    _import_allowed(request, event, item.kind)
-    words = imports.sheet_words(event, item.kind)
-    if item.imported_at:
-        return render(request, "hackathon/import_steps.html", {"event": event, "item": item, "title": words.name, "step": 4, "result": item.result})
-    action = request.POST.get("action") if request.method == "POST" else None
-    if action == "sheet":
-        item.sheet_name = request.POST.get("sheet", "")
-        raw = request.POST.get("header_row", "")
-        item.header_row = int(raw) if raw.isdigit() else 0
-        item.mapping = {}
-        item.save(update_fields=["sheet_name", "header_row", "mapping"])
-        return redirect("hackathon_import", slug, item.pk)
-    headers, rows, numbers = imports.read_item(item)
-    can_fields = can(request.user, "manage_fields", event) and item.kind in imports.NEW_FIELD_FOR
-    targets_ = imports.targets(event, item.kind, request.user)
-    mapping = item.mapping or imports.auto_match(headers, targets_, imports.saved_mapping(event, item.kind))
-    mapping = {t.key: mapping.get(t.key) for t in targets_}
-    twice = []
-    if request.method == "POST" and any(k.startswith("col_") for k in request.POST):
-        chosen = {}
-        for i, header in enumerate(headers):
-            value = request.POST.get(f"col_{i}", "")
-            if value == "__new__" and can_fields:
-                value = f"f:{add_field(event, imports.NEW_FIELD_FOR[item.kind], header).key}"
-            if value:
-                chosen.setdefault(value, []).append(i)
-        targets_ = imports.targets(event, item.kind, request.user)  # may include a field just added
-        known = {t.key: t for t in targets_}
-        mapping = {t.key: None for t in targets_}
-        for key, cols in chosen.items():
-            if key not in known:
-                continue
-            mapping[key] = cols[0]
-            if len(cols) > 1:
-                letters = " and ".join(map(column_letter, cols))
-                twice.append(f"Columns {letters} are both used as \"{known[key].label}\". Use each field once.")
-        item.mapping = mapping
-        item.save(update_fields=["mapping"])
-    elif request.method == "POST" and any(k.startswith("map_") for k in request.POST):  # field-first form, still accepted
-        for t in targets_:
-            raw = request.POST.get(f"map_{t.key}", "")
-            mapping[t.key] = int(raw) if raw.isdigit() and int(raw) < len(headers) else None
-        item.mapping = mapping
-        item.save(update_fields=["mapping"])
-    if request.method == "POST" and any(k.startswith("const_key_") for k in request.POST):
-        known = {t.key for t in targets_}
-        constants = {}
-        for i in range(3):
-            key, value = request.POST.get(f"const_key_{i}", ""), request.POST.get(f"const_val_{i}", "").strip()
-            if key in known and value and mapping.get(key) is None:
-                constants[key] = value
-        item.constants = constants
-        item.save(update_fields=["constants"])
-    if request.method == "POST" and item.kind == "students" and request.POST.get("team_mode") in services.TEAM_MODES:
-        item.options = {**item.options, "team_mode": request.POST["team_mode"]}
-        item.save(update_fields=["options"])
-    from . import bulk
-
-    can_replace = item.kind in bulk.REPLACE_KINDS and can(request.user, bulk.replace_right(item.kind), event)
-    if request.method == "POST" and request.POST.get("old_list") in ("add", "replace"):
-        item.options = {**item.options, "replace": can_replace and request.POST["old_list"] == "replace"}
-        item.save(update_fields=["options"])
-    if item.options.get("replace") and not can_replace:
-        raise PermissionDenied
-    c_headers, c_rows, c_mapping = imports.with_constants(headers, rows, mapping, item.constants)
-    mode = imports.team_mode(c_mapping, item.options) if item.kind == "students" else ""
-    no_team = imports.no_team_rows(c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else []
-    teams_preview = imports.team_preview(event, c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else {}
-    leaving = imports.leaving_a_team(event, no_team)
-    errors, warnings = imports.sheet_checks(c_headers, c_rows, c_mapping, targets_, item.kind, item.options.get("team_mode", ""))
-    warnings += teams_preview.get("warnings", [])
-    if leaving and len(no_team) == len(rows):
-        column = headers[mapping[services.team_column_for(mode)]]
-        warnings.insert(0, f"The column \"{column}\" is empty, so {leaving} of these people would be taken out of the team they are in. "
-                           f"To leave every team as it is, choose \"Skip this column\" for it.")
-    errors = twice + errors
-    problems, notes, step, new_people, replace_plan = None, [], 2, 0, None
-    if action in ("check", "import") and not errors and imports.replacing(item.kind, item.options):
-        replace_plan = bulk.replace_plan(event, item.kind, bulk.sheet_keys(item.kind, c_headers, c_rows, c_mapping))
-    if action == "import" and replace_plan and replace_plan.remove and request.POST.get("confirm_replace") != "1":
-        messages.error(request, "Tick the box to confirm removing the old rows that aren't in this sheet.")
-        action = "check"
-    if action in ("check", "import") and not errors:
-        checked = imports.row_checks(event, item.kind, c_headers, c_rows, c_mapping, targets_, options=item.options)
-        found, new_people = checked.problems, checked.new_here
-        problems = {numbers[line - 2]: imports.real_rows(msgs, numbers) for line, msgs in found.items() if 0 <= line - 2 < len(numbers)}
-        notes = [note for note in imports.real_rows(checked.notes, numbers) if note not in warnings]
-        step = 3
-        if action == "import":
-            valid = {line for line in range(2, len(rows) + 2) if line not in found}
-            with transaction.atomic():
-                report = imports.run_import(item, mapping, valid, request.user)
-                emailed = 0
-                if request.POST.get("email_new") == "1":
-                    from registrations.models import Registration as Reg
-                    from registrations.notify import notify_added
-
-                    for registration in Reg.objects.filter(pk__in=set(report.added)).select_related("person", "event"):
-                        emailed += notify_added(registration)
-            skipped = {str(line): msgs for line, msgs in problems.items()}
-            for message in imports.real_rows(report.problems, numbers):  # anything refused at the last moment
-                line = message.split(":")[0].split(",")[0].replace("Row ", "")
-                if line.isdigit():
-                    skipped.setdefault(line, []).append(message)
-            summary = report.summary(words.adds)
-            if report.removed:
-                summary += f" {len(report.removed)} removed (not in the new sheet)."
-            item.result = {"summary": summary, "added": report.created, "updated": report.updated, "emailed": emailed,
-                           "skipped": skipped, "warnings": imports.real_rows(report.warnings, numbers),
-                           "removed": report.removed, "kept": report.kept}
-            item.imported_at = timezone.now()
-            item.save(update_fields=["result", "imported_at"])
-            imports.remember(event, item.kind, headers, {k: v for k, v in mapping.items() if v is not None and v < len(headers)})
-            return redirect("hackathon_import", slug, item.pk)
-    return render(request, "hackathon/import_steps.html", {
-        "event": event, "item": item, "title": words.name, "step": step, "targets": targets_,
-        "columns": imports.columns_view(headers, rows, mapping), "sheets": sheet_names(item.content),
-        "unmapped": [t for t in targets_ if mapping.get(t.key) is None],
-        "constant_rows": (list(item.constants.items()) + [("", "")] * 3)[:3],
-        "errors": errors, "warnings": warnings, "problems": sorted((problems or {}).items()), "notes": notes,
-        "valid_count": len(rows) - len(problems or {}), "row_count": len(rows), "can_fields": can_fields, "new_people": new_people,
-        "can_define_fields": can(request.user, "manage_fields", event),
-        "no_team": no_team, "leaving": leaving, "team_mode": mode, "team_modes": services.TEAM_MODES.items(),
-        "team_summary": teams_preview.get("summary", ""), "can_replace": can_replace, "replacing": imports.replacing(item.kind, item.options),
-        "replace_remove": [bulk._label(r) for r in replace_plan.remove] if replace_plan else [],
-        "replace_who": words.who[len(replace_plan.remove) != 1] if replace_plan else "",
-        "replace_keep": [(bulk._label(r), why) for r, why in replace_plan.keep] if replace_plan else [],
-    })
-
-
-@login_required
-def import_skipped(request, slug, pk):
-    from .models import ImportUpload
-
-    event = event_for(request.user, slug, block="excel")
-    item = get_object_or_404(ImportUpload, pk=pk, event=event, imported_at__isnull=False)
-    _import_allowed(request, event, item.kind)
-    return download(f"{event.slug}-{item.kind}-skipped-rows.xlsx", imports.skipped_rows(item))
-
-
-@login_required
-def template(request, slug, kind):
-    """The sample of a sheet: its columns, an example, and what goes in them."""
-    event = event_for(request.user, slug, block="excel")
-    if kind not in imports.kinds_for(event, admin=True):
-        raise Http404
-    return download(*sample_file(event, kind))
-
-
-@login_required
-@require_POST
 def allocate(request, slug):
     event = event_for(request.user, slug, "edit_allocations", "judges")
     form = AllocateForm(request.POST, event=event)
@@ -368,15 +164,13 @@ def move_team(request, slug, pk):
     must(request.user, "edit_teams", event)
     form = MoveTeamForm(request.POST, event=event)
     if form.is_valid():
-        from .rooms import why_not_move
-
         room = form.cleaned_data["room"]
         problems = why_not_move([team], room) if room and room.pk != team.room_id else []
         if problems:
             for p in problems:
                 messages.error(request, f"{team.name} not moved: {p}")
             return redirect("hackathon_dashboard", slug)
-        services.set_team_room(team, room)
+        put_in_room(team, room)
         messages.success(request, f"{team.name} is now in {room.name if room else 'no room'}.")
     return redirect("hackathon_dashboard", slug)
 
@@ -546,8 +340,6 @@ def _invite_event(request, slug):
 
 def _invite_status(event):
     """{registration id: (attempts, latest status)} from the invite emails in the outbox."""
-    from mailer.models import OutboxEmail
-
     status = {}
     for key, state in OutboxEmail.objects.filter(dedupe_key__startswith=f"invite-{event.pk}-").order_by("created_at").values_list("dedupe_key", "status"):
         _, _, reg_id, attempt = key.split("-")
@@ -559,13 +351,6 @@ def _invite_status(event):
 @login_required
 def invites(request, slug):
     """Preview, then email every participant that they can sign in. Never sends twice without a confirm."""
-    import math
-
-    from django.conf import settings as conf
-
-    from mailer.models import OutboxEmail
-    from registrations.notify import send_invite
-
     event = _invite_event(request, slug)
     regs = list(Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
                 .select_related("person", "team_membership__team__room", "team_membership__team__mentor").order_by("person__full_name"))
@@ -600,12 +385,12 @@ def invites(request, slug):
     states = [status[r.pk][1] for r in regs if r.pk in status]
     progress = {"queued": states.count(OutboxEmail.Status.QUEUED) + states.count("sending"), "sent": states.count(OutboxEmail.Status.SENT),
                 "failed": states.count(OutboxEmail.Status.FAILED), "never": sum(1 for r in regs if r.pk not in status)}
-    rate = max(1, conf.MAIL_RATE_PER_MINUTE)
+    rate = max(1, settings.MAIL_RATE_PER_MINUTE)
     return render(request, "hackathon/invites.html", {
         "event": event, "regs": regs, "status": status, "counts": counts, "progress": progress,
         "allocated": Assignment.objects.filter(round__event=event).exists(),
         "rounds_set": event.rounds.exclude(opens_at=None).exists(),
-        "minutes": math.ceil(max(progress["never"], 1) / rate), "rate": rate,
+        "minutes": ceil(max(progress["never"], 1) / rate), "rate": rate,
         "rows": [(r, status.get(r.pk)) for r in regs],
     })
 

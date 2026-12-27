@@ -11,9 +11,9 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import give_job
 from events.models import Event, EventKind, Question
-from hackathon import rooms as room_tools, services
 from judging.allocation import set_volunteer_rooms, share_out
 from judging.models import Criterion, Round
+from judging.rooms import apply_plan
 from people.accounts import Level, give_level
 from people.models import Person
 from people.services import issue_temp_password
@@ -21,7 +21,7 @@ from registrations.models import Registration
 from registrations.services import register
 from teams.models import Team
 from teams.selectors import membership_of
-from teams.services import join, set_mentor
+from teams.services import join, room_called, set_mentor
 
 
 class Command(BaseCommand):
@@ -139,8 +139,8 @@ class Command(BaseCommand):
         )
         give_job(event, sita, EventJob.Job.ORGANISER)
 
-        lab1, lab2 = services.get_room(event, "R206"), services.get_room(event, "R207")
-        s101 = services.get_room(event, "S101")
+        lab1, lab2 = room_called(event, "R206"), room_called(event, "R207")
+        s101 = room_called(event, "S101")
         for room, capacity in ((lab1, 4), (lab2, 4), (s101, 3)):
             room.capacity = room.capacity or capacity
             room.save()
@@ -181,7 +181,7 @@ class Command(BaseCommand):
         if not round1.assignments.exists():
             share_out([round1], 1, in_groups=True)
         try:
-            room_tools.apply_plan(round1)
+            apply_plan(round1)
         except Exception as exc:  # noqa: BLE001 - show it, the demo still works
             self.stdout.write(f"  rooms not assigned: {exc}")
         volunteer_person = Person.objects.filter(email="volunteer@example.com").first() or Person.objects.create_user(

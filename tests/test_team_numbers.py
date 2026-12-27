@@ -74,7 +74,7 @@ def hack(make_event):
 
 
 def start(client, event, file):
-    response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": "students", "file": file})
+    response = client.post(reverse("upload_start", args=[event.slug]), {"kind": "students", "file": file})
     assert response.status_code == 302, response.content[:500]
     return response["Location"]
 

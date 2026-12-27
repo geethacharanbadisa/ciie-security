@@ -77,11 +77,11 @@ def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:
 def find_team(event, name) -> Team | None:
     """The team with this name at this event, ignoring case and extra spaces, as the database compares them."""
     name = clean_team_name(name)
-    return Team.objects.filter(event=event, name__iexact=name).first() if name else None
+    return event.teams.filter(name__iexact=name).first() if name else None
 
 
 def membership_of(registration) -> TeamMember | None:
-    return TeamMember.objects.filter(registration=registration).select_related("team").first()
+    return TeamMember.objects.filter(registration=registration).select_related("team").order_by("pk").first()
 
 
 def who_speaks_for(teams):
