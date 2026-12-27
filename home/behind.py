@@ -6,7 +6,7 @@ from datetime import timedelta
 from django.urls import reverse
 from django.utils import timezone
 
-from certificates.selectors import events_with_one_for
+from certificates.selectors import events_with_one_for, is_to_come
 from events.models import Event
 from feedback.selectors import closes_at, still_to_say
 from registrations.models import Registration
@@ -25,6 +25,10 @@ class Behind:
     place: Registration | None = None
     cards: list[Card] = field(default_factory=list)  # what they did there, to look back at
     has_certificate: bool = False
+
+    @property
+    def certificate_is_to_come(self) -> bool:
+        return self.place is not None and is_to_come(self.place)
 
 
 def certificates_of(person) -> list[Event]:

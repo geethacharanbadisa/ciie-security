@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import give_job
+from events.blocks import BLOCKS
 from events.models import Event
 from mailer.models import OutboxEmail
 from people.models import Person
@@ -84,6 +86,12 @@ def event(make_event, organiser):
     event = make_event()
     give_job(event, organiser, "organiser")
     return event
+
+
+@pytest.fixture
+def certificates_are_ready(monkeypatch):
+    """The website makes certificates, and doesn't say "Coming soon" any more."""
+    monkeypatch.setitem(BLOCKS, "certificates", replace(BLOCKS["certificates"], ready=True))
 
 
 @pytest.fixture

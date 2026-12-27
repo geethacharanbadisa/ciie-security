@@ -47,7 +47,8 @@ class EventQuerySet(models.QuerySet):
         return self.filter(status=Event.Status.PUBLISHED, is_practice=False)
 
     def with_block(self, name):
-        return self.filter(blocks__contains=[name])
+        """The events that have this block, if it is ready."""
+        return self.filter(blocks__contains=[name]) if BLOCKS[name].ready else self.none()
 
     def waiting(self):
         """The events that an organiser wants to publish, and that an admin has to look at first."""
@@ -306,10 +307,14 @@ class Event(models.Model):
         return self.questions.filter(is_hidden=False) if self.has("questions") else self.questions.none()
 
     def has(self, block: str) -> bool:
-        """Whether this event has that block (events/blocks.py)."""
+        """Whether this event has that block (events/blocks.py), and the block is ready."""
         if block not in BLOCKS:
             raise ValueError(f"No such block: {block}")
-        return block in self.blocks
+        return block in self.blocks and BLOCKS[block].ready
+
+    def waits_for(self, block: str) -> bool:
+        """Whether this event has that block, and the block isn't ready yet."""
+        return block in self.blocks and not BLOCKS[block].ready
 
     @property
     def has_name_lists(self) -> bool:

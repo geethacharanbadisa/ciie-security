@@ -1,5 +1,6 @@
 {% comment %}What stands in the ticket on an event's page once the event is over or cancelled, for someone who had a place. registration; asks: they can
-still say how it was; has_certificate; somebody_came: the list of who came was used. questions: those of sign-up.{% endcomment %}
+still say how it was; has_certificate; certificate_is_to_come: the website doesn't make certificates yet; somebody_came: the list of who came was
+used. questions: those of sign-up.{% endcomment %}
 <div class="t-top">
   {% if event.status == "cancelled" %}
     <span class="tag">You had a place</span>
@@ -15,8 +16,9 @@ still say how it was; has_certificate; somebody_came: the list of who came was u
 <div class="t-perf" aria-hidden="true"></div>
 <div class="t-bottom d-grid gap-2">
   {% if asks %}<a class="btn btn-primary btn-lg" href="{% url 'say_how_it_was' event.slug %}?next={{ request.path }}">{% include "ui/icon.html" with name="star" %}Say how it was</a>{% endif %}
-  {% if has_certificate %}<a class="btn {% if asks %}btn-quiet{% else %}btn-primary{% endif %} btn-lg" href="{% url 'own_certificate' event.slug %}">{% include "ui/icon.html" with name="certificate" %}My certificate</a>{% endif %}
+  {% if has_certificate %}<a class="btn {% if asks %}btn-quiet{% else %}btn-primary{% endif %} btn-lg" href="{% url 'own_certificate' event.slug %}">{% include "ui/icon.html" with name="certificate" %}My certificate</a>
+  {% elif certificate_is_to_come %}<p class="d-flex align-items-center gap-2 mb-0 body-5">{% include "ui/icon.html" with name="certificate" %}Your certificate: coming soon</p>{% endif %}
   {% if "teams" in event.blocks %}{% include "registrations/_home_button.html" with look="btn-quiet btn-lg" %}
-  {% elif not asks and not has_certificate %}<p class="mb-0 body-5">{{ event.starts_at|date:"D j M Y" }}{% if event.venue %}, {{ event.venue }}{% endif %}</p>{% endif %}
+  {% elif not asks and not has_certificate and not certificate_is_to_come %}<p class="mb-0 body-5">{{ event.starts_at|date:"D j M Y" }}{% if event.venue %}, {{ event.venue }}{% endif %}</p>{% endif %}
   {% if questions %}<p class="small text-center mt-1 mb-0"><a href="{% url 'my_answers' event.slug %}">Your answers from sign-up</a></p>{% endif %}
 </div>

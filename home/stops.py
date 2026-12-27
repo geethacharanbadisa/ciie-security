@@ -316,7 +316,11 @@ def _winners(event, rights) -> Stop | None:
 
 
 def _certificates(event, rights) -> Stop | None:
-    if not event.has("certificates") or not rights.can("edit_event"):
+    if not rights.can("edit_event"):
+        return None
+    if event.waits_for("certificates"):
+        return Stop("Certificates", "certificate", "Coming soon.")
+    if not event.has("certificates"):
         return None
     stop = Stop("Certificates", "certificate", "Everyone who comes gets one, once you give them out.", _to("event_certificates", event),
                 "See the certificates")

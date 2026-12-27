@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from access.parts import RUN_EVENT
 from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
-from certificates.selectors import events_with_one_for
+from certificates.selectors import events_with_one_for, is_to_come
 from feedback.selectors import still_to_say
 from registrations.answers import unanswered
 from registrations.models import Registration
@@ -59,13 +59,13 @@ def event_list(request):
     return render(request, "events/list.html", {"events": events[:60], "tab": tab, "q": query, "my_events": mine})
 
 
-def _after_it(person, event) -> dict:
+def _after_it(person, event, registration) -> dict:
     """What someone finds on the page of an event once it is over."""
     if not (event.is_over and person.is_authenticated):
         return {}
     return {
         "asks": still_to_say(person).filter(event=event).exists(), "has_certificate": events_with_one_for(person).filter(pk=event.pk).exists(),
-        "somebody_came": places(event).who_came().exists(),
+        "certificate_is_to_come": registration is not None and is_to_come(registration), "somebody_came": places(event).who_came().exists(),
     }
 
 
@@ -94,7 +94,7 @@ def event_detail(request, slug):
             "prizes": prizes(event, only_shown=True),
             "team_rules": rules_of(event) if event.has("teams") else None,
             "problems": problems_of(event) if event.has("problems") and problems_are_out(event) else [],
-            **_after_it(request.user, event),
+            **_after_it(request.user, event, registration),
         },
     )
 

@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import Rights
 from access.selectors import event_for, events_where
+from events.blocks import BLOCKS
 from events.models import Event
 from feedback.selectors import still_to_say
 from people.decorators import profile_required
@@ -172,9 +173,16 @@ def _find(code) -> tuple[Certificate | None, Award | None]:
     return certificate, award if award and not why_no_name(award.person) else None
 
 
+def _must_be_ready() -> None:
+    """Refuses the page until the website makes certificates."""
+    if not BLOCKS[BLOCK].ready:
+        raise Http404
+
+
 @never_cache
 def check(request, code=""):
     """Whether a certificate is real. The QR code on each one leads here, and the code under it can be typed too."""
+    _must_be_ready()
     if typed := request.GET.get("code", "").strip():
         return redirect("certificate_check", normalise_pass_code(typed) or slugify(typed) or "none")
     certificate, award = _find(code) if code else (None, None)
@@ -184,6 +192,7 @@ def check(request, code=""):
 
 @never_cache
 def pdf(request, code):
+    _must_be_ready()
     certificate, award = _find(code)
     if not award:
         raise Http404

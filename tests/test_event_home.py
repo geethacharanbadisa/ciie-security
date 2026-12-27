@@ -253,6 +253,7 @@ def test_who_came_says_which_pages_an_event_has(run, organiser, admin_user):
     assert stops(hack, admin_user)["Who came"].url == reverse("classroom_lists", args=[hack.slug])
 
 
+@pytest.mark.usefixtures("certificates_are_ready")
 def test_certificates_wait_for_whoever_gives_them_out(run, organiser, make_person):
     event = run("session")
     registration, _ = register(event=event, person=make_person())

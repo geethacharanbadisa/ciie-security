@@ -114,6 +114,11 @@ def are_out(event) -> bool:
     return rules_of(event).given_at is not None and event.is_over and event.status == Event.Status.PUBLISHED
 
 
+def is_to_come(place) -> bool:
+    """Whoever has this place was there, and gets a certificate once the website makes them."""
+    return place.event.waits_for(BLOCK) and place.event.status == Event.Status.PUBLISHED and place.came
+
+
 def events_with_one_for(person):
     """The events where a certificate waits for this person."""
     out = Event.objects.with_block(BLOCK).filter(status=Event.Status.PUBLISHED, ends_at__lt=timezone.now(), certificate_rules__given_at__isnull=False)

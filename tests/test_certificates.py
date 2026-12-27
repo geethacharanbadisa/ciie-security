@@ -24,7 +24,7 @@ from results.services import choose, hide, show
 from tests.reading import main_words, words
 from tests.ticking import tick_here
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("certificates_are_ready")]
 Job, Reason = EventJob.Job, Certificate.Reason
 
 

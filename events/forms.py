@@ -127,7 +127,8 @@ class BlocksForm(forms.Form):
     def __init__(self, *args, on, **kwargs):
         super().__init__(*args, **kwargs)
         for name, block in BLOCKS.items():
-            self.fields[name] = forms.BooleanField(label=block.label, help_text=block.help, initial=name in on, required=False)
+            help_text = block.help if block.ready else f"{block.help} Coming soon."
+            self.fields[name] = forms.BooleanField(label=block.label, help_text=help_text, initial=name in on, required=False)
 
     def switches(self) -> list:
         return [self[name] for name in BLOCKS]

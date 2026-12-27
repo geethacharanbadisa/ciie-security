@@ -122,6 +122,7 @@ def test_only_events_that_ask_have_these_pages(client, make_event, organiser, se
     assert questions(client, session, asha.person).status_code == 404 and not still_to_say(asha.person).exists()
 
 
+@pytest.mark.usefixtures("certificates_are_ready")
 def test_the_certificate_asks_on_the_way(client, session, asha, organiser):
     give_out(session, by=organiser)
     client.force_login(asha.person)
