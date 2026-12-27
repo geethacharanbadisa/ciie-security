@@ -37,7 +37,7 @@ def emails(request, slug):
     event = _event(request, slug)
     return render(request, "notices/emails.html", {
         "event": event, "drafts": [(notice, group_at(event, notice.to_group)) for notice in event.notices.drafts()], "letters": to_send(event),
-        "by_themselves": by_themselves(event), "went_out": went_out(event)})
+        "by_themselves": by_themselves(event), "went_out": went_out(event), "can": Rights(request.user, event)})
 
 
 # --- A message of their own -------------------------------------------------------------------------

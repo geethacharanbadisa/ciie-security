@@ -302,6 +302,23 @@ def test_only_for_whoever_may_write_emails_at_this_event(pitching, writer, asha,
     assert page_of(admin_user, "event_message", "talk", notice.pk) == 404 and not told()
 
 
+def test_the_emails_about_signing_in_are_found_there_too(pitching, writer, make_event, admin_user, organiser, page_of):
+    """Whoever sees a link may open it. Passwords go out by an admin, and by an organiser who may make them for the judges."""
+    hackathon, session = make_event(kind="hackathon", slug="hack-week"), make_event(kind="session", slug="talk")
+    give_job(hackathon, organiser, Job.ORGANISER, switches={"email_people": True, "make_logins": True})
+    give_job(session, organiser, Job.ORGANISER, switches={"email_people": True})
+    pages = {"how to sign in": ["hackathon_invites"], **{who: ["hackathon_login_details", who] for who in ("students", "faculty", "people")}}
+    for person, slug, links in (
+        (admin_user, "hack-week", ["how to sign in", "students", "faculty", "people"]), (admin_user, "pitch-night", ["students", "faculty", "people"]),
+        (organiser, "hack-week", ["how to sign in", "faculty"]), (writer, "pitch-night", []), (admin_user, "talk", []), (organiser, "talk", []),
+    ):
+        page = page_of(person, "event_emails", slug)
+        assert ("Help with signing in" in page) == bool(links), slug
+        for name, (address, *who) in pages.items():
+            assert (f'href="{reverse(address, args=[slug, *who])}"' in page) == (name in links), (slug, name)
+            assert name not in links or isinstance(page_of(person, address, slug, *who), str), (slug, name)
+
+
 # --- What went out ----------------------------------------------------------------------------------
 
 
