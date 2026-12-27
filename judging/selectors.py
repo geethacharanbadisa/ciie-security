@@ -218,6 +218,7 @@ class Group:
 
     teams: list[Team] = field(default_factory=list)
     judges: list[EventJob] = field(default_factory=list)
+    number: int = 0  # 1 for the first group that has judges, and so on
     stays_together: bool = True  # whether each of these judges marks each of these teams, not counting those who are switched off
 
     @property
@@ -247,6 +248,8 @@ def groups_in(round_, teams=None) -> list[Group]:
         group.teams.sort(key=lambda team: team.name)
         group.judges.sort(key=str)
         group.stays_together = all(len(teams_of[judge]) == group.size for judge in group.judges if judge.is_active)
+    for number, group in enumerate([group for group in groups if group.judges], start=1):
+        group.number = number
     return groups
 
 

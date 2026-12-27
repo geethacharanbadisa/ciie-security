@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.
-groups: [(teams, the judges who mark all of these together)], or everyone under no teams, each with their own. undecided: the round before
-this one, while nobody knows yet who goes on.{% endcomment %}
+groups: [(a group whose judges mark all of its teams together, these judges)], or everyone under none, each with their own teams.
+undecided: the round before this one, while nobody knows yet who goes on.{% endcomment %}
 {% block title %}Who marks which team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -44,16 +44,16 @@ this one, while nobody knows yet who goes on.{% endcomment %}
 {% endif %}
 
 <h2 class="heading-5 mb-3">The judges{% if rounds|length > 1 %} in {{ round.name }}{% endif %} ({{ many }})</h2>
-{% for together, rows in groups %}
-{% if together %}<h3 class="heading-6 mb-1">{% if groups|length > 1 %}Group {{ forloop.counter }}{% else %}All together{% endif %}</h3>
-<p class="caption-2 mb-2">{{ together|length }} team{{ together|length|pluralize }}: {% for team in together %}{% include "judging/_team_and_room.html" %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% for group, rows in groups %}
+{% if group %}<h3 class="heading-6 mb-1">{% if groups|length > 1 %}Group {{ group.number }}{% else %}All together{% endif %}</h3>
+<p class="caption-2 mb-2">{{ group.size }} team{{ group.size|pluralize }}: {% for team in group.teams %}{% include "judging/_team_and_room.html" %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
 {% elif not forloop.first %}<h3 class="heading-6 mb-2">In no group</h3>{% endif %}
 <ul class="reg-list judge-list mb-4">
   {% for row in rows %}{% with judge=row.judge %}
   <li class="reg-row" data-testid="judge">
     <div class="person">
       {% include "access/_person.html" with person=judge.person off=judge.is_active|yesno:",1" %}
-      {% if not together %}<div class="caption-2">{% for sheet in row.sheets %}{% if forloop.first %}{{ row.sheets|length }} team{{ row.sheets|length|pluralize }}: {% endif %}{% include "judging/_team_and_room.html" with team=sheet.team %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="{% if undecided %}text-secondary{% else %}text-danger{% endif %}">No teams yet</span>{% endfor %}</div>{% endif %}
+      {% if not group %}<div class="caption-2">{% for sheet in row.sheets %}{% if forloop.first %}{{ row.sheets|length }} team{{ row.sheets|length|pluralize }}: {% endif %}{% include "judging/_team_and_room.html" with team=sheet.team %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="{% if undecided %}text-secondary{% else %}text-danger{% endif %}">No teams yet</span>{% endfor %}</div>{% endif %}
       {% if row.done %}<div class="caption-2 text-secondary">{{ row.done }} of {{ row.sheets|length }} mark sheets are in</div>{% endif %}
     </div>
     {% if can.edit_allocations %}{% if judge.is_active %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge' event.slug judge.pk %}?round={{ round.pk }}" aria-label="Choose the teams of {{ judge.person.display_name }}">{% if row.sheets %}Change{% else %}Choose teams{% endif %}</a></div>

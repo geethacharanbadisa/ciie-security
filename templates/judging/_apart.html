@@ -1,0 +1,8 @@
+{% comment %}Groups of judges that have no team in common, with what the teams of each got on average: fairness.groups_apart. round.{% endcomment %}
+<div class="alert alert-info" data-testid="apart">
+  <p class="mb-1">{% if apart.0.who %}The judges worked in {{ apart|length }} groups, and no team was marked by more than one of them.{% else %}Every judge marked other teams.{% endif %} So nobody can tell whether better marks come from better teams or from kinder judges.</p>
+  <ul class="mb-0 ps-3">
+    {% for group in apart %}<li><strong>{{ group.name }}</strong>{% if group.who %} ({{ group.who }}){% endif %}: {% if group.average is None %}no marks yet{% else %}{{ group.average|floatformat }} of {{ round.out_of.normalize }} marks on average{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>

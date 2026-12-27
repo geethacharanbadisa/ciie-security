@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% comment %}How the teams of a round did, the best first; a team folds out to the marks of each judge. rows: selectors.standings.
-missing: how many mark sheets are not in. next_round: where teams can go on to; decided: which ones do is chosen already.{% endcomment %}
+missing: how many mark sheets are not in. next_round: where teams can go on to; decided: which ones do is chosen already. compared: how strict
+each judge is (fairness.compare_judges), far: how many of them stand out.{% endcomment %}
 {% block title %}Marks · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -43,6 +44,21 @@ missing: how many mark sheets are not in. next_round: where teams can go on to; 
   </li>
   {% endfor %}
 </ol>
+{% if compared %}
+<details class="form-card share-out mb-4" data-testid="compared"{% if far %} open{% endif %}>
+  <summary><h2 class="heading-5">How strict is each judge?</h2></summary>
+  <p class="text-secondary">Next to the others who marked the same teams. This is only for you to know: it changes no marks.</p>
+  <ul class="names mb-3">
+    {% for one in compared %}
+    <li class="tick is-plain">
+      <span class="tick-name">{{ one.judge }}<small>{% if one.teams %}{{ one.teams }} team{{ one.teams|pluralize }} that others marked too{% else %}Nobody else marked the same teams{% endif %}</small></span>
+      <span class="tick-when">{% if one.more is None %}<small>Too few teams to say</small>{% elif one.is_alike %}About the same{% else %}<strong>{{ one.difference|floatformat }} {% if one.more > 0 %}more{% else %}fewer{% endif %}</strong> <small>of {{ round.out_of.normalize }} marks</small>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if apart %}{% include "judging/_apart.html" %}{% endif %}
+</details>
+{% endif %}
 {% if next_round and can.is_admin %}<a class="btn btn-primary" href="{% url 'event_who_goes_on' event.slug round.pk %}">{% if decided %}Change{% else %}Choose{% endif %} who goes on to {{ next_round.name }}</a>{% endif %}
 {% endblock %}
 {% else %}

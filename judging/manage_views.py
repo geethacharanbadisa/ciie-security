@@ -31,6 +31,7 @@ from teams.models import team_number_order
 from times.selectors import judges_with_two_at_once, queues
 
 from . import allocation, rubric, services
+from .fairness import compare_judges, groups_apart
 from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
 from .models import Assignment, Round
 from .ready_made import lines_to_start_with, usual_lines
@@ -251,19 +252,20 @@ def _judges_of(round_) -> list[JudgeRow]:
 
 
 def _in_groups(round_, rows) -> list[tuple]:
-    """[(teams, the judges who mark all of these together)], with the rest of the judges under no teams at the end. Where the
-    judges don't stay together it is only that: everyone, each with their own teams."""
+    """[(a group whose judges mark all of its teams together, these judges)], with the rest of the judges under None at the end.
+    Where the judges don't stay together it is only that: everyone, each with their own teams."""
     row_of, together, rest = {row.judge: row for row in rows if row.judge.is_active}, [], list(rows)
     for group in groups_in(round_, rubric.eligible_teams(round_)):
         theirs = [row_of[judge] for judge in group.judges if judge in row_of]
         if theirs and not group.stays_together:
-            return [([], rows)]
+            return [(None, rows)]
         if theirs:
-            together.append((sorted(group.teams, key=team_number_order), theirs))
+            group.teams.sort(key=team_number_order)
+            together.append((group, theirs))
             rest = [row for row in rest if row not in theirs]
     if not any(len(theirs) > 1 for _, theirs in together):
-        return [([], rows)]
-    return together + ([([], rest)] if rest else [])
+        return [(None, rows)]
+    return together + ([(None, rest)] if rest else [])
 
 
 def _judges_in(round_) -> str:
@@ -430,8 +432,10 @@ def marks(request, slug):
             **shown, "rows": rows, "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
     round_ = asked or (count or all_rounds or [None])[0]
     rows = standings(round_) if round_ else []
+    compared = compare_judges(round_, rows) if round_ else []
     return render(request, "judging/marks.html", {
         **shown, "round": round_, "rows": rows, "missing": sum(len(row.missing) for row in rows),
+        "compared": compared if len(compared) > 1 else [], "far": sum(one.is_far for one in compared), "apart": groups_apart(round_, rows) if round_ else [],
         "decided": bool(round_) and round_.outcomes.exists(),
         "next_round": rubric.next_round(round_) if round_ and count and rubric.eliminating(event) else None,
     })
@@ -492,11 +496,13 @@ def who_goes_on(request, slug, pk):
             messages.success(request, f"{len(teams)} of {len(rows)} teams go on to {following.name}. The teams see it on their own page.")
             return redirect("event_rounds", slug)
         messages.error(request, "Tick the teams that go on first.")
-    has_rule = round_.min_total is not None or round_.key_criterion_id
+    has_rule, apart = round_.min_total is not None or round_.key_criterion_id, groups_apart(round_, rows)
+    group_of = {team: group.name for group in apart for team in group.teams}
     for row in rows:
         fits, row.why = rubric.meets_rule(round_, row.score)
         row.ticked = decided.get(row.team.pk, bool(has_rule and fits))
+        row.group = group_of.get(row.team.pk, "")
     return render(request, "judging/who_goes_on.html", {
         "event": event, "round": round_, "next_round": following, "rows": rows, "decided": decided,
-        "missing": sum(len(row.missing) for row in rows), "ticked": sum(row.ticked for row in rows),
+        "missing": sum(len(row.missing) for row in rows), "ticked": sum(row.ticked for row in rows), "apart": apart,
     })

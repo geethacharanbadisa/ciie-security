@@ -279,7 +279,7 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .turn.is-on { background: var(--surface-2); }
 .turn-note { padding: var(--s-75) var(--s-200); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--muted); }
 @media print { .print-part + .print-part { break-before: page; } }
-.turn.is-plain { grid-template-columns: minmax(0, 1fr) auto; }
+:is(.tick, .turn).is-plain { grid-template-columns: minmax(0, 1fr) auto; }
 .turn .tick-name small { overflow-wrap: anywhere; }
 
 /* A judge's mark sheet: judging/mark_sheet.html. What there is to know stands folded over the stars on a phone, and next to them on
