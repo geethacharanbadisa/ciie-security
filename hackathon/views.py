@@ -609,18 +609,7 @@ def faculty_requests(request):
     return render(request, "hackathon/faculty_requests.html", {"rows": rows, "decided": decided, "decision_form": DecisionForm()})
 
 
-
-# --- Admins, and organisers with the switch: changing marks, jury switch, adding faculty ----
-
-
-@login_required
-@require_POST
-def jury_switch(request, slug):
-    event = event_for(request.user, slug, "publish", "judges")
-    event.show_jury_to_students = request.POST.get("show") == "1"
-    event.save(update_fields=["show_jury_to_students"])
-    messages.success(request, "Students now see their jury." if event.show_jury_to_students else "The jury is hidden from students.")
-    return redirect("hackathon_dashboard", slug)
+# --- Admins, and organisers with the switch: adding faculty ----
 
 
 @login_required

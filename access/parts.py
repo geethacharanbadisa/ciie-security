@@ -30,7 +30,7 @@ ORGANISER_PARTS = {
     "download": Part("Download Excel files", "Download this event's Excel files.", True),
     "change_marks": Part("Change marks", "Change any faculty member's marks, even after they submit. A reason is recorded.", False, "judges"),
     "reopen_marks": Part("Reopen marksheets", "Let a faculty member edit marks they already submitted.", False, "judges"),
-    "publish": Part("Publish results", "Publish or hide round results, and switch \"show jury to students\".", False, "judges"),
+    "publish": Part("Publish results", "Let every team see its own marks of a round, or hide them again.", False, "judges"),
     "make_logins": Part("Make faculty passwords", "Make or reset temporary passwords for this event's faculty.", False, "judges"),
     "import": Part("Import Excel", "Upload Excel files: people, and where the event has them teams, faculty and allocations.", False, "excel"),
     "approve_requests": Part("Approve faculty requests", "Approve or reject faculty requests that chose this event.", False, "judges"),

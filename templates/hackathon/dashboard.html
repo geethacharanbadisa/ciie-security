@@ -136,8 +136,7 @@
   {% endif %}
   <div class="d-flex flex-wrap align-items-center gap-2">
     {% if can.edit_rounds %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round with its rubric</a>{% endif %}
-    {% if can.publish %}<form method="post" action="{% url 'hackathon_jury_switch' event.slug %}">{% csrf_token %}<input type="hidden" name="show" value="{{ event.show_jury_to_students|yesno:'0,1' }}"><button class="btn btn-quiet btn-sm" type="submit">{{ event.show_jury_to_students|yesno:"Hide the jury from students,Show students their jury" }}</button></form>{% endif %}
-    <span class="caption-2 text-secondary">Marks can only be entered while a round is open. "Publish results" lets each team see its own marks for that round. Students {% if event.show_jury_to_students %}see{% else %}don't see{% endif %} their jury.</span>
+    <span class="caption-2 text-secondary">Marks can only be entered while a round is open. "Publish results" lets each team see its own marks for that round. Students never see who their judges are.</span>
   </div>
 </section>
 

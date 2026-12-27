@@ -16,7 +16,6 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/teams/<int:pk>/room/", views.move_team, name="hackathon_move_team"),
     path("manage/<slug:slug>/hackathon/logins/", views.logins, name="hackathon_logins"),
     path("manage/<slug:slug>/hackathon/marks/", views.marks, name="hackathon_marks"),
-    path("manage/<slug:slug>/hackathon/jury/", views.jury_switch, name="hackathon_jury_switch"),
     path("manage/<slug:slug>/hackathon/add-faculty/", views.add_faculty, name="hackathon_add_faculty"),
     path("manage/<slug:slug>/hackathon/students/", manage_views.students, name="hackathon_manage_students"),
     path("manage/<slug:slug>/hackathon/teams/", manage_views.teams, name="hackathon_manage_teams"),

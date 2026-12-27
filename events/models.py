@@ -145,9 +145,6 @@ class Event(models.Model):
         "open for students", default=False, db_default=False, editable=False,
         help_text="Nobody signs up. Whoever comes is put on the list with their ID number. It counts only while registration is off.",
     )
-    show_jury_to_students = models.BooleanField(
-        default=False, help_text="Hackathons: let each team see which faculty are judging them."
-    )
     door_token = models.CharField(max_length=40, default=new_door_token, editable=False)
     form_version = models.PositiveIntegerField(default=1, editable=False)
 

@@ -255,8 +255,6 @@ def groups_in(round_, teams=None) -> list[Group]:
 
 # --- What the people of a team see ------------------------------------------------------------------
 
-SHOW_JURY_TO_STUDENTS = False  # the judges are hidden from them, whatever the event's own switch says
-
 
 def _marks_of(team, round_) -> dict | None:
     """A team's marks in one round: for each criterion, the average of the marks that are in. Only for a round whose marks are shown."""
@@ -280,12 +278,10 @@ def rounds_for_students(event, team, times=None) -> list[dict]:
         still_in = rubric.eligible_team_ids(round_)
         if team and still_in is not None and team.pk not in still_in and not event.is_hackathon:
             break  # their team didn't go on to this round
-        sheets = list(Assignment.objects.filter(round=round_, team=team).select_related("faculty__person")
-                      .order_by("faculty__person__full_name")) if team else []
+        sheets = list(Assignment.objects.filter(round=round_, team=team)) if team else []
         released = round_.marks_released()
         rounds.append({
             "round": round_, "released": released, "next": rubric.next_round(round_), "time": (times or {}).get(round_),
-            "jury": [sheet.faculty.person.display_name for sheet in sheets] if SHOW_JURY_TO_STUDENTS and event.show_jury_to_students else [],
             "marks": _marks_of(team, round_) if team and released else None,
             # Before the marks are shown: only whether they are in, never a number.
             "status": ("submitted" if all(sheet.submitted_at for sheet in sheets) else "pending") if sheets else None,

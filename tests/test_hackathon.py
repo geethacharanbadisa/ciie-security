@@ -577,12 +577,8 @@ def test_students_never_see_their_jury_or_any_faculty_name(client, setup):
     give_room(round1, a, r1)
     give_room(round1, b, r2)
     client.force_login(_student(setup["teams"]["Alpha"]))
-    url = reverse("my_hackathon", args=[event.slug])
-    assert b"Dr. A" not in client.get(url).content
-    event.show_jury_to_students = True
-    event.save()
-    body = client.get(url).content
-    assert b"Your jury" not in body and b"Dr. A" not in body and b"Dr. B" not in body
+    body = client.get(reverse("my_hackathon", args=[event.slug])).content
+    assert b"Round 1" in body and b"Dr. A" not in body and b"Dr. B" not in body
 
 
 def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, setup, admin_user):
@@ -850,7 +846,7 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
         "download": lambda: client.get(reverse("event_export", args=[slug, "teams"])),
         "change_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "fix", "action": "change"}),
         "reopen_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "judge asked", "action": "reopen"}),
-        "publish": lambda: client.post(reverse("hackathon_jury_switch", args=[slug]), {"show": "1"}),
+        "publish": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "publish"])),
         "make_logins": lambda: client.post(reverse("hackathon_logins", args=[slug]), {"which": "all", "expires_at": expiry}),
         "import": lambda: wizard(client, slug, "faculty", xlsx([["Name", "Email"], ["Dr. Z", "z@kluniversity.in"]])),
         "manage_fields": lambda: client.post(reverse("hackathon_manage_field_add", args=[slug]), {"applies_to": "student", "label": "T-shirt", "kind": "text", "position": 9}),
@@ -871,8 +867,8 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
     assert assignment.scores.get(criterion=idea).marks == 6
     assignment.refresh_from_db()
     assert assignment.submitted_at is None  # reopened
-    event.refresh_from_db()
-    assert event.show_jury_to_students
+    round1.refresh_from_db()
+    assert round1.results_published_at
     assert event.jobs.judges().filter(person__email="z@kluniversity.in").exists()
     assert event.jobs.judges().filter(person=applicant).exists() and event.jobs.volunteers().filter(person=applicant).exists()
 

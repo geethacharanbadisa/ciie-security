@@ -95,8 +95,6 @@ def test_student_hackathon_page_shows_rounds_status_team_and_room_only(client, m
     judge = give_job(hack, Person.objects.create_user(email="j@kluniversity.in", full_name="Dr. Judge"), "judge")[0]
     a = Assignment.objects.create(round=round1, faculty=judge, team=mine)
     b = Assignment.objects.create(round=round1, faculty=judge, team=theirs)
-    hack.show_jury_to_students = True
-    hack.save()
     client.force_login(me)
     url = reverse("my_hackathon", args=[hack.slug])
     page = client.get(url).content.decode()
