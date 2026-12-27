@@ -84,7 +84,7 @@ def test_the_website_fills_in_what_it_knows(client, session, organiser, make_per
     give_job(session, make_person(**FACULTY), Job.ORGANISER)
     came(session, full_name="Asha Rao", student_id="2300012346")
     page = main_words(look(client, session, organiser))
-    assert "Organised by KL-CIIE" in page and "Time 4:00 PM to 6:00 PM Place L501" in page and "Signed up 1 person Who came 1 KL student" in page
+    assert "Organised by KL-CIIE" in page and "Time 4:00 PM to 6:00 PM Place L501" in page and "Registered 1 person Who came 1 KL student" in page
     assert "Faculty in charge Prof. Rao (1234) Student lead Organiser One (2300012345)" in page
     assert "Objective Change Your first program." in page and "What happened Write it Still missing" in page
     assert "2 things are missing What happened What people took away" in page
@@ -110,12 +110,12 @@ def test_whoever_came_is_counted_by_who_they_are(session, organiser, came):
         place = came(session, **person)
     assert numbers_of(session).who_came == "4 people: 2 KL students, 1 faculty member and 1 person from elsewhere"
     untick(list_to_tick(session), place, by=organiser)
-    assert table_of(session)["Who came"] == "3 people: 2 KL students and 1 faculty member" and table_of(session)["Signed up"] == "4 people"
+    assert table_of(session)["Who came"] == "3 people: 2 KL students and 1 faculty member" and table_of(session)["Registered"] == "4 people"
 
 
 def test_nobody_signed_up_where_everyone_could_just_come(session):
     Event.objects.filter(pk=session.pk).update(registration_enabled=False, walk_in=True)
-    assert "Signed up" not in table_of(session)
+    assert "Registered" not in table_of(session)
 
 
 # --- What its organisers write ----------------------------------------------------------------------

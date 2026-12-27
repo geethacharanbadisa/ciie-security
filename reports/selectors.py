@@ -60,7 +60,7 @@ def who_was_in_charge_before(person, event) -> Report | None:
 class Numbers:
     """Whoever came counts once, on however many lists they were ticked."""
 
-    signed_up: int  # who had a place before the day
+    registered: int  # who had a place before the day, whether they signed up or were on a list
     came: int
     students: int  # of KL, among those who came
     faculty: int
@@ -81,7 +81,7 @@ def numbers_of(event) -> Numbers:
     people, how = [presence.registration.person for presence in came], Counter(presence.how for presence in came)
     faculty = sum(person.is_faculty for person in people)
     return Numbers(
-        signed_up=places(event).filter(source__in=Registration.SEAT_SOURCES).count(), came=len(came),
+        registered=places(event).filter(source__in=Registration.SEAT_SOURCES).count(), came=len(came),
         students=sum(person.is_from_kl and not person.is_faculty for person in people), faculty=faculty, each_time=came_when(event),
         how=[(label, how[key]) for key, label in Presence.How.choices if how[key]])
 
@@ -126,7 +126,7 @@ def facts(event, report, numbers) -> list[tuple[str, str]]:
     if report.guests:
         rows.append(("Speakers and guests", report.guests))
     if not event.is_walk_in:
-        rows.append(("Signed up", f"{numbers.signed_up} {'person' if numbers.signed_up == 1 else 'people'}"))
+        rows.append(("Registered", f"{numbers.registered} {'person' if numbers.registered == 1 else 'people'}"))
     rows.append(("Who came", numbers.who_came))
     if numbers.each_time:
         rows.append(("Each time", ", ".join(f"{name}: {n}" for name, n in numbers.each_time)))
