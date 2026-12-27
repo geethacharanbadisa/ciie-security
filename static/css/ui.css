@@ -326,5 +326,20 @@ form:has([name="looks_at"]):not(:has([name="looks_at"][value="same"]:checked)) .
 form:has([name="looks_at"][value="same"]:checked) .field:has([name="often"]) { display: none; }
 form:has([name="per_team"]):not(:has([name="per_team"][data-groups]:checked)) .field:has([name="in_groups"]) { display: none; }
 
+/* One to five stars to tap: ui/stars.html */
+.star-pick { display: inline-grid; }
+.star-ends { display: flex; justify-content: space-between; gap: var(--s-200); font-size: 14px; line-height: 20px; color: var(--muted); }
+
+/* A QR code for everyone in the room, also on the whole screen: feedback/answers.html */
+.show-qr { display: grid; justify-items: center; align-content: center; gap: var(--s-100); padding: var(--s-300); border: 1px solid var(--line); border-radius: var(--r-3xl); background: var(--surface); text-align: center; }
+.show-qr > * { margin: 0; }
+.show-qr .pass-qr { width: min(280px, 100%); }
+.show-qr-address { font-size: 14px; line-height: 20px; color: var(--muted); overflow-wrap: anywhere; }
+.show-qr:fullscreen { border: 0; border-radius: 0; gap: 2vh; }
+.show-qr:fullscreen h2 { font-size: clamp(24px, 5vh, 56px); line-height: 1.15; }
+.show-qr:fullscreen p { font-size: clamp(16px, 2.6vh, 28px); line-height: 1.4; }
+.show-qr:fullscreen :is(.pass-qr, .pass-qr svg) { width: 62vh; max-width: 90vw; }
+.show-qr:fullscreen .btn { display: none; }
+
 /* A certificate on a page: certificates/pens.py */
 .certificate { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--r-lg); font-family: var(--font); text-anchor: middle; }

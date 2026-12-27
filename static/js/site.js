@@ -119,6 +119,13 @@
     });
   });
 
+  // A button that shows one part of a page on the whole screen, such as a QR code for a room full of people.
+  document.querySelectorAll("[data-full-screen]").forEach(function (btn) {
+    if (!document.fullscreenEnabled) return;
+    btn.hidden = false;
+    btn.addEventListener("click", function () { document.getElementById(btn.getAttribute("data-full-screen")).requestFullscreen(); });
+  });
+
   // The end of an event: so many hours after its start, until someone picks another time.
   document.querySelectorAll("[data-hours-after]").forEach(function (end) {
     var start = document.getElementById(end.getAttribute("data-hours-after"));

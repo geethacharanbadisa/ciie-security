@@ -48,7 +48,6 @@
   </li>
   {% endfor %}
 </ol>
-{% if later %}<p class="text-secondary mb-5">Coming to this page later: {% for words in later %}{{ words|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 
 {% if files %}
 <h2 class="heading-6 mb-3">Excel files</h2>

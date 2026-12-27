@@ -1,0 +1,6 @@
+{% comment %}What people wrote, the first five and then all of them. heading; said: their answers; words: "liked" or "better", the one to show.{% endcomment %}
+<section class="panel mb-3" data-testid="{{ words }}">
+  <h2 class="heading-5 mb-2">{{ heading }}</h2>
+  <ul class="said">{% for one in said|slice:":5" %}{% include "feedback/_quote.html" %}{% endfor %}</ul>
+  {% if said|length > 5 %}<details class="said-more"><summary>Show all {{ said|length }}</summary><ul class="said">{% for one in said|slice:"5:" %}{% include "feedback/_quote.html" %}{% endfor %}</ul></details>{% endif %}
+</section>

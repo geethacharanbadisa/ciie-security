@@ -1,0 +1,7 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}Somebody who was at an event says how it was.{% endcomment %}
+{% block boxes %}
+{% include "ui/stars.html" with field=form.stars %}
+{% include "ui/field.html" with field=form.liked %}
+{% include "ui/field.html" with field=form.better %}
+{% endblock %}

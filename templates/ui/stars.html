@@ -1,0 +1,11 @@
+{% comment %}One to five stars to tap. field: a choice of 1 to 5, each with what it means.{% endcomment %}
+<div class="field">
+  <div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}</div>
+  <div class="star-pick">
+    <div class="star-rating" role="radiogroup" aria-labelledby="{{ field.auto_id }}_label">
+      {% for star in field %}<input class="star-input" type="radio" name="{{ star.data.name }}" id="{{ star.id_for_label }}" value="{{ star.data.value }}" required{% if star.data.selected %} checked{% endif %}><label class="star" for="{{ star.id_for_label }}" title="{{ star.choice_label }}">{% include "ui/star.html" %}<span class="visually-hidden">{{ star.data.value }} of 5: {{ star.choice_label }}</span></label>{% endfor %}
+    </div>
+    <div class="star-ends" aria-hidden="true">{% for star in field %}{% if forloop.first or forloop.last %}<span>{{ star.choice_label }}</span>{% endif %}{% endfor %}</div>
+  </div>
+  <div class="field-error" id="{{ field.auto_id }}_error" data-error-for="{{ field.auto_id }}"{% if not field.errors %} hidden{% endif %}>{{ field.errors|join:" " }}</div>
+</div>

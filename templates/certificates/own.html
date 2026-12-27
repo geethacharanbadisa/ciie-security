@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% comment %}Someone's own certificate at an event: mine, one for each thing they get one for. Without any: out says whether people can open theirs
-now, and why_no_name what is wrong with their name.{% endcomment %}
+now, and why_no_name what is wrong with their name. asks: they were there, and haven't said yet how it was.{% endcomment %}
 {% block title %}Your certificate · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -13,7 +13,12 @@ now, and why_no_name what is wrong with their name.{% endcomment %}
       {% if mine %}<p>Is your name right? It is <strong class="text-body">{{ user.full_name }}</strong>. <a href="{% url 'profile' %}?next={{ request.path }}">Change it</a> before you download.</p>{% endif %}
     </div>
   </header>
-  {% block before %}{% endblock %}
+  {% if asks %}
+  <section class="next-step mb-4" data-testid="asks">
+    <div><h2 class="heading-5">How was it?</h2><p>Tell the organisers in a minute. They read it without your name.</p></div>
+    <a class="btn btn-quiet" href="{% url 'say_how_it_was' event.slug %}?next={{ request.path }}">{% include "ui/icon.html" with name="star" %}Say how it was</a>
+  </section>
+  {% endif %}
   {% for one in mine %}
   <section class="mb-5" aria-label="{{ one.sheet.title }}" data-testid="certificate">
     {{ one.picture }}

@@ -36,6 +36,7 @@ urlpatterns = [
     path("", include("hackathon.urls")),
     path("", include("judging.urls")),
     path("", include("results.urls")),
+    path("", include("feedback.urls")),
     path("", include("certificates.urls")),
     path("", include("home.urls")),  # last: an event's own page would take manage/faculty-requests/ for itself
 ]

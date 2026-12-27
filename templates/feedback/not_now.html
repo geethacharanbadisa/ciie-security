@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% comment %}Why somebody can't say how an event was: it is too early, too late, or they are not on the list of who was there.{% endcomment %}
+{% block title %}How was it? · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">How was it?</h1>
+    </div>
+  </header>
+  <div class="empty-state">
+    <div class="empty-icon">{% include "ui/icon.html" with name="star" %}</div>
+    {% if is_early %}
+    <h2>Not yet</h2>
+    <p>Whoever is there can say it from {{ opens_at|date:"D j M, g:i A" }} on.</p>
+    {% elif is_closed %}
+    <h2>It is too late for this one</h2>
+    <p>Everyone who was there could say it until {{ closes_at|date:"D j M" }}. You can still tell the organisers yourself.</p>
+    {% else %}
+    <h2>You are not on the list yet</h2>
+    <p>Only people who are marked as here can answer. Tell an organiser{% if user.student_id %} your KL ID, <strong class="text-body">{{ user.student_id }}</strong>{% else %} your name{% endif %}, then open this page again.</p>
+    <a class="btn btn-primary" href="{{ request.get_full_path }}">I am on the list now</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -17,7 +17,6 @@ class Block:
     label: str
     help: str
     needs: str = ""  # a block that this one can't do without
-    ready: bool = True  # False: an event can have it already, and it shows up as soon as the website can do it
 
 
 BLOCKS = {
@@ -37,7 +36,7 @@ BLOCKS = {
     "rounds": Block("More than one round", "The best teams of a round go on to the next one.", needs="judges"),
     "winners": Block("Show the winners", "On the event's page, once two people have checked them."),
     "certificates": Block("Certificates", "Everyone who came can download one.", needs="names"),
-    "feedback": Block("Ask how it was", "A few questions for everyone who came.", needs="names", ready=False),
+    "feedback": Block("Ask how it was", "Three short questions for everyone who came.", needs="names"),
     "report": Block("Report for the college", "Its numbers are counted by the website."),
 }
 

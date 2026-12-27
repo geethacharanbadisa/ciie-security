@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from access.rules import Rights
 from access.selectors import event_for, events_where
 from events.models import Event
+from feedback.selectors import still_to_say
 from people.decorators import profile_required
 from people.models import Person
 from registrations.models import normalise_pass_code
@@ -141,7 +142,7 @@ def own(request, slug):
     mine = awards(event, request.user) if out else []
     why = why_no_name(request.user) if mine else ""
     return render(request, "certificates/own.html", {
-        "event": event, "out": out, "why_no_name": why,
+        "event": event, "out": out, "why_no_name": why, "asks": still_to_say(request.user).filter(event=event).exists(),
         "mine": [_to_show(*found) for found in services.with_certificates(event, [] if why else mine)],
     })
 

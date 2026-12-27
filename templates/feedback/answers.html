@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% comment %}What everyone who was at an event says about it, for its organisers, and the QR code that leads them to the questions. how:
+feedback/selectors.py HowItWas.{% endcomment %}
+{% block title %}How was it? · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">How was it?</h1>
+    <p>Whoever was there gives one to five stars, and can write what was good and what should be better. You read it without their names.</p>
+  </div>
+</header>
+
+{% if how.said %}
+<section class="panel mb-3" aria-label="Stars" data-testid="stars">
+  <p class="came-so-far"><strong>{{ how.average }}</strong> of 5 stars, from {{ how.said|length }} of the {{ how.came }} {{ how.came|pluralize:"person,people" }} who came.</p>
+  <ul class="counts">{% for stars, words, count, percent in how.counts %}<li title="{{ words }}: {{ count }} of {{ how.said|length }}, {{ percent }}%"><span class="count-name">{{ stars }} star{{ stars|pluralize }} <span class="text-secondary">{{ words|lower }}</span></span><span class="count-line">{% if count %}<span class="count-bar" style="--share: {{ percent }}"></span>{% endif %}<strong>{{ count }}</strong></span></li>{% endfor %}</ul>
+</section>
+{% if how.liked %}{% include "feedback/_said.html" with heading="What they liked" said=how.liked words="liked" %}{% endif %}
+{% if how.better %}{% include "feedback/_said.html" with heading="What should be better next time" said=how.better words="better" %}{% endif %}
+{% elif is_closed %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="star" %}</div>
+  <h2>Nobody answered</h2>
+  <p>Everyone who was there could do it until {{ closes_at|date:"D j M" }}.</p>
+</div>
+{% endif %}
+
+{% if not is_closed %}
+<section class="show-qr mb-4" id="show-qr" data-testid="qr">
+  <h2 class="heading-4">How was {{ event.title }}?</h2>
+  <p>Scan this and tell us. It takes a minute.</p>
+  <div class="pass-qr" role="img" aria-label="QR code that leads to the questions">{{ qr|safe }}</div>
+  <p class="show-qr-address">{{ address }}</p>
+  <button class="btn btn-quiet" type="button" data-full-screen="show-qr" hidden>Show it on the whole screen</button>
+</section>
+<p class="text-secondary mb-5">Show this on your last slide or on the whole screen at the end. It works from {{ opens_at|date:"D j M, g:i A" }} until {{ closes_at|date:"D j M" }}, for everyone who is ticked as here. After the event, My events asks them too.</p>
+{% endif %}
+</div>
+{% endblock %}

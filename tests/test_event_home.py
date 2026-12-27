@@ -13,8 +13,9 @@ from access.services import change_job, give_job
 from attendance.services import add_list
 from certificates.services import give_out
 from events.models import Event
+from feedback.services import say
 from home.cards import cards_for
-from home.stops import coming_later, stops_of
+from home.stops import stops_of
 from home.words import moment
 from judging.allocation import give_teams
 from judging.models import Criterion, Round
@@ -53,7 +54,7 @@ def home_of(client, event) -> str:
 
 def test_the_stops_follow_what_the_event_has(run, organiser):
     first = ["The event's page", "Who does what", "People"]
-    assert list(stops(run("session"), organiser)) == [*first, "Who came", "Certificates", "Report"]
+    assert list(stops(run("session"), organiser)) == [*first, "Who came", "Certificates", "How was it?", "Report"]
     after = ["Judges and marks", "Who came", "Winners", "Certificates", "Report"]
     assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
     timed = ["Judges and marks", "Times", "Who came", "Winners", "Certificates", "Report"]
@@ -61,13 +62,6 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
     assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *timed]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
-
-
-def test_what_the_website_cant_do_yet_is_said(run, client, organiser):
-    event = run("session")
-    assert coming_later(event) == ["Ask how it was"]
-    client.force_login(organiser)
-    assert "Coming to this page later: ask how it was." in home_of(client, event)
 
 
 def test_every_link_on_the_page_opens(run, client, organiser, admin_user, make_person):
@@ -271,6 +265,20 @@ def test_certificates_wait_for_whoever_gives_them_out(run, organiser, make_perso
     assert (shown().says, shown().button, shown().now) == ("They are not given out yet.", "Give them out", True)
     give_out(event, by=organiser)
     assert (shown().says, shown().missing) == ("They are out. Everyone finds theirs on My events.", False)
+
+
+def test_how_it_was(run, organiser, make_person):
+    event = run("session")
+    registration, _ = register(event=event, person=make_person())
+    shown = lambda: stops(event, organiser)["How was it?"]  # noqa: E731
+    assert (shown().says, shown().button) == ("Show a QR code at the end, and everyone who is there can say it.", "Open the QR code")
+    Event.objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
+    event.refresh_from_db()
+    assert shown().says == "Nobody was ticked as here, so nobody is asked."
+    tick_here(registration, by=organiser)
+    assert shown().says == "Nobody has said anything yet." and not shown().missing
+    say(registration, stars=4)
+    assert (shown().says, shown().button) == ("4.0 of 5 stars, from 1 person.", "See what they said")
 
 
 def test_what_is_not_theirs_is_not_offered(run, client, make_person):

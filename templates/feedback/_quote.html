@@ -1,0 +1,2 @@
+{% comment %}One answer. one: a Feedback; words: which of its two texts.{% endcomment %}
+<li><span>{% if words == "liked" %}{{ one.liked|linebreaksbr }}{% else %}{{ one.better|linebreaksbr }}{% endif %}</span><small>{{ one.stars }} star{{ one.stars|pluralize }}</small></li>

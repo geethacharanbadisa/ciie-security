@@ -12,9 +12,9 @@ from django.utils.text import capfirst, get_text_list
 from access.models import EventJob
 from attendance.selectors import as_it_stands, days_without_a_list, lists_of, rounds_without_a_list, where_to_tick
 from certificates.selectors import rules_of as certificate_rules
-from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
+from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, eliminating, sheets_of
@@ -45,7 +45,7 @@ class Stop:
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
     makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _who_came, _winners,
-              _certificates, _report]
+              _certificates, _how_was_it, _report]
     if event.status == Event.Status.CANCELLED:
         makers = [_page, _who_does_what, _people, _teams]
     stops = [stop for make in makers if (stop := make(event, rights))]
@@ -54,13 +54,6 @@ def stops_of(event, rights) -> list[Stop]:
         for stop in stops:
             stop.now = stop in next_up[:1]
     return stops
-
-
-def coming_later(event) -> list[str]:
-    """What this event has once the website can do it."""
-    if event.status == Event.Status.CANCELLED:
-        return []
-    return [block.label for name, block in BLOCKS.items() if event.has(name) and not block.ready]
 
 
 def _to(name, event, *args) -> str:
@@ -333,9 +326,20 @@ def _certificates(event, rights) -> Stop | None:
     return stop
 
 
+def _how_was_it(event, rights) -> Stop | None:
+    if not event.has("feedback"):
+        return None
+    how, page = how_it_was(event), _to("event_feedback", event)
+    if how.said:
+        return Stop("How was it?", "star", f"{how.average} of 5 stars, from {_how_many(len(how.said), 'person', 'people')}.", page, "See what they said")
+    if event.is_over:
+        return Stop("How was it?", "star", "Nobody has said anything yet." if how.came else "Nobody was ticked as here, so nobody is asked.", page, "Look at it")
+    return Stop("How was it?", "star", "Show a QR code at the end, and everyone who is there can say it.", page, "Open the QR code")
+
+
 def _report(event, rights) -> Stop | None:
     if not event.has("report") or not rights.can("edit_event"):
         return None
     missing = len(missing_in_report(event, report_numbers(event)))
-    return Stop("Report", "certificate", f"{_how_many(missing, 'thing')} to fill in." if missing else "Everything is filled in.",
+    return Stop("Report", "file-text", f"{_how_many(missing, 'thing')} to fill in." if missing else "Everything is filled in.",
                 _to("event_report", event), "Open the report", missing=event.is_over and missing > 0)

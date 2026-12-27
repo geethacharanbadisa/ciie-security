@@ -15,7 +15,7 @@ from times.selectors import next_time_of
 
 from .cards import cards_for
 from .exports import files_for
-from .stops import coming_later, stops_of
+from .stops import stops_of
 
 
 @never_cache
@@ -39,7 +39,7 @@ def event_home(request, slug):
     event = event_for(request.user, slug)
     rights = Rights(request.user, event)
     return render(request, "home/event.html", {
-        "event": event, "can": rights, "stops": stops_of(event, rights), "later": coming_later(event), "files": files_for(event, rights),
+        "event": event, "can": rights, "stops": stops_of(event, rights), "files": files_for(event, rights),
         "needs_a_yes": needs_a_yes(event, request.user), "have_a_place": places(event).exists(),
     })
 
