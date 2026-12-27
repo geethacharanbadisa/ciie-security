@@ -43,6 +43,10 @@ class TeamTime(models.Model):
         return self.place or (self.team.room.name if self.team.room else "")
 
     @property
+    def is_today(self) -> bool:
+        return timezone.localdate(self.starts_at) == timezone.localdate()
+
+    @property
     def is_over(self) -> bool:
         return self.ends_at <= timezone.now()
 

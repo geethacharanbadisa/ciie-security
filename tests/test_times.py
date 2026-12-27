@@ -508,6 +508,15 @@ def test_a_judge_sees_the_teams_in_the_order_they_are_on(first_round, teams, jud
     assert "10:20 AM, Open Air Theatre" in page_of(judge.person, "judge_sheet", sheet.pk)
 
 
+def test_on_the_day_itself_it_says_today(first_round, teams, judge_of, page_of):
+    judge = judge_of(first_round, teams[0])
+    day = timezone.localtime(give(first_round)[0].starts_at)
+    page = page_of(judge.person, "judge_sheet", Assignment.objects.get().pk)
+    assert f"{day:%a} {day.day} {day:%b}, 10:00 AM, {STAGE}" in page and "Today" not in page
+    TeamTime.objects.update(starts_at=timezone.now())
+    assert "Today, " in page_of(judge.person, "judge_sheet", Assignment.objects.get().pk)
+
+
 def test_the_page_of_a_team_tells_the_organisers_too(first_round, teams, organiser, page_of):
     give(first_round)
     page = page_of(organiser, "event_team", first_round.event.slug, teams[1].pk)
