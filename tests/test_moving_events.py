@@ -1,5 +1,5 @@
 """When an event gets another day or time, what is planned for it moves along: sign-up, the times for problems and ideas, the
-rounds, the times of the teams and the lists of who came."""
+rounds, the times of the teams and the lists of who came. And everyone who has a place or helps hears about it."""
 
 from datetime import timedelta
 
@@ -7,9 +7,12 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from access.services import give_job
 from attendance.services import add_list, first_list, make_links, note, one_for_each_round
+from events import services
 from home.moving import change_and_move
 from judging.models import Round
+from mailer.models import OutboxEmail
 from teams.models import Room
 from teams.selectors import rules_of
 from teams.services import set_rules
@@ -128,3 +131,100 @@ def test_the_page_says_what_moved(client, pitching, admin_user):
     assert "Saved. The rounds moved along with it." in said.content.decode()
     said = client.post(page, {"starts_at": box(pitching.starts_at + DAY), "ends_at": box(pitching.ends_at + DAY)}, follow=True)
     assert "moved along" not in said.content.decode()
+
+
+# --- Everyone hears about it --------------------------------------------------------------------------
+
+
+def box(at) -> str:
+    """As the box for a day and a time sends it."""
+    return timezone.localtime(at).strftime("%Y-%m-%dT%H:%M")
+
+
+@pytest.fixture
+def crowd(pitching, make_person, place_of, judge_at):
+    """Somebody with a place, somebody with a place and a job, a judge, and two who can't be written to or don't take part any more."""
+    asha, ravi = place_of(pitching, "Asha Rao").person, place_of(pitching, "Ravi Kumar").person
+    give_job(pitching, ravi, "volunteer")
+    judge = judge_at(pitching).person
+    give_job(pitching, make_person(email=None, student_id="2300011111"), "volunteer")
+    stopped = make_person()
+    give_job(pitching, stopped, "volunteer")
+    pitching.jobs.filter(person=stopped).update(is_active=False)
+    return [asha, ravi, judge]
+
+
+def told(about="") -> set[str]:
+    return set(OutboxEmail.objects.filter(about__startswith=about, status="queued").values_list("to_email", flat=True))
+
+
+def test_everyone_there_hears_of_another_day_and_place(client, pitching, crowd, admin_user):
+    """What is new, what it was, and a line from the organisers. Each person once, and not whoever changed it."""
+    give_job(pitching, admin_user, "organiser")
+    for team in make_teams(pitching, "Rocket"):
+        TeamTime.objects.create(team=team, round=pitching.rounds.first(), starts_at=pitching.starts_at, minutes=10)
+    services.change(pitching, venue="Main hall")
+    before = type(pitching).objects.get(pk=pitching.pk)
+    client.force_login(admin_user)
+    page = reverse("event_when", args=[pitching.slug])
+    assert "Email the 3 people who have a place or help" in client.get(page).content.decode()
+    new = {"starts_at": box(pitching.starts_at + DAY), "ends_at": box(pitching.ends_at + DAY), "venue": "C-507"}
+    said = client.post(page, {**new, "email": "on", "note": "The main hall is closed: https://example.com/map"}, follow=True).content.decode()
+    assert "Saved. The times of the teams and the rounds moved along with it. 3 people get an email." in said
+    assert told("changed-") == {person.email for person in crowd}
+    letter = OutboxEmail.objects.first()
+    pitching.refresh_from_db()
+    assert letter.subject == "[KL-CIIE] New day and place: Pitch Night" and letter.no_use_after == pitching.ends_at
+    assert (letter.event, letter.kind) == (pitching, "change")
+    for part in ("Pitch Night has a new day and a new place.", f"When: {pitching.when}\nWhere: C-507", f"Before, it was: {before.when}, Main hall.",
+                 "The times of the teams moved along with it.", "The main hall is closed: https://example.com/map",
+                 "Then give your place back on the website, or tell the organisers."):
+        assert part in letter.text_body, part
+    client.post(page, {**new, "email": "on"})  # the same once more: nothing is new
+    assert OutboxEmail.objects.count() == 3
+
+
+def test_only_the_newest_time_reaches_people(pitching, crowd, admin_user):
+    """What still waits with an older time is not sent any more. What went out already did."""
+    now = {"starts_at": pitching.starts_at, "ends_at": pitching.ends_at}
+    for hours in (1, 2):
+        change_and_move(pitching, by=admin_user, email=True, **{name: at + hours * HOUR for name, at in now.items()})
+        if hours == 1:
+            OutboxEmail.objects.filter(to_email=crowd[0].email).update(status="sent")
+    letters = OutboxEmail.objects.filter(to_email__in=[crowd[0].email, crowd[1].email]).order_by("pk").values_list("to_email", "status")
+    assert [status for email, status in letters if email == crowd[0].email] == ["sent", "queued"]
+    assert [status for email, status in letters if email == crowd[1].email] == ["cancelled", "queued"]
+
+
+def test_when_nobody_hears_of_a_change(client, pitching, crowd, admin_user):
+    client.force_login(admin_user)
+    page, later = reverse("event_when", args=[pitching.slug]), pitching.starts_at + DAY
+    client.post(page, {"starts_at": box(later), "ends_at": box(later + HOUR)})  # the switch is off
+    pitching.refresh_from_db()
+    was = pitching.starts_at
+    change_and_move(pitching, by=admin_user, email=True, title="Pitch Day")  # only the name
+    change_and_move(pitching, by=admin_user, email=True, starts_at=was - 30 * DAY, ends_at=was - 30 * DAY + HOUR)  # it is over then
+    assert not OutboxEmail.objects.exists()
+    services.change(pitching, starts_at=was, ends_at=was + HOUR, status="draft")
+    assert "Email the" not in client.get(page).content.decode()  # nobody has heard of the event yet
+
+
+def test_a_first_place_is_no_new_place(pitching, crowd):
+    change_and_move(pitching, email=True, venue="C-507")
+    letter = OutboxEmail.objects.first()
+    assert letter.subject == "[KL-CIIE] New place: Pitch Night" and "Pitch Night has a place now." in letter.text_body
+
+
+def test_whoever_heard_that_it_was_cancelled_hears_that_it_takes_place_after_all(pitching, crowd, admin_user):
+    heard, waits, _ = crowd
+    change_and_move(pitching, by=admin_user, email=True, venue="C-507")
+    services.cancel(pitching, by=admin_user, email=True, note="Rain")
+    assert told() == told("cancelled") == {person.email for person in crowd}  # nobody hears of the new place any more
+    OutboxEmail.objects.filter(about="cancelled", person=heard).update(status="sent")
+    services.publish(pitching, admin_user)
+    assert told() == {heard.email}
+    letter = OutboxEmail.objects.get(status="queued")
+    assert letter.subject == "[KL-CIIE] It takes place after all: Pitch Night" and "Where: C-507" in letter.text_body
+    services.cancel(pitching, by=admin_user)  # once more, without a word
+    services.publish(pitching, admin_user)
+    assert OutboxEmail.objects.filter(about__startswith="back-").count() == 2 and told() == {heard.email}

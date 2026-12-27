@@ -1,4 +1,4 @@
-"""When an event gets another day or time, everything that is planned for it moves along."""
+"""When an event gets another day or time, everything that is planned for it moves along, and everyone there can hear about it."""
 
 from datetime import timedelta
 
@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from attendance.services import move_lists
-from events import services
+from events import notify, services
 from events.models import Event
 from judging.services import move_rounds
 from teams.services import move_moments
@@ -22,12 +22,14 @@ MOVES = [  # (what an organiser calls it, what moves it and says whether there w
 
 
 @transaction.atomic
-def change_and_move(event, **values) -> tuple[Event, list[str]]:
-    """Save new values of an event. Says what moved along, if that gave it another time."""
-    old, event = event, services.change(event, **values)
-    if event.starts_at == old.starts_at:
-        return event, []
-    return event, [name for name, move in MOVES if move(event, _by(old, event))]
+def change_and_move(event, *, by=None, email=False, note="", **values) -> tuple[Event, list[str], int]:
+    """Save new values of an event. Says what moved along, if that gave it another time. With email, everyone there but the one
+    who did it (by) hears of another time or place, with a note from the organisers. Says how many people that are."""
+    old = Event.objects.select_for_update().get(pk=event.pk)  # as it is now: Save, pressed twice, changes it only once
+    event, moved = services.change(old, **values), []
+    if event.starts_at != old.starts_at:
+        moved = [name for name, move in MOVES if move(event, _by(old, event))]
+    return event, moved, notify.changed(old, event, by, note, moved) if email else 0
 
 
 def _by(old, event):

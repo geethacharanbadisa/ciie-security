@@ -31,7 +31,7 @@ PRIORITY_BY_KIND = {
     OutboxEmail.Kind.REMINDER: 4,
 }
 # They go to many people at once and can wait, so they leave some of the day's emails for whoever needs one now.
-FOR_MANY = [OutboxEmail.Kind.MESSAGE, OutboxEmail.Kind.REMINDER]
+FOR_MANY = [OutboxEmail.Kind.CHANGE, OutboxEmail.Kind.MESSAGE, OutboxEmail.Kind.REMINDER]
 MAX_ATTEMPTS = 6
 STUCK_AFTER = timedelta(minutes=15)
 CODE_BODY_REMOVED = "(The code in this email was removed after sending.)"
@@ -86,7 +86,7 @@ def enqueue_email(
 class Budget:
     codes: bool
     other: bool
-    many: bool  # messages and reminders to many people
+    many: bool  # letters to many people at once
     sent_last_day: int
 
 

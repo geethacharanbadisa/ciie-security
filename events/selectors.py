@@ -2,11 +2,12 @@
 
 from dataclasses import dataclass
 
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from people.models import Person
 from registrations.models import Registration
 from teams.selectors import rules_of
 
@@ -28,6 +29,13 @@ def with_counts(events):
 def places(event):
     """Everyone who has a place at the event."""
     return event.registrations.with_a_place()
+
+
+def everyone_to_tell(event, by=None):
+    """Everyone who has a place or a job at the event and can get an email, except whoever does the telling."""
+    here = Q(pk__in=places(event).values("person")) | Q(pk__in=event.jobs.active().values("person"))
+    people = Person.objects.filter(here, is_active=True).exclude(email=None)
+    return people.exclude(pk=by.pk) if by else people
 
 
 @dataclass

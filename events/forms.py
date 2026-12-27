@@ -3,6 +3,8 @@
 from django import forms
 from django.db.models import Q
 
+from mailer.selectors import outlook
+
 from .blocks import BLOCKS
 from .fields import MomentInput, with_a_line
 from .models import Event, EventKind, Question
@@ -105,18 +107,31 @@ class SendBackForm(forms.Form):
     note = forms.CharField(label="What has to change first?", max_length=500, widget=forms.Textarea(attrs={"rows": 3}))
 
 
-class CancelForm(forms.Form):
-    """Everyone who signed up can hear about it by email, with a line from the organisers."""
+class TellForm(forms.Form):
+    """Everyone at the event can hear about a change by email, with a line from the organisers. people: how many they are."""
 
-    email = forms.BooleanField(required=False, initial=True, help_text="It goes out in the next minutes.")
+    only_if = "Only when the day, the time or the place is another one."
+
+    email = forms.BooleanField(required=False, initial=True)
     note = forms.CharField(label="Anything to add?", max_length=500, required=False, widget=forms.Textarea(attrs={"rows": 3}),
-                           help_text="For example why, or when it takes place instead.")
+                           help_text="For example why. It stands in the email.")
 
-    def __init__(self, *args, have_a_place: int, **kwargs):
+    def __init__(self, *args, people: int, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["email"].label = f"Email the {have_a_place} people who have a place" if have_a_place > 1 else "Email the one person who has a place"
-        if not have_a_place:
+        switch = self.fields["email"]
+        switch.label = f"Email the {people} people who have a place or help" if people > 1 else "Email the one person who has a place or helps"
+        switch.help_text = f"{self.only_if} {outlook(people).says}".strip()
+        if not people:
             self.fields.clear()
+
+
+class CancelForm(TellForm):
+    only_if = ""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "note" in self.fields:
+            self.fields["note"].help_text = "For example why, or when it takes place instead."
 
 
 class BlocksForm(forms.Form):

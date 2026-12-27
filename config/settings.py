@@ -294,7 +294,7 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 MAIL_SEND_INLINE = env.bool("MAIL_SEND_INLINE", default=True)
 MAIL_DAILY_CAP = env.int("MAIL_DAILY_CAP", default=450)
 MAIL_CODE_RESERVE = env.int("MAIL_CODE_RESERVE", default=100)
-# Kept for emails to one person, such as login details: messages and reminders to many people stop this much earlier.
+# Kept for emails to one person, such as login details: letters to many people at once stop this much earlier.
 MAIL_SINGLE_RESERVE = env.int("MAIL_SINGLE_RESERVE", default=50)
 # Emails per minute (an Outlook mailbox allows about 30). MAIL_PER_MINUTE_CAP wins over the older name.
 MAIL_RATE_PER_MINUTE = env.int("MAIL_PER_MINUTE_CAP", default=env.int("MAIL_RATE_PER_MINUTE", default=20))

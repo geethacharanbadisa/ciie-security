@@ -152,10 +152,12 @@ def publish(event, by) -> Event:
     event = _fresh(event)
     if needs_a_yes(event, by):
         raise NotAllowed("An admin has to say yes first.")
-    asked_by = event.asked_by if event.asked_at else None
+    asked_by, was_cancelled = event.asked_by if event.asked_at else None, event.status == Status.CANCELLED
     _move(event, Status.PUBLISHED)
     if asked_by and asked_by != by:
         notify.said_yes(event, asked_by)
+    if was_cancelled:
+        notify.takes_place_after_all(event, by)
     return event
 
 
@@ -203,14 +205,14 @@ def hide(event) -> Event:
 
 
 @transaction.atomic
-def cancel(event, *, note="", email=False) -> Event:
-    """The event doesn't happen. Its page stays and says so, and an email can tell everyone who has a place."""
+def cancel(event, *, by=None, note="", email=False) -> Event:
+    """The event doesn't happen. Its page stays and says so, and an email can tell everyone who has a place or a job there."""
     event = _fresh(event)
     if event.status != Status.PUBLISHED:
         raise NotAllowed("Only an event that is on the website can be cancelled.")
     _move(event, Status.CANCELLED)
     if email:
-        notify.cancelled(event, note)
+        notify.cancelled(event, by, note)
     return event
 
 

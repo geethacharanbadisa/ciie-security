@@ -20,17 +20,32 @@ Kind, Status = OutboxEmail.Kind, OutboxEmail.Status
 class Outlook:
     """What becomes of letters to many people that are put in the queue now."""
 
+    count: int
     today: int  # how many of them still go out today
     minutes: int  # how long that takes
+    days: int  # how many more days the rest needs
     is_paused: bool  # an admin holds all emails but the codes
+
+    @property
+    def says(self) -> str:
+        """For whoever is about to send them."""
+        if self.is_paused:
+            return "An admin has paused emails. They go out once that is over."
+        rest = "tomorrow" if self.days == 1 else f"in the next {self.days} days"
+        if not self.today:
+            return f"The website has sent as many emails as it can today, so they go out {rest}."
+        if self.days:
+            return f"The website can only send so many a day: {self.today} of them go out today, the rest {rest}."
+        return "They go out in the next minutes." if self.minutes < 10 else f"They all go out within about {self.minutes} minutes."
 
 
 def outlook(count: int) -> Outlook:
     """For this many letters. The ones that wait already go first."""
     waiting = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count()
-    room = settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE - current_budget().sent_last_day - waiting
-    today = max(0, min(count, room))
-    return Outlook(today, ceil((waiting + today) / settings.MAIL_RATE_PER_MINUTE), SiteSettings.load().email_paused)
+    a_day = max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE)
+    today = max(0, min(count, a_day - current_budget().sent_last_day - waiting))
+    return Outlook(count, today, minutes=ceil((waiting + today) / settings.MAIL_RATE_PER_MINUTE), days=ceil((count - today) / a_day),
+                   is_paused=SiteSettings.load().email_paused)
 
 
 def failed_lately():

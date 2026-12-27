@@ -27,9 +27,9 @@ from teams.services import set_rules
 
 from . import services
 from .blocks import BLOCKS
-from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, WhatForm, WhenForm, WhoForm
+from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, TellForm, WhatForm, WhenForm, WhoForm
 from .models import Event, EventKind, Question
-from .selectors import answers_of, places
+from .selectors import answers_of, everyone_to_tell, places
 
 # The pages with one question each: (form, heading, which page of a new event it is, the page before it)
 QUESTIONS = {
@@ -101,18 +101,26 @@ def _question(request, slug, page):
     form_class, heading, step, before = QUESTIONS[page]
     form = form_class(request.POST or None, instance=copy(event))
     sizes = TeamSizeForm(request.POST or None, instance=rules_of(event)) if page == "who" and event.has("teams") else None
-    if request.method == "POST" and all([form.is_valid(), sizes is None or sizes.is_valid()]):
-        event, moved = change_and_move(event, **form.cleaned_data)
+    tell = None
+    if page == "when" and event.status == Event.Status.PUBLISHED:
+        tell = TellForm(request.POST or None, people=everyone_to_tell(event, request.user).count())
+    more = sizes or tell
+    if request.method == "POST" and all([form.is_valid(), more is None or more.is_valid()]):
+        event, moved, told = change_and_move(event, by=request.user, **form.cleaned_data, **(tell.cleaned_data if tell else {}))
         if sizes:
             set_rules(event, **sizes.cleaned_data)
         if moved or not event.is_draft:
-            messages.success(request, f"Saved. {capfirst(get_text_list(moved, 'and'))} moved along with it." if moved else "Saved.")
+            says = ["Saved."]
+            if moved:
+                says.append(f"{capfirst(get_text_list(moved, 'and'))} moved along with it.")
+            if told:
+                says.append(f"{told} people get an email." if told > 1 else "One person gets an email.")
+            messages.success(request, " ".join(says))
         return redirect("event_check" if event.is_draft else "event_home", event.slug)
     return render(request, "events/ask.html", {
-        "form": form, "more": sizes, "heading": heading, "title": event.title, "step": step if event.is_draft else 0,
+        "form": form, "more": more, "heading": heading, "title": event.title, "step": step if event.is_draft else 0,
         "back_url": reverse(before if event.is_draft else "event_home", args=[slug]), "back_name": "Back",
         "button": "Next" if event.is_draft else "Save",
-        "have_a_place": places(event).count() if page == "when" else 0,
     })
 
 
@@ -192,13 +200,12 @@ def hide(request, slug):
 def cancel(request, slug):
     """Asks once more, because everyone who signed up sees it."""
     event = event_for(request.user, slug, "edit_event")
-    have_a_place = places(event).count()
-    form = CancelForm(request.POST or None, have_a_place=have_a_place)
+    form = CancelForm(request.POST or None, people=everyone_to_tell(event, request.user).count())
     if request.method == "POST" and form.is_valid():
         with _told(request, f"{event.title} is cancelled."):
-            services.cancel(event, **form.cleaned_data)
+            services.cancel(event, by=request.user, **form.cleaned_data)
         return redirect("event_home", slug)
-    return render(request, "events/cancel.html", {"event": event, "form": form, "have_a_place": have_a_place})
+    return render(request, "events/cancel.html", {"event": event, "form": form, "have_a_place": places(event).count()})
 
 
 @login_required

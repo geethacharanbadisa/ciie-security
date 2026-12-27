@@ -8,5 +8,4 @@ changed. next_url: where the answers go in the address (page 1); the other pages
 {% block boxes %}
 {% if not form.fields %}<p>Nobody signs up for this event on the website. The organisers add everyone who comes.</p>{% endif %}
 {{ block.super }}
-{% if have_a_place %}<p class="form-text">{{ have_a_place }} {{ have_a_place|pluralize:"person has,people have" }} a place already. They don't get an email about a change here, so tell them yourself.</p>{% endif %}
 {% endblock %}

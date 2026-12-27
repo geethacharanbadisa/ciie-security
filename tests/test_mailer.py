@@ -88,28 +88,33 @@ def test_an_expired_code_is_not_sent(db):
 
 
 def test_letters_to_many_people_leave_room_for_one_person(db, settings):
-    """Codes, then what one person waits for, then messages, and reminders at last. Each has less room than the one before."""
+    """Changes, then messages, and reminders at last. Codes and login details still go out when there is no more room for them."""
     settings.MAIL_SEND_INLINE = False
-    settings.MAIL_DAILY_CAP, settings.MAIL_CODE_RESERVE, settings.MAIL_SINGLE_RESERVE = 8, 2, 3  # 3 for messages, 6 for one person's
+    settings.MAIL_DAILY_CAP, settings.MAIL_CODE_RESERVE, settings.MAIL_SINGLE_RESERVE = 8, 2, 3  # 3 to many people, 6 without codes
     for kind in ("reminder", "message", "change", "login", "code"):
         for n in range(2):
             enqueue_email(to="a@example.com", subject=f"{kind} {n}", text="x", kind=kind)
     send_pending()
-    assert [m.subject for m in mail.outbox] == ["code 0", "code 1", "change 0", "change 1", "login 0", "login 1"]
+    assert [m.subject for m in mail.outbox] == ["code 0", "code 1", "change 0", "login 0", "login 1"]
     assert outlook(5).today == 0
     OutboxEmail.objects.filter(status="sent").update(sent_at=timezone.now() - timedelta(hours=25))  # the next day
-    assert outlook(5).today == 0  # the four that wait go first
+    assert outlook(5).today == 0  # the five that wait go first
     send_pending()
-    assert [m.subject for m in mail.outbox[6:]] == ["message 0", "message 1", "reminder 0"]
+    assert [m.subject for m in mail.outbox[5:]] == ["change 1", "message 0", "message 1"]
 
 
 def test_how_long_letters_to_many_people_take(db, settings):
     settings.MAIL_RATE_PER_MINUTE = 20
-    assert (outlook(300).today, outlook(301).today, outlook(300).minutes, outlook(301).minutes) == (300, 300, 15, 15)
+    in_words = {n: outlook(n).says for n in (300, 301, 738)}
+    assert in_words[300] == "They all go out within about 15 minutes."
+    assert in_words[301] == "The website can only send so many a day: 300 of them go out today, the rest tomorrow."
+    assert in_words[738].endswith("300 of them go out today, the rest in the next 2 days.")
     enqueue_email(to="a@example.com", subject="x", text="x", kind="message", send_now=False)
-    assert outlook(300).today == 299 and outlook(10).minutes == 1 and not outlook(10).is_paused
+    assert outlook(300).today == 299 and outlook(10).says == "They go out in the next minutes."
+    OutboxEmail.objects.bulk_create(OutboxEmail(to_email="a@example.com", subject="x", text_body="x", kind="message") for _ in range(299))
+    assert outlook(10).says == "The website has sent as many emails as it can today, so they go out tomorrow."
     SiteSettings.objects.update_or_create(defaults={"email_paused": True})
-    assert outlook(10).is_paused
+    assert outlook(10).says == "An admin has paused emails. They go out once that is over."
 
 
 def test_a_letter_that_comes_too_late_is_not_sent(db):

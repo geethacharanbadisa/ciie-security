@@ -6,8 +6,8 @@ from django.utils import timezone
 class OutboxEmail(models.Model):
     """Every email that the website sends goes through this queue.
 
-    Codes go first, then what one person waits for, and messages and reminders to many people at last. The limits of a day
-    keep room in the same order (mailer/services.py).
+    Codes go first, then what one person waits for and what everyone at an event has to know, and messages and reminders at
+    last. The limits of a day always keep room for codes, and some for one person's emails (mailer/services.py).
     """
 
     class Kind(models.TextChoices):
