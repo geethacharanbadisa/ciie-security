@@ -1,0 +1,2 @@
+{% comment %}When a letter goes out by itself, and to whom. one: ByItself in notices/selectors.py.{% endcomment %}
+{% if one.is_to_come %}{% if one.is_on %}Goes{% else %}It would go{% endif %} out on {{ one.at|date:"D j M, g:i A" }}, to {{ one.letter.to_whom }}.{% elif one.is_on %}It went out on {{ one.at|date:"D j M, g:i A" }}, to {{ one.letter.to_whom }}.{% else %}Switched on, it goes out right away, to {{ one.letter.to_whom }}.{% endif %}

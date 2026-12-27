@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% comment %}A ready-made letter: why the organisers may want to send it (says), how it arrives for the first of these people, or as an example, and the
+button that sends it. people: who still has to get it; by_itself: ByItself in notices/selectors.py, for one that goes out by itself.{% endcomment %}
+{% block title %}{{ letter.name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_emails' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Emails</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ letter.name }}</h1>
+      <p>{% if says %}{{ says }}{% elif by_itself %}Nobody gets it now.{% else %}Nobody waits for this one now.{% endif %}</p>
+    </div>
+  </header>
+  {% if by_itself %}<div class="alert alert-info">{% include "notices/_when.html" with one=by_itself %}{% if people and by_itself.is_on and by_itself.is_to_come %} Whoever gets it now doesn't get it again then.{% endif %}</div>{% endif %}
+
+  {% if looks %}
+  <h2 class="heading-6 mb-2">How it arrives{% if people %} for {{ people.0.display_name }}{% endif %}</h2>
+  {% include "notices/_letter.html" with letter=looks %}
+  {% endif %}
+
+  {% if people %}
+  <section class="panel mb-3" aria-labelledby="to">
+    <h2 class="panel-title" id="to">{% include "ui/icon.html" with name="users" %}Who gets it ({{ people|length }})</h2>
+    {% include "notices/_names.html" %}
+  </section>
+  <form class="form-card mb-5" method="post">{% csrf_token %}
+    {% include "ui/field.html" with field=form.note %}
+    <p class="text-secondary">{{ outlook.says }}</p>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary" type="submit" name="do" value="send">Send it to {{ people|length }} {{ people|length|pluralize:"person,people" }}</button>
+      <button class="btn btn-quiet" type="submit" name="do" value="look">See it with your line</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

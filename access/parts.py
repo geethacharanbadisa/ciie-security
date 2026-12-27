@@ -37,7 +37,8 @@ ORGANISER_PARTS = {
     "add_judges": Part("Add and edit faculty", "Add people to this event's faculty list and edit their details.", False, "judges"),
     "take_attendance": Part("Take attendance", "Mark who came. With rooms: teams and faculty, present or absent in each round.", True, "names"),
     "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True, "rooms"),
-    "email_people": Part("Email participants", "Send sign-in invites to everyone who takes part.", False, "teams"),
+    "email_people": Part("Write emails", "Write to the people of the event, remind them, and see which emails went out.", False,
+                         also="Email participants"),
     "manage_fields": Part("Manage fields and imports", "Define the student and faculty detail fields, and match Excel columns on import.", False, "teams"),
 }
 

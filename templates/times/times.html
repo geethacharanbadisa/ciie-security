@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}When each team is on in a round, place by place, for the organisers. queues: times.selectors.queues; clashes: what doesn't fit; rest: the teams without
+{% load letters %}{% comment %}When each team is on in a round, place by place, for the organisers. queues: times.selectors.queues; clashes: what doesn't fit; rest: the teams without
 a time; move: the form that makes everyone later or earlier; today: the first day is here, so things can run late; needs_a_round: there are judges, but no round
 yet; several_days: they aren't all on the same day.{% endcomment %}
 {% block title %}Times · {{ event.title }}{% endblock %}
@@ -16,6 +16,7 @@ yet; several_days: they aren't all on the same day.{% endcomment %}
   </div>
   {% if queues %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'event_order' event.slug %}{{ this_round }}">{% include "ui/icon.html" with name="printer" %}List to print</a></div>{% endif %}
 </header>
+{% letter_hint "times" %}
 {% include "judging/_round_tabs.html" %}
 
 {% if not queues %}

@@ -13,6 +13,7 @@ from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
 from certificates.selectors import events_with_one_for, is_to_come
 from feedback.selectors import still_to_say
+from notices.selectors import messages_for
 from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay
@@ -91,6 +92,7 @@ def event_detail(request, slug):
             "open_now": open_now,
             "closed_reason": closed_reason,
             "can": can,
+            "notices": messages_for(event, request.user),
             "prizes": prizes(event, only_shown=True),
             "team_rules": rules_of(event) if event.has("teams") else None,
             "problems": problems_of(event) if event.has("problems") and problems_are_out(event) else [],

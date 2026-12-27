@@ -1,0 +1,5 @@
+<article class="panel" data-testid="notice">
+  <h3 class="heading-6 mb-1">{{ notice.subject }}</h3>
+  <p class="caption-2 text-secondary mb-2">{{ notice.sent_at|date:"D j M, g:i A" }}</p>
+  {% include "notices/_text.html" %}
+</article>

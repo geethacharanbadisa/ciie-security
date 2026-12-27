@@ -288,7 +288,7 @@ def test_the_history_keeps_every_change_and_the_removal(make_person, hack):
 def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
     talk, session, ideathon = make_event(), make_event(kind="session"), make_event(kind="ideathon")
     assert list(parts_of(Job.ORGANISER, hack)) == list(ORGANISER_PARTS)
-    assert list(parts_of(Job.ORGANISER, talk)) == ["edit_event", "give_jobs", "edit_teams", "download", "take_attendance"]
+    assert list(parts_of(Job.ORGANISER, talk)) == ["edit_event", "give_jobs", "edit_teams", "download", "take_attendance", "email_people"]
     assert set(parts_of(Job.ORGANISER, session)) - set(parts_of(Job.ORGANISER, talk)) == {"import"}  # an Excel sheet with names
     assert set(ORGANISER_PARTS) - set(parts_of(Job.ORGANISER, ideathon)) == {"see_floors"}  # it has no rooms
     for event in (talk, session, ideathon):
@@ -301,7 +301,7 @@ def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
 
 def test_access_depends_on_no_feature():
     """Every feature asks this app, so it must not need any of them. Only its pages do: they show a volunteer's rooms."""
-    features = ("hackathon", "registrations", "teams", "times", "attendance", "checkin", "judging", "results", "certificates", "feedback", "reports")
+    features = ("hackathon", "registrations", "teams", "times", "attendance", "checkin", "judging", "results", "certificates", "feedback", "reports", "notices")
     for file in (Path(settings.BASE_DIR) / "access").glob("*.py"):
         if file.name != "views.py":
             assert not re.search(rf"^\s*(from|import) ({'|'.join(features)})\b", file.read_text(), re.M), file.name

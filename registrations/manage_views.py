@@ -147,14 +147,15 @@ def participant_new(request, slug):
 def participant(request, slug, pk):
     """Someone who has a place: how they got it, whether they came, their details, their team and what they answered."""
     place = _place(request, slug, pk)
-    event, member = place.event, getattr(place, "team_membership", None)
-    questions = list(event.questions_asked()) if _reads_answers(Rights(request.user, event)) else []
+    event, member, rights = place.event, getattr(place, "team_membership", None), Rights(request.user, place.event)
+    questions = list(event.questions_asked()) if _reads_answers(rights) else []
     return render(request, "registrations/person.html", {
         "event": event, "place": place, "person": place.person, "source": how_they_came(place), "noted": noted_about(place),
         "details": [(label, value) for label, value in details_of(event, place.person) if value], "member": member,
         "teammates": get_text_list([mate.registration.person.display_name for mate in member.team.members.exclude(pk=member.pk)
                                     .select_related("registration__person")], "and") if member else "",
         "answers": answers_of(place, questions), "missing": unanswered(place, questions),
+        "emails": event.emails.filter(person=place.person) if rights.can("email_people") else [],
     })
 
 

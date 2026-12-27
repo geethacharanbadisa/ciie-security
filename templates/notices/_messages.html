@@ -1,0 +1,6 @@
+{% comment %}On an event's page: what its organisers wrote to whoever looks at it, the newest first. notices: notices.models.Notice.{% endcomment %}
+<section class="mb-5" id="messages" aria-labelledby="messages-title">
+  <h2 class="heading-6 mb-3" id="messages-title">From the organisers</h2>
+  {% for notice in notices|slice:":3" %}{% include "notices/_one.html" %}{% endfor %}
+  {% if notices|length > 3 %}<details class="said-more mt-3"><summary>Show {{ notices|length|add:"-3" }} older one{{ notices|length|add:"-3"|pluralize }}</summary>{% for notice in notices|slice:"3:" %}{% include "notices/_one.html" %}{% endfor %}</details>{% endif %}
+</section>

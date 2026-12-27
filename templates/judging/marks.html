@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}How the teams of a round did, the best first; a team folds out to the marks of each judge. rows: selectors.standings.
+{% load letters %}{% comment %}How the teams of a round did, the best first; a team folds out to the marks of each judge. rows: selectors.standings.
 missing: how many mark sheets are not in. next_round: where teams can go on to; decided: which ones do is chosen already. compared: how strict
 each judge is (fairness.compare_judges), far: how many of them stand out.{% endcomment %}
 {% block title %}Marks · {{ event.title }}{% endblock %}
@@ -15,6 +15,7 @@ each judge is (fairness.compare_judges), far: how many of them stand out.{% endc
   </div>
   {% if rows and can.download %}<a class="btn btn-quiet" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
 </header>
+{% letter_hint "marks" %}
 {% if rows %}
 {% include "judging/_round_tabs.html" %}
 {% include "judging/_missing_sheets.html" %}

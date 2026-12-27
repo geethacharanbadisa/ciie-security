@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% comment %}Who got one letter of an event. letter: WentOut in notices/selectors.py; emails: mailer.models.OutboxEmail, by the name of the person, each
+with the number of their place (.place) where that has a page.{% endcomment %}
+{% block title %}{{ letter.name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  {% if letter.message %}<a class="back-link" href="{{ letter.message.get_absolute_url }}">{% include "ui/icon.html" with name="arrow-left" %}The message</a>
+  {% else %}<a class="back-link" href="{% url 'event_emails' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Emails</a>{% endif %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ letter.name }}</h1>
+      <p>Who got this email, and who didn't.</p>
+    </div>
+  </header>
+  <p>{% include "notices/_counts.html" %}</p>
+  {% if letter.can_try_again or letter.can_stop %}
+  <form class="next-step{% if not letter.can_try_again %} is-quiet{% endif %} mb-3" method="post">{% csrf_token %}
+    <div><p>{% if letter.can_try_again %}The website tried a few times. A wrong address is the usual reason: correct it on that person's page first.{% else %}They go out as soon as there is room for them.{% endif %}</p></div>
+    {% if letter.can_try_again %}<button class="btn btn-primary" type="submit" name="do" value="again">Try again</button>{% endif %}
+    {% if letter.can_stop %}<button class="btn btn-quiet" type="submit" name="do" value="stop">Don't send the {{ letter.can_stop }} that wait</button>{% endif %}
+  </form>
+  {% endif %}
+  <ul class="names mb-5">
+    {% for email in emails %}
+    <li data-testid="email">{% if email.place %}<a class="place-who" href="{% url 'participant' event.slug email.place %}">{% include "notices/_to.html" %}{% include "ui/icon.html" with name="arrow-right" %}</a>{% else %}<div class="place-who">{% include "notices/_to.html" %}</div>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

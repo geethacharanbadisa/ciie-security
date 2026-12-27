@@ -20,6 +20,8 @@ from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, eliminating, sheets_of
+from mailer.models import OutboxEmail
+from notices.selectors import to_send
 from registrations.answers import unanswered
 from reports.selectors import missing, report_of
 from results.selectors import prizes
@@ -28,7 +30,7 @@ from times.selectors import round_to_plan, times_in, without_a_time
 
 from .words import is_on, moment
 
-Stage, Job = Event.Stage, EventJob.Job
+Stage, Job, Status = Event.Stage, EventJob.Job, OutboxEmail.Status
 ADMIN = "admin"  # instead of a right, for what only an admin does
 
 
@@ -47,10 +49,10 @@ class Stop:
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _who_came, _winners,
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _emails, _who_came, _winners,
               _certificates, _how_was_it, _report]
     if event.status == Event.Status.CANCELLED:
-        makers = [_page, _who_does_what, _people, _teams]
+        makers = [_page, _who_does_what, _people, _teams, _emails]
     stops = [stop for make in makers if (stop := make(event, rights))]
     if event.status == Event.Status.PUBLISHED:
         next_up = [stop for stop in stops if stop.now] or [stop for stop in stops if stop.missing]
@@ -104,7 +106,7 @@ def _people(event, rights) -> Stop:
         stop.signup = "open" if event.registration_enabled else "closed"
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload an Excel sheet", f"{_to('hackathon_import_start', event)}?kind=students"))
-    if event.has("teams") and rights.can("email_people"):
+    if event.is_hackathon and rights.can("email_people"):
         stop.links.append(("Email them how to sign in", _to("hackathon_invites", event)))
     return stop
 
@@ -262,6 +264,19 @@ def _times(event, rights) -> Stop | None:
         stop.url, stop.button = _to("event_times_give", event), "Give every team a time"
     stop.missing = bool(rest) and not is_over and not event.is_hackathon
     return stop
+
+
+def _emails(event, rights) -> Stop | None:
+    if not rights.can("email_people"):
+        return None
+    counted = dict(event.emails.order_by().values_list("status").annotate(n=Count("pk")))
+    sent, failed, ready = counted.get(Status.SENT, 0), counted.get(Status.FAILED, 0), len(to_send(event))
+    says = f"{_how_many(sent, 'email')} went out." if sent else "No email went out yet."
+    if failed:
+        says += f" {failed} didn't."
+    if ready:
+        says += f" {ready} {'is' if ready == 1 else 'are'} ready for you to send."
+    return Stop("Emails", "mail", says, _to("event_emails", event), "Write or remind")
 
 
 # --- On the day, and after --------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}What the teams have sent in, for the organisers. sent, missing: the teams with an idea, and those without; teams: how many there
+{% load letters %}{% comment %}What the teams have sent in, for the organisers. sent, missing: the teams with an idea, and those without; teams: how many there
 are; until: the last moment for it.{% endcomment %}
 {% block title %}{% if event.is_hackathon %}Projects{% else %}Ideas{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -17,6 +17,7 @@ are; until: the last moment for it.{% endcomment %}
     {% if can.edit_teams and not event.is_over %}<a class="btn btn-quiet" href="{% url 'team_rules' event.slug %}?next={{ request.path }}">{% if rules.ideas_until %}Change the last moment{% else %}Choose a last moment{% endif %}</a>{% endif %}
   </div>
 </header>
+{% letter_hint "ideas" %}
 
 {% if teams %}{% include "ui/progress.html" with done=sent|length total=teams counted="teams have sent theirs in" %}{% endif %}
 {% for team in sent %}

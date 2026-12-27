@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}What everybody answered at sign-up. tallies: one for each question (registrations/answers.py); missing: who still has to answer;
+{% load letters %}{% comment %}What everybody answered at sign-up. tallies: one for each question (registrations/answers.py); missing: who still has to answer;
 total: how many people have a place.{% endcomment %}
 {% block title %}What they answered · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -17,6 +17,7 @@ total: how many people have a place.{% endcomment %}
     {% if can.download and total %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
   </div>
 </header>
+{% letter_hint "answers" %}
 {% if missing %}
 <section class="next-step mb-4" data-testid="missing">
   <div><h2 class="heading-5">{{ missing|length }} {{ missing|length|pluralize:"person still has,people still have" }} to answer</h2><p>Somebody else added them, so nobody asked them yet. They see the questions on My events.</p></div>

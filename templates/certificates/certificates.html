@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}{% comment %}The certificates of an event, for its organisers. sample: a picture of one, and is_made_up: of nobody's; people: how many get
+{% load letters static %}{% comment %}The certificates of an event, for its organisers. sample: a picture of one, and is_made_up: of nobody's; people: how many get
 one; won: how many of the certificates are for a prize; nameless: [(who, what is wrong with the name, their place)]; certificates: [(the certificate,
 what it is for)].{% endcomment %}
 {% block title %}Certificates · {{ event.title }}{% endblock %}
@@ -14,6 +14,7 @@ what it is for)].{% endcomment %}
     <p>Everyone who was there gets one{% if "winners" in event.blocks %}, and the winners get one that says so{% endif %}. They open it on My events and download it.</p>
   </div>
 </header>
+{% letter_hint "certificate" %}
 
 <section class="next-step{% if rules.given_at %} is-quiet{% endif %} mb-4" data-testid="give">
   {% if rules.given_at %}

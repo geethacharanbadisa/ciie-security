@@ -312,7 +312,7 @@ def test_a_ready_made_set_fills_the_switches_in_and_saves_nothing(client, page, 
     response = client.get(page(talk).url("event_job", simple.pk))
     assert not response.context["presets"]
     assert [name for name in response.context["form"].fields if name != "is_active"] == [
-        "edit_event", "give_jobs", "edit_teams", "download", "take_attendance"]
+        "edit_event", "give_jobs", "edit_teams", "download", "take_attendance", "email_people"]
 
 
 def test_an_admin_sets_a_volunteers_rooms_and_switches(client, page, hack, admin_user, make_person):

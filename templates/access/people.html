@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
+{% load hackathon_nav letters %}
 {% block title %}Who does what · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -19,6 +19,7 @@
   {% endif %}
 </header>
 {% hackathon_nav "people" %}
+{% letter_hint "jobs" %}
 
 {% if gives %}
 <section class="form-card mb-4" aria-labelledby="give">

@@ -1,0 +1,2 @@
+{% comment %}Who one email went to, and what became of it. email: mailer.models.OutboxEmail.{% endcomment %}
+<span class="place-text"><span class="tick-name">{{ email.person.display_name|default:email.to_email }}{% if email.status == "failed" %}<small>{{ email.to_email }}</small>{% endif %}</span>{% include "notices/_state.html" %}</span>

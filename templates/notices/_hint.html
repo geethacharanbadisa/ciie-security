@@ -1,0 +1,2 @@
+{% comment %}waiting: Waiting in notices/selectors.py, or nothing.{% endcomment %}
+{% if waiting %}<div class="alert alert-info" data-testid="letter-hint">{{ waiting.says }} <a href="{% url 'event_letter_ready' event.slug waiting.letter.key %}">{{ waiting.letter.button }}</a></div>{% endif %}

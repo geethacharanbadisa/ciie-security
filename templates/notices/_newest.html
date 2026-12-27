@@ -1,0 +1,2 @@
+{% comment %}The newest message of an event's organisers, in one line that leads to it. notice: notices.models.Notice.{% endcomment %}
+{% include "ui/icon.html" with name="mail" %} The organisers wrote: <a href="{{ notice.event.get_absolute_url }}#messages">{{ notice.subject }}</a>

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% comment %}Everything about the emails of one event. drafts: [(a message, the group it is for)]; letters, by_themselves and went_out:
+Waiting, ByItself and WentOut in notices/selectors.py.{% endcomment %}
+{% block title %}Emails · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Emails</h1>
+    <p>Write to the people of this event, remind them, and see which emails went out.</p>
+  </div>
+  <div class="tool-actions"><a class="btn btn-primary" href="{% url 'event_message_write' event.slug %}">{% include "ui/icon.html" with name="mail" %}Write to people</a></div>
+</header>
+{% if event.is_draft %}<div class="alert alert-info">This event is not on the website yet, so nobody gets an email. You can write one now and send it later.</div>{% endif %}
+
+{% if drafts %}
+<section class="mb-5" aria-labelledby="drafts">
+  <h2 class="heading-5 mb-3" id="drafts">Not sent yet</h2>
+  <ul class="reg-list">
+    {% for notice, group in drafts %}
+    <li class="reg-row" data-testid="draft">
+      <div class="person"><a class="r-title" href="{{ notice.get_absolute_url }}">{{ notice.subject }}</a><div class="caption-2 text-secondary">For {{ group.name|default:"a group that is gone" }}</div></div>
+      <a class="btn btn-quiet btn-sm" href="{{ notice.get_absolute_url }}" aria-label="Look at {{ notice.subject }}">Look at it</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if letters %}
+<section class="mb-5" aria-labelledby="ready">
+  <h2 class="heading-5 mb-1" id="ready">Ready to send</h2>
+  <p class="text-secondary mb-3">The website has written these for you. You see each one before it goes out.</p>
+  <ul class="reg-list">
+    {% for waiting in letters %}
+    <li class="reg-row" data-testid="ready">
+      <div class="person">{{ waiting.says }}</div>
+      <a class="btn btn-quiet btn-sm" href="{% url 'event_letter_ready' event.slug waiting.letter.key %}" aria-label="{{ waiting.letter.button }}: {{ waiting.letter.name }}">{{ waiting.letter.button }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if by_themselves %}
+<section class="mb-5" aria-labelledby="by-themselves">
+  <h2 class="heading-5 mb-3" id="by-themselves">These go out by themselves</h2>
+  <ul class="reg-list">
+    {% for one in by_themselves %}{% with letter=one.letter %}
+    <li class="reg-row" data-testid="by-itself">
+      <div class="person"><a class="r-title" href="{% url 'event_letter_ready' event.slug letter.key %}">{{ letter.name }}</a> {% if not one.is_on %}<span class="tag">Off</span>{% endif %}<div class="caption-2 text-secondary">{% include "notices/_when.html" %}</div></div>
+      <form method="post" action="{% url 'event_letter_by_itself' event.slug %}">{% csrf_token %}<input type="hidden" name="rule" value="{{ letter.rule }}"><button class="btn btn-quiet btn-sm" type="submit" name="on" value="{{ one.is_on|yesno:'0,1' }}" aria-label="Switch {{ one.is_on|yesno:'off,on' }}: {{ letter.name }}">Switch it {{ one.is_on|yesno:"off,on" }}</button></form>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="mb-5" aria-labelledby="went-out">
+  <h2 class="heading-5 mb-3" id="went-out">What went out</h2>
+  {% if went_out %}
+  <ul class="names">
+    {% for letter in went_out %}
+    <li data-testid="went-out"><a class="place-who" href="{% if letter.message %}{{ letter.message.get_absolute_url }}{% else %}{% url 'event_letter' event.slug letter.about %}{% endif %}">
+      <span class="place-text"><span class="tick-name">{{ letter.name }}<small>{{ letter.at|date:"D j M, g:i A" }}</small></span>{% include "notices/_counts.html" %}</span>
+      {% include "ui/icon.html" with name="arrow-right" %}
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-secondary">Nothing yet.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

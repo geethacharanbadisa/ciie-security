@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% comment %}A message of the organisers: how it arrives, who it is for, and the button that sends it. After that: where it stands and what became of its
+emails. group: who it is for, if that group is still there; outlook: what becomes of the emails if it is sent now; letter: the email; went_out: WentOut
+in notices/selectors.py; words, whatsapp: the same message for a chat, and the link that opens WhatsApp with it.{% endcomment %}
+{% block title %}{{ notice.subject }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_emails' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Emails</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ notice.subject }}</h1>
+      <p>{% if notice.sent_at %}Sent on {{ notice.sent_at|date:"D j M, g:i A" }}{% else %}Not sent yet{% endif %}{% if notice.written_by %}, written by {{ notice.written_by.display_name }}{% endif %}.</p>
+    </div>
+  </header>
+
+  {% if notice.sent_at %}
+  <section class="next-step is-quiet mb-3" aria-label="Where it stands">
+    <div><h2 class="heading-5">It is on the event's page</h2><p>{% if group %}{{ group }} can read it there: {{ people|length }} {{ people|length|pluralize:"person,people" }}.{% else %}The group that it was for is gone, so nobody reads it there any more.{% endif %}</p></div>
+    {% if went_out.sent or went_out.waiting or went_out.failed or went_out.taken_back %}<a class="btn btn-quiet" href="{% url 'event_letter' event.slug notice.about %}">Who got the email?</a>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if notice.by_email %}{% include "notices/_letter.html" %}
+  {% else %}<div class="panel mb-3">{% include "notices/_text.html" %}</div>{% endif %}
+
+  <section class="panel mb-3" aria-labelledby="to">
+    <h2 class="panel-title" id="to">{% include "ui/icon.html" with name="users" %}To {{ group.name|default:"a group that is gone" }} ({{ people|length }})</h2>
+    {% if people %}{% include "notices/_names.html" %}{% else %}<p class="mb-0">Nobody is in this group{% if not notice.sent_at %} yet{% endif %}.</p>{% endif %}
+  </section>
+
+  {% if not notice.sent_at %}
+  {% with n=people|length %}
+  <section class="next-step mb-3" aria-labelledby="send">
+    <div>
+      <h2 class="heading-5" id="send">{% if event.is_draft %}You can send it once the event is on the website{% elif not people %}Nobody to send it to yet{% else %}Send it to {{ n }} {{ n|pluralize:"person,people" }}?{% endif %}</h2>
+      <p>It goes on the event's page, where only they see it{% if notice.by_email and outlook.count %}, and {% if outlook.count == n %}to them by email{% else %}by email to the {{ outlook.count }} who have an address on the website{% endif %}. {{ outlook.says }}{% elif notice.by_email and n %}. None of them has an email address on the website.{% else %}.{% endif %}</p>
+    </div>
+    <form method="post" action="{% url 'event_message_do' event.slug notice.pk %}">{% csrf_token %}
+      {% if people and not event.is_draft %}<button class="btn btn-primary" type="submit" name="do" value="send">Send it</button>{% endif %}
+      {% if notice.by_email %}<button class="btn btn-quiet" type="submit" name="do" value="try">Send it only to me</button>{% endif %}
+    </form>
+  </section>
+  {% endwith %}
+  {% else %}
+  <section class="panel mb-3" aria-labelledby="chat">
+    <h2 class="panel-title" id="chat">{% include "ui/icon.html" with name="device-mobile" %}In your WhatsApp group too?</h2>
+    <label class="visually-hidden" for="words">The message, to copy</label>
+    <textarea class="form-control mb-2" id="words" rows="6" readonly>{{ words }}</textarea>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-quiet" href="{{ whatsapp }}" target="_blank" rel="noopener">Open WhatsApp with it</a>
+      <button class="btn btn-quiet" type="button" data-copy="words" hidden>Copy</button>
+    </div>
+  </section>
+  {% endif %}
+
+  <form class="link-row mb-5" method="post" action="{% url 'event_message_do' event.slug notice.pk %}" onsubmit="return confirm('{% if notice.sent_at %}Delete it? It goes from the event\'s page. Emails that went out can\'t be taken back.{% else %}Delete this message?{% endif %}');">{% csrf_token %}
+    {% if not notice.sent_at %}<a href="{% url 'event_message_change' event.slug notice.pk %}">Change it</a>{% endif %}
+    <button class="text-danger" type="submit" name="do" value="delete">Delete it</button>
+  </form>
+</div>
+{% endblock %}

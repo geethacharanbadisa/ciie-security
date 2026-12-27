@@ -84,6 +84,12 @@ def membership_of(registration) -> TeamMember | None:
     return TeamMember.objects.filter(registration=registration).select_related("team").first()
 
 
+def who_speaks_for(teams):
+    """One of the people in each of these teams, to write to: whoever leads it or, where nobody does, the first who joined it."""
+    members = TeamMember.objects.filter(team__in=teams, registration__status=Registration.Status.CONFIRMED)
+    return members.order_by("team_id", "-is_leader", "pk").distinct("team_id")
+
+
 def not_in_a_team(event):
     """The people who have a place at this event and are in no team."""
     return event.registrations.with_a_place().filter(team_membership=None).select_related("person").order_by("person__full_name")

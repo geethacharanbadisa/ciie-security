@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}What everyone who was at an event says about it, for its organisers, and the QR code that leads them to the questions. how:
+{% load letters %}{% comment %}What everyone who was at an event says about it, for its organisers, and the QR code that leads them to the questions. how:
 feedback/selectors.py HowItWas.{% endcomment %}
 {% block title %}How was it? · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -13,6 +13,7 @@ feedback/selectors.py HowItWas.{% endcomment %}
     <p>Whoever was there gives one to five stars, and can write what was good and what should be better. You read it without their names.</p>
   </div>
 </header>
+{% letter_hint "how-was-it" %}
 
 {% if how.said %}
 <section class="panel mb-3" aria-label="Stars" data-testid="stars">

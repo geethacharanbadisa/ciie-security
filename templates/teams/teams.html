@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}{% comment %}Every team of an event, for its organisers. teams: the ones on this list, each with .lacks; lists: [(its key, its words, how many are on
+{% load letters static %}{% comment %}Every team of an event, for its organisers. teams: the ones on this list, each with .lacks; lists: [(its key, its words, how many are on
 it)]; show: the key of this one; total: how many teams there are; alone: how many people are in none; rules: how teams work here; locked:
 whether people can't change their own any more.{% endcomment %}
 {% block title %}Teams · {{ event.title }}{% endblock %}
@@ -18,6 +18,7 @@ whether people can't change their own any more.{% endcomment %}
     {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'event_team_new' event.slug %}">{% include "ui/icon.html" with name="plus" %}Make a team</a>{% endif %}
   </div>
 </header>
+{% letter_hint "no-team" %}
 
 {% if alone %}
 <section class="next-step is-quiet mb-4" data-testid="alone">

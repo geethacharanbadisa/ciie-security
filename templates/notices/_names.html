@@ -1,0 +1,3 @@
+{% comment %}Who a letter is for: the first names, and all of them to fold out. people: people.models.Person.{% endcomment %}
+<p class="mb-0">{% for person in people|slice:":12" %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% if people|length > 12 %}<details class="said-more mt-2"><summary>All {{ people|length }}</summary><p class="mt-2 mb-0">{% for person in people %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></details>{% endif %}

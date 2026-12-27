@@ -35,6 +35,8 @@
       {% if event.earns_points %}<div class="fact">{% include "ui/icon.html" with name="seal-check" %}<div><div class="k">Points</div><div class="v">Earns SIL points{% if event.points_note %}: {{ event.points_note }}{% endif %}</div></div></div>{% endif %}
     </div>
 
+    {% if notices %}{% include "notices/_messages.html" %}{% endif %}
+
     {% if event.description %}
       <h2 class="heading-6 mb-3">About this event</h2>
       <div class="event-description">{{ event.description|linebreaks }}</div>

@@ -1,0 +1,2 @@
+{% comment %}What became of one email. email: mailer.models.OutboxEmail.{% endcomment %}
+<span class="tag{% if email.status == 'sent' %} tag-green{% elif email.status == 'failed' %} tag-red{% elif email.status != 'cancelled' %} tag-amber{% endif %}">{% if email.status == "sent" %}Sent {{ email.sent_at|date:"j M, g:i A" }}{% elif email.came_too_late %}Too late to send{% elif email.status == "failed" %}Didn't go out{% elif email.status == "cancelled" %}Taken back{% else %}Waiting{% endif %}</span>

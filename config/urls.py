@@ -39,5 +39,6 @@ urlpatterns = [
     path("", include("feedback.urls")),
     path("", include("certificates.urls")),
     path("", include("reports.urls")),
+    path("", include("notices.urls")),
     path("", include("home.urls")),  # last: an event's own page would take manage/faculty-requests/ for itself
 ]

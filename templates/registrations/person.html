@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% comment %}Someone who has a place, for the organisers. place, person; source: how they got the place; noted: what the lists of who came
 say about them; details: [(label, value)]; member: their team, if they are in one; teammates: who else is in it; answers: the ones this
-organiser may read; missing: the questions they still have to answer.{% endcomment %}
+organiser may read; missing: the questions they still have to answer; emails: what went to them about this event, if this organiser may
+see that.{% endcomment %}
 {% block title %}{{ person.display_name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -39,6 +40,13 @@ organiser may read; missing: the questions they still have to answer.{% endcomme
     <h2 class="panel-title" id="answers">{% include "ui/icon.html" with name="question" %}Answers</h2>
     {% if missing %}<div class="alert alert-warning">{% if missing|length == answers|length %}They haven't answered yet.{% else %}{{ missing|length }} answer{{ missing|length|pluralize:" is,s are" }} missing.{% endif %} They can do it on My events.</div>{% endif %}
     <dl class="detail-list mb-0">{% for answer in answers %}<div><dt>{{ answer.question.label }}</dt><dd>{% if answer.link %}<a href="{{ answer.link }}" target="_blank" rel="noopener nofollow">{{ answer.text }}</a>{% elif answer.text %}{{ answer.text|linebreaksbr }}{% else %}<span class="text-secondary">No answer</span>{% endif %}</dd></div>{% endfor %}</dl>
+  </section>
+  {% endif %}
+
+  {% if emails %}
+  <section class="panel mb-3" aria-labelledby="emails">
+    <h2 class="panel-title" id="emails">{% include "ui/icon.html" with name="mail" %}Emails about this event</h2>
+    <ul class="said">{% for email in emails %}<li class="side-by-side"><span>{{ email.title }}</span>{% include "notices/_state.html" %}</li>{% endfor %}</ul>
   </section>
   {% endif %}
 

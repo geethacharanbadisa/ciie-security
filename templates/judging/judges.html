@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.
+{% load letters %}{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.
 groups: [(a group whose judges mark all of its teams together, these judges)], or everyone under none, each with their own teams.
 undecided: the round before this one, while nobody knows yet who goes on.{% endcomment %}
 {% block title %}Who marks which team · {{ event.title }}{% endblock %}
@@ -15,6 +15,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
   </div>
   {% if form and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
 </header>
+{% letter_hint "marks" %}
 
 {% if not form %}
 <div class="empty-state">

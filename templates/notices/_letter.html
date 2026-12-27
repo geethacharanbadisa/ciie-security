@@ -1,0 +1,5 @@
+{% comment %}An email as it arrives. letter: as_it_arrives() in mailer/letters.py.{% endcomment %}
+<div class="letter mb-3" data-testid="letter">
+  <p class="letter-subject">{{ letter.subject }}</p>
+  <div class="letter-paper">{% include "email/_letter.html" with club_name=letter.club_name name=letter.name parts=letter.parts club=letter.club questions=letter.questions %}</div>
+</div>
