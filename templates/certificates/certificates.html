@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% load static %}{% comment %}The certificates of an event, for its organisers. sample: a picture of one; people: how many get one; won: how many of the
-certificates are for a prize; nameless: [(who, what is wrong with the name, their place)]; certificates: [(the certificate, what it is for)].{% endcomment %}
+{% load static %}{% comment %}The certificates of an event, for its organisers. sample: a picture of one, and is_made_up: of nobody's; people: how many get
+one; won: how many of the certificates are for a prize; nameless: [(who, what is wrong with the name, their place)]; certificates: [(the certificate,
+what it is for)].{% endcomment %}
 {% block title %}Certificates · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -35,7 +36,7 @@ certificates are for a prize; nameless: [(who, what is wrong with the name, thei
 <figure class="mb-4">
   {{ sample }}
   <figcaption class="side-by-side mt-3">
-    <span>{% if signers %}{% for signer in signers %}{{ signer.name }}{% if not forloop.last %} and {% endif %}{% endfor %} sign{{ signers|length|pluralize:"s," }}.{% else %}Nobody signs yet. The code on it already shows that it is real.{% endif %}{% if rules.helpers_too %} Whoever helps gets one too.{% endif %}</span>
+    <span>{% if is_made_up %}The name and the code on this one are made up. {% endif %}{% if signers %}{% for signer in signers %}{{ signer.name }}{% if not forloop.last %} and {% endif %}{% endfor %} sign{{ signers|length|pluralize:"s," }}.{% else %}Nobody signs yet. The code on it already shows that it is real.{% endif %}{% if rules.helpers_too %} Whoever helps gets one too.{% endif %}</span>
     <a class="btn btn-quiet btn-sm" href="{% url 'event_certificates_who_signs' event.slug %}">{% if signers %}Change{% else %}Who signs?{% endif %}</a>
   </figcaption>
 </figure>

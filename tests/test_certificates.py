@@ -170,6 +170,18 @@ def test_from_giving_out_to_the_download(client, over, came, organiser):
     assert "Not yet" in own_page(client, over, asha)
 
 
+def test_the_example_for_the_organisers_has_a_code_that_works(client, over, came, organiser, make_event):
+    def example(event):
+        return client.get(reverse("event_certificates", args=[event.slug])).content.decode().split("<figure")[1].split("</figure>")[0]
+
+    client.force_login(organiser)
+    shown = example(over)
+    assert "Asha Rao" in shown and Certificate.objects.get(person=came["Asha"].person).code_in_words in shown and "made up" not in shown
+    coming = make_event(kind="session", slug="coming")
+    give_job(coming, organiser, Job.ORGANISER)
+    assert "The name and the code on this one are made up." in words(example(coming)) and not coming.certificates.exists()
+
+
 def test_given_out_before_the_event_they_wait_until_it_is_over(client, make_event, place_of, organiser):
     event = make_event(kind="session", title="Git Session")
     give_job(event, organiser, Job.ORGANISER)

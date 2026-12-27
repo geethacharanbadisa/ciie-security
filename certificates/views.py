@@ -33,9 +33,9 @@ def _event(request, slug):
     return event_for(request.user, slug, "edit_event", BLOCK)
 
 
-def _pdf(sheets, title) -> HttpResponse:
+def _pdf(sheets, title, file_name) -> HttpResponse:
     response = HttpResponse(pdf_of(sheets, title), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{slugify(title) or "certificate"}.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="{slugify(file_name) or "certificate"}.pdf"'
     response["X-Robots-Tag"] = "noindex"
     return response
 
@@ -43,11 +43,11 @@ def _pdf(sheets, title) -> HttpResponse:
 # --- For the organisers -----------------------------------------------------------------------------
 
 
-def _sample(event, all_awards):
-    """What a certificate of this event looks like: the first one that is ready or, before there is any, a made-up one."""
-    ready = [award for award in all_awards if not why_no_name(award.person)]
-    award = ready[0] if ready else Award(Person(full_name="Asha Rao", student_id="2300012345"), Reason.CAME)
-    return picture_of(sheet_of(Certificate(event=event), award))
+def _sample(event, certificates) -> dict:
+    """What a certificate of this event looks like: the first one that is ready or, before there is any, one with a made-up name."""
+    ready = [found for found in certificates if not why_no_name(found[1].person)]
+    made_up = Certificate(event=event), Award(Person(full_name="Asha Rao", student_id="2300012345"), Reason.CAME)
+    return {"sample": picture_of(sheet_of(*(ready[0] if ready else made_up))), "is_made_up": not ready}
 
 
 @never_cache
@@ -58,11 +58,11 @@ def certificates(request, slug):
     all_awards = awards(event)
     people = {award.person: why_no_name(award.person) for award in all_awards}
     places = dict(event.registrations.filter(person__in=[person for person, why in people.items() if why]).values_list("person", "pk"))
+    found = services.with_certificates(event, all_awards)
     return render(request, "certificates/certificates.html", {
-        "event": event, "can": Rights(request.user, event), "rules": rules_of(event), "signers": event.signers.all(), "sample": _sample(event, all_awards),
-        "certificates": services.with_certificates(event, all_awards), "people": len(people),
-        "won": sum(award.reason == Reason.WON for award in all_awards),
-        "nameless": [(person, why, places.get(person.pk)) for person, why in people.items() if why],
+        "event": event, "can": Rights(request.user, event), "rules": rules_of(event), "signers": event.signers.all(),
+        "certificates": found, "people": len(people), "won": sum(award.reason == Reason.WON for award in all_awards),
+        "nameless": [(person, why, places.get(person.pk)) for person, why in people.items() if why], **_sample(event, found),
     })
 
 
@@ -126,7 +126,8 @@ def to_print(request, slug):
         raise Http404
     signatures = signatures_of(event)
     sheets = [sheet_of(certificate, award, signatures) for certificate, award in services.with_certificates(event, chosen)]
-    return _pdf(sheets, f"{event.slug} {'winners' if only == Reason.WON else 'certificates'}")
+    what = "winners" if only == Reason.WON else "certificates"
+    return _pdf(sheets, f"{event}: {what}", f"{event.slug} {what}")
 
 
 # --- For whoever gets one ---------------------------------------------------------------------------
@@ -186,4 +187,6 @@ def pdf(request, code):
     certificate, award = _find(code)
     if not award:
         raise Http404
-    return _pdf([sheet_of(certificate, award)], f"{certificate.event.slug} {award.prize or 'certificate'} {award.person.full_name}")
+    sheet = sheet_of(certificate, award)
+    return _pdf([sheet], f"{sheet.name}: {sheet.prize or sheet.title}, {sheet.event}",
+                f"{certificate.event.slug} {award.prize or 'certificate'} {award.person.full_name}")
