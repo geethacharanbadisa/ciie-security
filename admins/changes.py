@@ -65,7 +65,7 @@ NAMES = {
     "events.Question": ("question at sign-up", "questions at sign-up", ()),
     "events.EventKind": ("kind of event", "kinds of event", ()),
     "access.EventStarter": ("person who may start events", "people who may start events", ("person",)),
-    "hackathon.FacultyRequest": ("faculty request", "faculty requests", ()),
+    "access.FacultyRequest": ("faculty request", "faculty requests", ()),
     "ops.SiteSettings": ("switches of the website", "switches of the website", ()),
 }
 WORDS = {key: part.label for parts in PARTS.values() for key, part in parts.items()} | {key: block.label for key, block in BLOCKS.items()}

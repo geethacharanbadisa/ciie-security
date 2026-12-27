@@ -1,4 +1,5 @@
-"""Who does what at each event: one row for each job that a person has at an event. And who may start new events."""
+"""Who does what at each event: one row for each job that a person has at an event. Also who may start new events, and who asked
+to be faculty."""
 
 from datetime import timedelta
 
@@ -108,3 +109,48 @@ class EventStarter(models.Model):
 
     def __str__(self):
         return self.person.display_name
+
+
+class FacultyRequestQuerySet(models.QuerySet):
+    def waiting(self):
+        return self.filter(status=FacultyRequest.Status.PENDING)
+
+
+@pghistory.track(meta={"db_table": "hackathon_facultyrequestevent"})
+class FacultyRequest(models.Model):
+    """Somebody who signed up asks to be faculty. They get nothing before an admin says yes, or an organiser of the event that they
+    want to judge who has the switch for it."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for an admin"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Not approved"
+
+    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="faculty_requests")
+    full_name = models.CharField("name", max_length=150)
+    employee_id = models.CharField("employee ID", max_length=50)
+    department = models.CharField(max_length=150)
+    designation = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20)
+    event = models.ForeignKey("events.Event", null=True, blank=True, on_delete=models.SET_NULL, related_name="faculty_requests",
+                              verbose_name="event to judge", help_text="They become a judge there with the yes.")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    note = models.CharField("line to them", max_length=500, blank=True, help_text="It stands in the email with the answer.")
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = FacultyRequestQuerySet.as_manager()
+
+    class Meta:
+        db_table = "hackathon_facultyrequest"
+        ordering = ["-created_at"]
+        verbose_name = "faculty request"
+        constraints = [models.UniqueConstraint(fields=["person"], condition=Q(status="pending"), name="one_pending_faculty_request_per_person")]
+
+    def __str__(self):
+        return f"{self.full_name} ({self.get_status_display()})"
+
+    @property
+    def is_waiting(self) -> bool:
+        return self.status == self.Status.PENDING

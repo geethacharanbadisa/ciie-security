@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% comment %}Who asked to be faculty. waiting: [(a request, the other accounts with the same email or employee ID)]; answered: the last ones.{% endcomment %}
+{% block title %}Faculty requests{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% if work.is_admin %}<a class="back-link" href="{% url 'admin_home' %}">{% include "ui/icon.html" with name="arrow-left" %}Admin</a>
+{% else %}<a class="back-link" href="{% url 'manage' %}">{% include "ui/icon.html" with name="arrow-left" %}Run events</a>{% endif %}
+<header class="tool-head">
+  <div>
+    <h1 class="heading-3">Faculty requests</h1>
+    <p>People who made an account and say that they are faculty. With your yes they are, and a judge at the event they picked. They get an email either way.</p>
+  </div>
+</header>
+
+{% for asked, alike in waiting %}
+<section class="panel mb-3" aria-labelledby="request-{{ asked.pk }}" data-testid="request">
+  <h2 class="panel-title" id="request-{{ asked.pk }}">{% include "ui/icon.html" with name="gavel" %}{{ asked.full_name }}</h2>
+  <dl class="detail-list in-columns">
+    <div><dt>Works as</dt><dd>{{ asked.designation }}, {{ asked.department }}</dd></div>
+    <div><dt>Employee ID</dt><dd>{{ asked.employee_id }}</dd></div>
+    <div><dt>Email</dt><dd>{{ asked.person.email|default:"None" }}</dd></div>
+    <div><dt>Phone</dt><dd>{{ asked.phone }}</dd></div>
+    <div><dt>Wants to judge</dt><dd>{{ asked.event.title|default:"No event yet" }}</dd></div>
+    <div><dt>Asked on</dt><dd>{{ asked.created_at|date:"j M, g:i A" }}</dd></div>
+  </dl>
+  <form method="post" action="{% url 'faculty_request_answer' asked.pk %}">{% csrf_token %}
+    {% if alike %}
+    <div class="alert alert-warning mt-3">
+      {% for person in alike %}{% if work.is_admin %}<a href="{% url 'admin_person' person.pk %}">{{ person.display_name }}</a>{% else %}{{ person.display_name }}{% endif %} ({{ person.employee_id|default:person.email }}){% if not forloop.last %}, {% endif %}{% endfor %}
+      already {{ alike|length|pluralize:"has,have" }} an account with this email or employee ID. If that is them, say no, and tell them to sign in there.
+      <label class="d-flex align-items-start gap-2 mt-2"><input class="form-check-input flex-shrink-0" type="checkbox" name="is_somebody_else" value="1">It is somebody else</label>
+    </div>
+    {% endif %}
+    <label class="form-label mt-3" for="note-{{ asked.pk }}">A line to them <span class="field-optional">(optional)</span></label>
+    <input class="form-control" id="note-{{ asked.pk }}" name="note" maxlength="500" autocomplete="off">
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-primary" type="submit" name="answer" value="yes">Yes, they are faculty</button>
+      <button class="btn btn-quiet" type="submit" name="answer" value="no">No</button>
+    </div>
+  </form>
+</section>
+{% empty %}<p class="all-done mb-4">{% include "ui/icon.html" with name="check-circle" %}Nobody waits for an answer.</p>{% endfor %}
+
+{% if answered %}
+<section class="panel" aria-labelledby="answered">
+  <h2 class="panel-title" id="answered">{% include "ui/icon.html" with name="clock" %}Answered before</h2>
+  <ul class="said">{% for asked in answered %}
+    <li class="side-by-side"><span>{{ asked.full_name }}<small>{{ asked.person.email }}{% if asked.event %}, for {{ asked.event.title }}{% endif %}</small><small>{{ asked.decided_by.display_name }}, {{ asked.decided_at|date:"j M Y" }}{% if asked.note %}: {{ asked.note }}{% endif %}</small></span>
+      <span class="tag{% if asked.status == "approved" %} tag-green{% endif %}">{{ asked.get_status_display }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+</div>
+{% endblock %}

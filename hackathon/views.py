@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,14 +16,13 @@ from django.views.decorators.http import require_POST
 
 from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
-from access.selectors import event_for, events_where
+from access.selectors import event_for, requests_to_answer
 from access.services import give_job
 from events.models import Event
 from judging import allocation, rubric, services as marking
 from judging.models import Assignment, Round
 from judging.selectors import rounds_for_students
 from people.finder import clean_id, find
-from people.navigation import next_page
 from registrations.models import Registration
 from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
@@ -95,19 +94,10 @@ def dashboard(request, slug):
             "upload_form": UploadForm(),
             "allocate_form": AllocateForm(event=event),
             "random_form": RandomForm(event=event),
-            "pending_requests": _pending_requests(request.user, event),
+            "pending_requests": requests_to_answer(request.user).waiting().count(),
             "credentials_form": CredentialsForm(initial={"expires_at": default_expiry.strftime("%Y-%m-%dT%H:%M")}),
         },
     )
-
-
-def _pending_requests(user, event) -> int:
-    from .models import FacultyRequest
-
-    pending = FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING)
-    if is_admin(user):
-        return pending.count()
-    return pending.filter(event=event).count() if can(user, "approve_requests", event) else 0
 
 
 @login_required
@@ -543,70 +533,6 @@ def my_team(request, slug):
     except team_tools.TeamError as exc:
         messages.error(request, str(exc))
     return redirect("my_hackathon", slug)
-
-
-# --- Faculty self-registration ------------------------------------------------------
-
-
-@never_cache
-@login_required
-def faculty_register(request):
-    from .forms import FacultyRequestForm
-    from .models import FacultyRequest
-
-    person, next_url = request.user, next_page(request)
-    if person.is_faculty:
-        messages.info(request, "You're already faculty on the portal.")
-        return redirect("my_events")
-    pending = FacultyRequest.objects.filter(person=person, status=FacultyRequest.Status.PENDING).first()
-    last = pending or FacultyRequest.objects.filter(person=person).first()
-    form = None
-    if not pending:
-        form = FacultyRequestForm(request.POST or None, initial={"full_name": person.full_name, "phone": person.phone, "department": person.branch})
-        if request.method == "POST" and form.is_valid():
-            try:
-                services.request_faculty(person, form.cleaned_data)
-            except services.RequestError as exc:
-                messages.error(request, str(exc))
-            except IntegrityError:
-                messages.info(request, "Your request is already waiting for an admin.")
-            else:
-                messages.success(request, "Request sent. An admin will check it; you'll get an email either way.")
-            return redirect(next_url or "faculty_register")
-    return render(request, "hackathon/faculty_register.html", {"form": form, "pending": pending, "last": last, "next": next_url})
-
-
-@never_cache
-@login_required
-def faculty_requests(request):
-    from .forms import DecisionForm
-    from .models import FacultyRequest
-
-    user = request.user
-    visible = FacultyRequest.objects.all()
-    if not is_admin(user):
-        events = events_where(user, "approve_requests")
-        if not events.exists():
-            raise PermissionDenied
-        visible = visible.filter(event__in=events)
-    if request.method == "POST":
-        req = get_object_or_404(visible, pk=request.POST.get("request"))
-        form = DecisionForm(request.POST)
-        note = form.cleaned_data["note"] if form.is_valid() else ""
-        try:
-            if request.POST.get("decision") == "approve":
-                services.approve_faculty_request(req, request.user, note, allow_duplicates=request.POST.get("anyway") == "1")
-                messages.success(request, f"{req.full_name} is now faculty. They've been emailed.")
-            elif request.POST.get("decision") == "reject":
-                services.reject_faculty_request(req, request.user, note)
-                messages.success(request, f"{req.full_name}'s request was rejected. They've been emailed.")
-        except services.RequestError as exc:
-            messages.error(request, str(exc))
-        return redirect("faculty_requests")
-    pending = list(visible.filter(status=FacultyRequest.Status.PENDING).select_related("person", "event"))
-    rows = [(r, r.duplicates()) for r in pending]
-    decided = visible.exclude(status=FacultyRequest.Status.PENDING).select_related("person", "event", "decided_by")[:30]
-    return render(request, "hackathon/faculty_requests.html", {"rows": rows, "decided": decided, "decision_form": DecisionForm()})
 
 
 # --- Admins, and organisers with the switch: adding faculty ----

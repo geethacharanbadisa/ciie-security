@@ -1,14 +1,15 @@
 {% extends "layouts/card.html" %}
+{% comment %}Somebody asks to be faculty. form: None while their last request still waits; last: that one, or the last that was answered.{% endcomment %}
 {% block title %}Register as faculty{% endblock %}
 {% block card %}
-  {% if pending %}
+  {% if not form %}
   <h1 class="heading-4">Waiting for an admin</h1>
-  <p>You asked on {{ pending.created_at|date:"j M, g:i A" }}{% if pending.event %} to judge {{ pending.event.title }}{% endif %}. We email you when an admin decides. Until then, your account works like a student's.</p>
+  <p>You asked on {{ last.created_at|date:"j M, g:i A" }}{% if last.event %} to judge {{ last.event.title }}{% endif %}. We email you the answer. Until then, your account works like a student's.</p>
   <a class="btn btn-quiet btn-lg w-100" href="{% url 'event_list' %}">See the events</a>
   {% else %}
   <h1 class="heading-4">Register as faculty</h1>
   <p>An admin checks every request. After that, you can judge the teams you are given.</p>
-  {% if last and last.status == 'rejected' %}<div class="alert alert-secondary">Your last request was not approved{% if last.note %}: {{ last.note }}{% endif %}. You can ask again.</div>{% endif %}
+  {% if last.status == "rejected" %}<div class="alert alert-secondary">Your last request was not approved{% if last.note %}: {{ last.note }}{% endif %}. You can ask again.</div>{% endif %}
   <form method="post" novalidate data-validate>
     {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
     {% for field in form %}{% include "ui/field.html" %}{% endfor %}

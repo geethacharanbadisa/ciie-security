@@ -68,8 +68,6 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/rubric/import/", manage_views.rubric_import, name="hackathon_rubric_import"),
     path("me/hackathon/<slug:slug>/", views.my_hackathon, name="my_hackathon"),
     path("me/hackathon/<slug:slug>/team/", views.my_team, name="my_team"),
-    path("manage/faculty-requests/", views.faculty_requests, name="faculty_requests"),
-    path("faculty/register/", views.faculty_register, name="faculty_register"),
     # The addresses of pages that are in judging now.
     path("manage/<slug:slug>/hackathon/marks/<int:pk>/change/", RedirectView.as_view(pattern_name="event_marks_change")),
     path("manage/<slug:slug>/hackathon/allocations/judges/<int:pk>/", RedirectView.as_view(pattern_name="event_judge")),

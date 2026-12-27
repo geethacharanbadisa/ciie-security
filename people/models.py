@@ -190,4 +190,4 @@ class Person(AbstractBaseUser, PermissionsMixin):
     @property
     def faculty_pending(self) -> bool:
         """Registered as faculty and waiting for an admin (still a student account until approved)."""
-        return bool(self.pk) and self.faculty_requests.filter(status="pending").exists()
+        return bool(self.pk) and self.faculty_requests.waiting().exists()

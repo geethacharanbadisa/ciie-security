@@ -7,9 +7,9 @@ from django.db.models import Count, Max
 from django.urls import reverse
 from django.utils.text import get_text_list
 
+from access.models import FacultyRequest
 from attendance.models import ChangeRequest
 from events.models import Event
-from hackathon.models import FacultyRequest
 from home.words import moment
 from judging.selectors import rounds_to_decide
 from results.selectors import waiting_to_be_shown
@@ -57,7 +57,7 @@ def _winners(admin):
 
 
 def _faculty():
-    names = list(FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING).order_by("created_at").values_list("full_name", flat=True))
+    names = list(FacultyRequest.objects.waiting().order_by("created_at").values_list("full_name", flat=True))
     if names:
         shown = names if len(names) <= NAMED + 1 else [*names[:NAMED], f"{len(names) - NAMED} more"]
         yield Waiting("Faculty requests", "gavel", f"{get_text_list(shown, 'and')} ask{'s' if len(names) == 1 else ''} to be faculty.",

@@ -108,7 +108,7 @@ def test_a_kl_id_email_is_a_students_so_the_page_does_not_ask(client, visitor):
 
 
 def test_a_new_faculty_member_waits_for_an_admin(client, visitor, event):
-    from hackathon.models import FacultyRequest
+    from access.models import FacultyRequest
 
     visitor.ask_code("dr.new@kluniversity.in")
     visitor.type_code()

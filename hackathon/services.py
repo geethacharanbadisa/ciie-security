@@ -9,9 +9,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 from django.utils.text import get_text_list
 
 from access.models import EventJob
@@ -23,7 +21,7 @@ from judging.allocation import FROM_A_SHEET, RoomsRefused, Rules, give, set_volu
 from judging.models import Assignment, Round
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import normalise_email
-from people.services import issue_temp_password, make_faculty
+from people.services import issue_temp_password
 from registrations.answers import read_answer
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
@@ -648,91 +646,6 @@ def _teams_in_row(event, data) -> tuple[list[Team], str]:
         return ([member.team], "") if member else ([], f"no student in a team matches \"{data['member']}\".")
     room = event.rooms.filter(name__iexact=data.get("room", "")).first()
     return (list(room.teams.all()), "") if room else ([], f"no room called \"{data.get('room', '')}\".")
-
-
-# --- Faculty self-registration --------------------------------------------------
-
-
-class RequestError(Exception):
-    pass
-
-
-@transaction.atomic
-def request_faculty(person, data):
-    """A signed-in person asks to be faculty. Nothing is granted until an admin approves. For someone new, these are
-    their details too."""
-    from .models import FacultyRequest
-
-    if person.is_faculty:
-        raise RequestError("You're already faculty on the portal.")
-    if FacultyRequest.objects.filter(person=person, status=FacultyRequest.Status.PENDING).exists():
-        raise RequestError("Your request is already waiting for an admin.")
-    if not person.profile_complete:
-        person.full_name, person.phone = data["full_name"], data["phone"]
-        person.branch, person.designation = data["department"], data["designation"]
-        person.profile_completed_at = timezone.now()
-        person.save()
-    return FacultyRequest.objects.create(person=person, **data)
-
-
-def _decision_email(req):
-    from mailer.letters import send_letter
-
-    note = f"Note from the admin: {req.note}" if req.note else ""
-    if req.status == req.Status.APPROVED:
-        listed = f" You're on the faculty list for {req.event.title}." if req.event_id else ""
-        send_letter(req.person, "You're registered as faculty",
-                    f"An admin approved your faculty registration on the {settings.CLUB_NAME} portal.{listed}",
-                    "Sign in with your email and password as usual; the Judging page lists the teams allocated to you. "
-                    "Forgot your password? The sign-in page can email you a code to choose a new one.", note)
-    else:
-        send_letter(req.person, "Your faculty registration",
-                    "An admin did not approve your faculty registration this time. Your account stays as it was.", note)
-
-
-@transaction.atomic
-def approve_faculty_request(req, by, note="", allow_duplicates=False):
-    """Make them faculty, and a judge at the event they chose. Refuses if the person looks like an existing account."""
-    from .models import FacultyRequest
-
-    req = FacultyRequest.objects.select_for_update(of=("self",)).select_related("person", "event").get(pk=req.pk)
-    if req.status != FacultyRequest.Status.PENDING:
-        raise RequestError("This request was already decided.")
-    dupes = req.duplicates()
-    if dupes and not allow_duplicates:
-        names = ", ".join(f"{p.display_name} ({p.email or p.employee_id})" for p in dupes)
-        raise RequestError(f"Possible duplicate: {names} already has this email or employee ID. Reject this request or fix the accounts first.")
-    person = req.person
-    person.full_name = person.full_name or req.full_name
-    person.phone = person.phone or req.phone
-    person.branch = person.branch or req.department
-    if not person.employee_id and not dupes:
-        person.employee_id = req.employee_id
-    person.save()
-    if req.event_id:
-        if req.designation and not person.designation:
-            person.designation = req.designation
-            person.save(update_fields=["designation"])
-        give_job(req.event, person, EventJob.Job.JUDGE, by=by)
-    else:
-        make_faculty(person)
-    req.status, req.note, req.decided_by, req.decided_at = FacultyRequest.Status.APPROVED, note, by, timezone.now()
-    req.save()
-    _decision_email(req)
-    return req
-
-
-@transaction.atomic
-def reject_faculty_request(req, by, note=""):
-    from .models import FacultyRequest
-
-    req = FacultyRequest.objects.select_for_update(of=("self",)).select_related("person").get(pk=req.pk)
-    if req.status != FacultyRequest.Status.PENDING:
-        raise RequestError("This request was already decided.")
-    req.status, req.note, req.decided_by, req.decided_at = FacultyRequest.Status.REJECTED, note, by, timezone.now()
-    req.save()
-    _decision_email(req)
-    return req
 
 
 # --- Teams, one row per team ------------------------------------------------------------------

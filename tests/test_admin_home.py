@@ -7,13 +7,13 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from access.models import FacultyRequest
 from access.services import give_job
 from admins.running import checks
 from admins.waiting import waiting_for
 from attendance.models import ChangeRequest
 from attendance.services import decide, list_to_tick
 from events.models import Event
-from hackathon.models import FacultyRequest
 from judging.models import RoundOutcome
 from judging.services import close_round_now
 from mailer.models import OutboxEmail

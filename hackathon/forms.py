@@ -3,7 +3,6 @@ from django import forms
 from access.models import EventJob
 from events.fields import MomentInput
 from judging.models import Round
-from people.fields import NameField, PhoneField
 from teams.models import Room
 
 
@@ -52,26 +51,3 @@ class MoveTeamForm(forms.Form):
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["room"].queryset = Room.objects.filter(event=event)
-
-
-class FacultyRequestForm(forms.Form):
-    full_name = NameField()
-    employee_id = forms.CharField(label="Employee ID", max_length=50)
-    department = forms.CharField(max_length=150)
-    designation = forms.CharField(max_length=100, help_text="For example Assistant Professor.")
-    phone = PhoneField()
-    event = forms.ModelChoiceField(label="Event you'd like to judge", queryset=None, required=False, empty_label="Not yet")
-
-    def __init__(self, *args, **kwargs):
-        from django.utils import timezone
-
-        from events.models import Event
-
-        super().__init__(*args, **kwargs)
-        self.fields["event"].queryset = Event.objects.with_block("judges").filter(
-            status=Event.Status.PUBLISHED, ends_at__gte=timezone.now()
-        ).order_by("starts_at")
-
-
-class DecisionForm(forms.Form):
-    note = forms.CharField(required=False, max_length=500, widget=forms.TextInput(attrs={"class": "form-control form-control-sm", "placeholder": "Note to them (optional)"}))

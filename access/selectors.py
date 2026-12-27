@@ -1,13 +1,15 @@
-"""Which events someone has work at, which parts of the site that opens for them, and whose password is theirs alone."""
+"""Which events someone has work at, which parts of the site that opens for them, whose password is theirs alone, and who asked to be
+faculty."""
 
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from events.models import Event
+from people.finder import listed_with, owners_of, taken_by
 from people.models import Person
 
-from .models import EventJob
+from .models import EventJob, FacultyRequest
 from .parts import FOLLOWS, RUN_EVENT, VOLUNTEER_PARTS
 from .rules import check_known, is_admin, may_start_events, must
 
@@ -60,6 +62,22 @@ def own_password_only(people, by) -> dict[int, str]:
     kept.update(dict.fromkeys(admins.values_list("pk", flat=True), "is an admin, who changes their own password"))
     kept[by.pk] = "that's you; change your own password from your profile"
     return kept
+
+
+def requests_to_answer(person):
+    """The requests to be faculty that this person says yes or no to: an admin to all of them, and an organiser with the switch to
+    those of people who want to judge at their event."""
+    if is_admin(person):
+        return FacultyRequest.objects.all()
+    return FacultyRequest.objects.filter(event__in=events_where(person, "approve_requests"))
+
+
+def accounts_like(request) -> list[Person]:
+    """The other accounts with the email or the employee ID of somebody who asks to be faculty. One of them can be theirs too."""
+    others = [taken_by("employee_id", request.employee_id, besides=request.person)]
+    for email in (request.person.email, request.person.kl_email):
+        others += owners_of(email) + listed_with(email)
+    return list({person.pk: person for person in others if person and person != request.person}.values())
 
 
 class Work:

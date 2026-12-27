@@ -2,6 +2,8 @@
 
 from django import forms
 
+from events.models import Event
+from people.fields import NameField, PhoneField
 from people.forms import NewPersonForm
 
 from .models import EventJob
@@ -60,3 +62,26 @@ class JobForm(forms.Form):
         groups = [("What they can do", list(self.parts))] if self.row.job == Job.VOLUNTEER else GROUPS
         groups = [(title, [self[name] for name in names if name in self.parts]) for title, names in groups]
         return [(title, fields) for title, fields in groups if fields]
+
+
+class FacultyRequestForm(forms.Form):
+    """What somebody says who asks to be faculty."""
+
+    full_name = NameField()
+    employee_id = forms.CharField(label="Employee ID", max_length=50)
+    department = forms.CharField(max_length=150)
+    designation = forms.CharField(max_length=100, help_text="For example Assistant Professor.")
+    phone = PhoneField()
+    event = forms.ModelChoiceField(label="Event you'd like to judge", queryset=Event.objects.none(), required=False, empty_label="Not yet")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["event"].queryset = Event.objects.with_block("judges").upcoming().filter(status=Event.Status.PUBLISHED)
+
+
+class AnswerForm(forms.Form):
+    """Yes or no to one of them."""
+
+    answer = forms.ChoiceField(choices=[("yes", "Yes"), ("no", "No")])
+    note = forms.CharField(max_length=500, required=False)
+    is_somebody_else = forms.BooleanField(required=False)

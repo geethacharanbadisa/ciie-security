@@ -1145,6 +1145,7 @@ a.mark-row { color: var(--text); text-decoration: none; transition: border-color
 a.mark-row:hover { border-color: var(--line-strong); transform: translateY(-1px); }
 a.mark-row .icon { color: var(--muted); }
 .detail-list { display: grid; gap: var(--s-150, 12px); }
+.detail-list.in-columns { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .detail-list dt { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .detail-list dd { margin: 2px 0 0; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 .mark-field { display: flex; align-items: center; justify-content: space-between; gap: var(--s-200); padding: var(--s-200) 0; border-bottom: 1px solid var(--line); }

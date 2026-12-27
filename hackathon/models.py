@@ -1,5 +1,4 @@
-"""What only a hackathon has: the detail fields, the uploads of an event, and whether the faculty are here. Also the requests
-of those who want to be faculty.
+"""What only a hackathon has: the detail fields, the uploads of an event, and whether the faculty are here.
 
 Who organises, helps, judges and mentors is in access.EventJob. The teams are in teams/models.py, and the judging in
 judging/models.py.
@@ -10,55 +9,6 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
-
-
-@pghistory.track()
-class FacultyRequest(models.Model):
-    """Someone who signed up asks to be faculty. They get nothing until an admin approves."""
-
-    class Status(models.TextChoices):
-        PENDING = "pending", "Waiting for an admin"
-        APPROVED = "approved", "Approved"
-        REJECTED = "rejected", "Rejected"
-
-    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="faculty_requests")
-    full_name = models.CharField("name", max_length=150)
-    employee_id = models.CharField("employee ID", max_length=50)
-    department = models.CharField(max_length=150)
-    designation = models.CharField(max_length=100, help_text="For example Assistant Professor.")
-    phone = models.CharField(max_length=20)
-    event = models.ForeignKey(
-        "events.Event", null=True, blank=True, on_delete=models.SET_NULL, related_name="faculty_requests",
-        verbose_name="hackathon to judge", help_text="Optional. Approving adds them as faculty there.",
-    )
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
-    note = models.CharField("note to them", max_length=500, blank=True, help_text="Sent in the email when you decide.")
-    decided_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
-    decided_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["status", "-created_at"]
-        verbose_name = "faculty request"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["person"], condition=Q(status="pending"), name="one_pending_faculty_request_per_person"
-            ),
-        ]
-
-    def __str__(self):
-        return f"{self.full_name} ({self.get_status_display()})"
-
-    def duplicates(self) -> list:
-        """Other accounts that already look like this faculty member (same email or employee ID)."""
-        from people.finder import listed_with, owners_of, taken_by
-
-        others = [taken_by("employee_id", self.employee_id, besides=self.person)]
-        for email in (self.person.email, self.person.kl_email):
-            others += owners_of(email) + listed_with(email)
-        return list({p.pk: p for p in others if p and p.pk != self.person_id}.values())
 
 
 class FieldDefinition(models.Model):

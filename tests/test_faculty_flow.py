@@ -16,9 +16,8 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
-from access.models import EventJob
+from access.models import EventJob, FacultyRequest
 from access.services import give_job
-from hackathon.models import FacultyRequest
 from judging import rubric, rubric_file
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
 from judging.services import open_round_now, save_ratings
@@ -200,7 +199,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     req = FacultyRequest.objects.get(person=applicant)
     assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 404  # not yet
     client.force_login(admin_user)
-    client.post(reverse("faculty_requests"), {"request": req.pk, "decision": "approve"})
+    client.post(reverse("faculty_request_answer", args=[req.pk]), {"answer": "yes"})
     role = event.jobs.judges().get(person=applicant)
     give_room(ready["round"], role, ready["rooms"][0])
     client.force_login(applicant)

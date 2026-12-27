@@ -222,13 +222,3 @@ def test_the_people_page_finds_people_by_any_email_or_id(client, hack, admin_use
     for text, name in ((ID, "Asha Rao"), (GMAIL, "Asha Rao"), (KL_EMAIL, "Asha Rao"), ("rao", "Asha Rao"),
                        ("kavya@kluniversity.in", "Dr. Kavya"), ("klf100", "Dr. Kavya")):
         assert [person.full_name for person, _ in client.get(url, {"q": text}).context["found"]] == [name]
-
-
-def test_a_faculty_request_shows_every_account_that_looks_like_theirs(make_person):
-    from hackathon.models import FacultyRequest
-
-    kavya = make_person(**FACULTY)
-    listed = make_person(full_name="Listed With It", email="listed@gmail.com", contact_email="dr.k@gmail.com")
-    person = make_person(full_name="Dr. K", email="dr.k@gmail.com")
-    request = FacultyRequest.objects.create(person=person, full_name="Dr. K", employee_id="klf100")
-    assert request.duplicates() == [kavya, listed]
