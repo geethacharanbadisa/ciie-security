@@ -2,6 +2,7 @@
 the database is taken back to the version before, filled in the old way, and brought forward again."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
@@ -13,7 +14,7 @@ from events.models import Event
 from people.models import Person
 from registrations.models import Registration
 from teams.models import Room
-from tests.old_portal import OldPortal, old_portal
+from tests.old_portal import OldPortal, moved_together
 
 BEFORE = {"attendance": None, "checkin": "0004_ticked_on_the_list", "hackathon": "0024_no_place_no_team", "teams": None}
 OLD_TABLES = [
@@ -45,18 +46,7 @@ class WithoutLists(OldPortal):
             **{"method": "scan", "gate": "Gate 1", **kwargs, **taken_back})
 
 
-@pytest.fixture
-def old(transactional_db):
-    with old_portal(WithoutLists, BEFORE, OLD_TABLES) as portal:
-        yield portal
-
-
-def steps(presence) -> list:
-    """The history of one person on one list, oldest first: here or not, how, and when."""
-    return list(presence.events.order_by("at", "pgh_id").values_list("is_here", "how", "at"))
-
-
-def test_whoever_was_let_in_at_the_door_is_on_the_list_of_the_event(old):
+def door(old):
     talk, by = old.event("Talk", kind="normal"), old.person("Door Person")
     scanned, walked_in, taken_back, twice, never = [old.place(talk, name) for name in ("Asha", "Bala", "Chitra", "Dev", "Esha")]
     old.check_in(scanned, by, 50)
@@ -64,31 +54,10 @@ def test_whoever_was_let_in_at_the_door_is_on_the_list_of_the_event(old):
     old.check_in(taken_back, by, 30, undone=20)
     old.check_in(twice, by, 45, undone=44)
     old.check_in(twice, by, 43, method="search", gate="Gate 2")
-
-    old.move()
-
-    event = Event.objects.get(pk=talk.pk)
-    on = AttendanceList.objects.get()
-    assert (on.event, on.name, on.room, on.opens_at) == (event, "", None, None) and list_to_tick(event) == on
-    assert how_many(on) == {"here": 3, "total": 5}
-    rows = {row.registration.person.full_name: row for row in Presence.objects.select_related("registration__person")}
-    assert {name: (row.is_here, row.how, row.gate, row.note, row.at) for name, row in rows.items()} == {
-        "Asha": (True, "scan", "Gate 1", "", ago(50)),
-        "Bala": (True, "walk_in", "", "Paid at the desk", ago(40)),
-        "Chitra": (False, "list", "", "Wrong person", ago(20)),
-        "Dev": (True, "search", "Gate 2", "", ago(43)),
-    }
-    assert {row.by.full_name for row in rows.values()} == {"Door Person"}
-    # Nothing of what happened before is lost.
-    assert steps(rows["Asha"]) == [(True, "scan", ago(50))]
-    assert steps(rows["Chitra"]) == [(True, "scan", ago(30)), (False, "list", ago(20))]
-    assert steps(rows["Dev"]) == [(True, "scan", ago(45)), (False, "list", ago(44)), (True, "search", ago(43))]
-    # And the list goes on from there.
-    note(on, Registration.objects.get(pk=never.pk), True, by=Person.objects.get(pk=by.pk))
-    assert how_many(on) == {"here": 4, "total": 5}
+    return SimpleNamespace(talk=talk, by=by, never=never)
 
 
-def test_a_classroom_keeps_its_links_its_marks_and_its_requests(old):
+def classroom(old):
     hack, admin, taker = old.event("Hack"), old.person("Admin"), old.person("Taker")
     room = old.table("hackathon.Room").create(event=hack, name="L502")
     team = old.table("hackathon.Team").create(event=hack, name="Alpha", number="1", room=room)
@@ -102,23 +71,58 @@ def test_a_classroom_keeps_its_links_its_marks_and_its_requests(old):
     ask(session=session, registration=absent, kind="late", note="Came at 10:20", requested_by=taker, requested_at=ago(30))
     ask(session=session, registration=here, kind="details", want_present=False, requested_by=taker, requested_at=ago(29),
         status="rejected", decided_by=admin, decided_at=ago(25), decision_note="Fine as it is")
+    return SimpleNamespace(hack=hack, admin=admin, room=room, absent=absent, session=session)
 
-    old.move()
 
-    on = AttendanceList.objects.get()
-    assert (on.pk, on.name, on.room.name, on.token) == (session.pk, "Morning check", "L502", "a-link-somebody-has")
+@pytest.fixture(scope="module")
+def moved(django_db_setup, django_db_blocker):
+    with moved_together(django_db_blocker, WithoutLists, BEFORE, [door, classroom], OLD_TABLES) as filled:
+        yield filled
+
+
+def steps(presence) -> list:
+    """The history of one person on one list, oldest first: here or not, how, and when."""
+    return list(presence.events.order_by("at", "pgh_id").values_list("is_here", "how", "at"))
+
+
+def test_whoever_was_let_in_at_the_door_is_on_the_list_of_the_event(moved, db):
+    was = moved["door"]
+    event = Event.objects.get(pk=was.talk.pk)
+    on = AttendanceList.objects.get(event=event)
+    assert (on.name, on.room, on.opens_at) == ("", None, None) and list_to_tick(event) == on
+    assert how_many(on) == {"here": 3, "total": 5}
+    rows = {row.registration.person.full_name: row for row in on.presences.select_related("registration__person")}
+    assert {name: (row.is_here, row.how, row.gate, row.note, row.at) for name, row in rows.items()} == {
+        "Asha": (True, "scan", "Gate 1", "", ago(50)),
+        "Bala": (True, "walk_in", "", "Paid at the desk", ago(40)),
+        "Chitra": (False, "list", "", "Wrong person", ago(20)),
+        "Dev": (True, "search", "Gate 2", "", ago(43)),
+    }
+    assert {row.by.full_name for row in rows.values()} == {"Door Person"}
+    # Nothing of what happened before is lost.
+    assert steps(rows["Asha"]) == [(True, "scan", ago(50))]
+    assert steps(rows["Chitra"]) == [(True, "scan", ago(30)), (False, "list", ago(20))]
+    assert steps(rows["Dev"]) == [(True, "scan", ago(45)), (False, "list", ago(44)), (True, "search", ago(43))]
+    # And the list goes on from there.
+    note(on, Registration.objects.get(pk=was.never.pk), True, by=Person.objects.get(pk=was.by.pk))
+    assert how_many(on) == {"here": 4, "total": 5}
+
+
+def test_a_classroom_keeps_its_links_its_marks_and_its_requests(moved, db):
+    was = moved["classroom"]
+    on = AttendanceList.objects.get(event_id=was.hack.pk)
+    assert (on.pk, on.name, on.room.name, on.token) == (was.session.pk, "Morning check", "L502", "a-link-somebody-has")
     assert (on.opens_at, on.closes_at, on.created_by.full_name, on.is_final()) == (ago(50), ago(5), "Admin", True)
     assert list(on.presences.order_by("pk").values_list("registration__person__full_name", "is_here", "how", "team__name", "by__full_name", "at")) == [
         ("Asha", True, "link", "Alpha", "Taker", ago(40)), ("Bala", False, "correction", "Alpha", "Taker", ago(40))]
     waiting, decided = ChangeRequest.objects.order_by("pk")
-    assert (waiting.registration_id, waiting.kind, waiting.want_here, waiting.note, waiting.status) == (absent.pk, "late", True, "Came at 10:20", "pending")
+    assert (waiting.registration_id, waiting.kind, waiting.want_here, waiting.note, waiting.status) == (was.absent.pk, "late", True, "Came at 10:20", "pending")
     assert (decided.want_here, decided.status, decided.decided_by.full_name, decided.decided_at, decided.decision_note) == (
         False, "rejected", "Admin", ago(25), "Fine as it is")
     # A new link gets an id that the old table never gave out, even if the version before runs again for a while.
-    [new] = make_links(on.event, [Room.objects.get(pk=room.pk)], "After lunch", timezone.now(), 30, by=Person.objects.get(pk=admin.pk))
-    assert new.pk > session.pk + 900
+    [new] = make_links(on.event, [Room.objects.get(pk=was.room.pk)], "After lunch", timezone.now(), 30, by=Person.objects.get(pk=was.admin.pk))
+    assert new.pk > was.session.pk + 900
 
 
-def test_a_new_portal_has_no_ticks_to_move(old):
-    old.move()
-    assert not AttendanceList.objects.exists() and not Presence.objects.exists()
+def test_nobody_else_is_on_a_list(moved, db):
+    assert AttendanceList.objects.count() == 2 and Presence.objects.count() == 4 + 2

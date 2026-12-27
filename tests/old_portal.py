@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 
 from django.apps import apps
+from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
@@ -57,3 +58,18 @@ def old_portal(portal: type[OldPortal], before: dict, left_behind: list[str] | N
         if left_behind:
             with connection.cursor() as cursor:
                 cursor.execute(f"TRUNCATE {', '.join(left_behind)}")
+
+
+@contextmanager
+def moved_together(blocker, portal: type[OldPortal], before: dict, fills: list, left_behind: list[str] | None = None):
+    """The way back and forward takes most of a minute, so all the tests of a file go it together, in a fixture for the module:
+    each function of `fills` puts what its test needs into the old tables, and then everything moves at once. Gives what they
+    returned, by their names. `blocker`: pytest's django_db_blocker."""
+    with blocker.unblock():
+        try:
+            with old_portal(portal, before, left_behind) as old:
+                filled = {fill.__name__: fill(old) for fill in fills}
+                old.move()
+                yield filled
+        finally:
+            call_command("flush", verbosity=0, interactive=False)
