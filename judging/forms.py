@@ -252,18 +252,95 @@ class SheetsForm(forms.ModelForm):
         return super().save(commit)
 
 
+class JudgesForATeam(forms.RadioSelect):
+    """How many judges a team gets. The numbers with which all the judges could work in groups are marked: static/css/ui.css shows
+    the question about that only with one of them."""
+
+    judges = 0
+
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        if in_groups_of(value, self.judges):
+            option["attrs"]["data-groups"] = True
+        return option
+
+
+def in_groups_of(size: int, judges: int) -> bool:
+    """Whether so many judges make two groups of this size or more."""
+    return 1 < size <= judges // 2
+
+
 class ShareOutForm(forms.Form):
-    """How many judges look at each team."""
+    """How many judges look at each team, and whether the judges stay together."""
 
-    per_team = forms.TypedChoiceField(label="How many judges look at each team?", coerce=int, widget=forms.RadioSelect)
-    every_round = forms.BooleanField(label="In every round, with the same judges", required=False, initial=True)
+    per_team = forms.TypedChoiceField(label="How many judges look at each team?", coerce=int, widget=JudgesForATeam)
+    in_groups = forms.TypedChoiceField(
+        label="Do the judges stay together?", required=False, coerce=lambda value: value == "True", empty_value=False, widget=forms.RadioSelect,
+        choices=[(True, with_a_line("Yes, in groups", "A team shows its work once, to its whole group.")),
+                 (False, with_a_line("No, they mix", "Every team gets other judges, so one strict judge decides less."))])
+    every_round = forms.BooleanField(label="In every round, with the same judges", required=False)
+    afresh = forms.BooleanField(
+        label="Start again", required=False, help_text="First all the judges give their teams back. Only those that they have begun with stay.")
 
-    def __init__(self, *args, judges: int, rounds: int, **kwargs):
+    def __init__(self, *args, round_, judges: int, teams: int, rounds: int, given: bool, **kwargs):
+        """judges, teams: how many there are for this round, with 0 teams while nobody knows yet. rounds: how many the event has.
+        given: whether some judge has teams already."""
         super().__init__(*args, **kwargs)
-        self.fields["per_team"].choices = [(n, n) for n in range(1, min(judges, 5))] + [(judges, f"All {judges}" if judges > 1 else "1")]
-        self.fields["per_team"].initial = min(judges, 2)
-        if rounds < 2:
-            del self.fields["every_round"]
+        self.judges, per_team, event = judges, self.fields["per_team"], round_.event
+        per_team.widget.judges = judges
+        per_team.choices = [(n, _judges_and_teams(n, judges, teams)) for n in [*range(1, min(judges, 5)), judges]]
+        few_are_left = rubric.eliminating(event) and rubric.previous_round(round_) is not None
+        per_team.initial = judges if few_are_left else min(judges, 2)
+        if few_are_left and judges > 1:
+            per_team.help_text = "It is fairest when all the judges look at every team that is still in."
+        self.initial |= {"in_groups": event.has("times"), "every_round": not rubric.eliminating(event)}
+        for name, asked in (("in_groups", in_groups_of(2, judges)), ("every_round", rounds > 1), ("afresh", given)):
+            if not asked:
+                del self.fields[name]
+
+    def clean(self):
+        cleaned = super().clean()
+        cleaned["in_groups"] = bool(cleaned.get("in_groups")) and in_groups_of(cleaned.get("per_team", 0), self.judges)
+        return cleaned
+
+
+def _judges_and_teams(per_team: int, judges: int, teams: int):
+    """An answer to how many judges a team gets, with how many teams that makes for each of them."""
+    name, each = f"All {judges}" if per_team == judges > 1 else per_team, teams * per_team / judges
+    if not teams:
+        return name
+    many = max(round(each), 1)
+    return with_a_line(name, f"{'' if each == many else 'About '}{many} team{'' if many == 1 else 's'} each")
+
+
+class AwayForm(forms.Form):
+    """A judge can't come: when, and who marks their teams instead."""
+
+    SHARED, NOBODY = "shared", "nobody"
+
+    when = forms.ModelChoiceField(label="When can't they come?", queryset=None, required=False, empty_label="In every round")
+    to = forms.ChoiceField(label="Who marks their teams instead?")
+
+    def __init__(self, *args, judge, rounds: list, others: list, in_a_group: bool, **kwargs):
+        """rounds: the ones in which they have teams to mark. others: [(a judge who could take one of these, how many teams they
+        have)]. in_a_group: their teams have other judges, who stay together."""
+        super().__init__(*args, **kwargs)
+        self.rounds, self.others = rounds, {str(other.pk): other for other, _ in others}
+        self.fields["when"].queryset = judge.event.rounds.filter(pk__in=[round_.pk for round_ in rounds])
+        self.fields["when"].label_from_instance = lambda round_: f"Only in {round_.name}"
+        self.fields["when"].one_of_several = True
+        nobody = (self.NOBODY, "Nobody: one judge fewer")
+        self.fields["to"].choices = [nobody] if not others else [
+            (self.SHARED, "The other judges share them"), nobody,
+            ("One judge gets them all", [(other.pk, f"{other} ({many} team{'' if many == 1 else 's'} now)") for other, many in others])]
+        self.initial["to"] = self.NOBODY if in_a_group else self.SHARED
+        if len(rounds) < 2:
+            del self.fields["when"]
+
+    def chosen(self) -> tuple[list, list | None]:
+        """(the rounds, who can get the teams), as allocation.pass_on takes them."""
+        when, to = self.cleaned_data.get("when"), self.cleaned_data["to"]
+        return [when] if when else self.rounds, None if to == self.SHARED else [] if to == self.NOBODY else [self.others[to]]
 
 
 # --- For the judges, and for those who may change marks -----------------------------------------------

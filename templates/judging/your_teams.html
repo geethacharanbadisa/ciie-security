@@ -15,7 +15,7 @@
 {% if judged %}
 {% include "judging/_round_tabs.html" %}
 <div class="mb-4" data-testid="round">
-  <p class="mb-2">{% include "judging/_when_to_mark.html" %}{% if round.state != 'open' and round.state != 'closed' %} You can look at your teams already.{% endif %}{% if place %} Your teams are in <strong>{{ place }}</strong>.{% endif %}</p>
+  <p class="mb-2">{% include "judging/_when_to_mark.html" %}{% if round.state != 'open' and round.state != 'closed' %} You can look at your teams already.{% endif %}{% if place %} Your teams are in <strong>{{ place }}</strong>.{% endif %}{% if together_with %} You look at them together with {{ together_with }}.{% endif %}</p>
   {% include "ui/progress.html" with done=judged.done total=sheets|length counted="teams marked" %}
 </div>
 <p class="alert alert-warning" role="status" data-waits hidden></p>

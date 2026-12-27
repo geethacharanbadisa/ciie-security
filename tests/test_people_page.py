@@ -410,9 +410,10 @@ def test_judges_are_on_the_same_page_with_their_teams(client, page, ideathon, ad
 def test_a_judge_with_teams_is_switched_off_and_comes_back(client, page, ideathon, admin_user):
     event, judge = ideathon["event"], ideathon["judge"]
     client.force_login(admin_user)
-    page(event).remove(judge)
+    others_first = reverse("event_judge_away", args=[event.slug, judge.pk])  # who marks their teams instead?
+    assert page(event).remove(judge).url == others_first and page(event).change(judge, is_active="").url == others_first
     judge.refresh_from_db()
-    assert not judge.is_active and judge.assignments.count() == 2 and "they were switched off instead" in page(event).html()
+    assert not judge.is_active and judge.assignments.count() == 2
     page(event).change(judge, is_active="on")
     judge.refresh_from_db()
     assert judge.is_active

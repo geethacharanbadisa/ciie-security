@@ -2,6 +2,7 @@
 the tables of this module."""
 
 from django.db import transaction
+from django.db.models import ProtectedError
 
 from people.services import make_faculty
 
@@ -53,9 +54,15 @@ def change_job(row: EventJob, *, switches=None, is_active=None) -> EventJob:
     return row
 
 
-def remove_job(row: EventJob) -> None:
-    """Take the job away. What they do with it (marks, attendance, the teams they mentor) must be moved or cleared first."""
-    row.delete()
+def remove_job(row: EventJob) -> bool:
+    """Take the job away: whether it is gone. A judge who still has mark sheets is switched off instead, so that these stay. The teams
+    of a mentor must have another one first."""
+    try:
+        row.delete()
+    except ProtectedError:
+        change_job(row, is_active=False)
+        return False
+    return True
 
 
 def let_start_events(person, by=None) -> None:

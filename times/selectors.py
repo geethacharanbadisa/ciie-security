@@ -98,16 +98,22 @@ def queues(event, round_, rooms=None) -> list[Queue]:
 def clashes(event, round_, queues) -> list[str]:
     """What an organiser should look at: a time outside the round or the event, two teams in one place, and a judge who would
     have to be with two teams at once. Teams that stay in their room are not in each other's way there."""
-    found, by_judge = _outside(event, round_, queues) if queues else [], defaultdict(list)
+    found = _outside(event, round_, queues) if queues else []
     for queue in queues:
         found += _two_at_once(queue.place, [turn.time for turn in queue.turns if turn.time.place])
+    found += judges_with_two_at_once(queues)
+    more = len(found) - CLASHES_SHOWN
+    return found if more <= 0 else [*found[:CLASHES_SHOWN], f"And {more} more like these."]
+
+
+def judges_with_two_at_once(queues) -> list[str]:
+    by_judge = defaultdict(list)
+    for queue in queues:
         for turn in queue.turns:
             for judge in turn.judges:
                 by_judge[judge].append(turn.time)
-    for judge, times in by_judge.items():
-        found += _two_at_once(judge.person.display_name, sorted(times, key=lambda time: time.starts_at))
-    more = len(found) - CLASHES_SHOWN
-    return found if more <= 0 else [*found[:CLASHES_SHOWN], f"And {more} more like these."]
+    return [line for judge, times in by_judge.items()
+            for line in _two_at_once(judge.person.display_name, sorted(times, key=lambda time: time.starts_at))]
 
 
 def _outside(event, round_, queues) -> list[str]:

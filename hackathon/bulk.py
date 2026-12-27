@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import ProtectedError
 
 from access.models import EventJob
-from access.services import change_job, remove_job
+from access.services import remove_job
 from attendance.models import Presence
 from attendance.selectors import noted_about
 from attendance.services import forget as forget_attendance
@@ -120,15 +120,8 @@ def apply_replace(event, kind, keys, by=None) -> ReplacePlan:
 @transaction.atomic
 def remove_faculty(roles) -> tuple[int, int]:
     """(removed, switched off): a faculty member with allocations is switched off instead, so their marks stay."""
-    removed = off = 0
-    for role in roles:
-        if role.assignments.exists():
-            change_job(role, is_active=False)
-            off += 1
-        else:
-            remove_job(role)
-            removed += 1
-    return removed, off
+    gone = [remove_job(role) for role in roles]
+    return gone.count(True), gone.count(False)
 
 
 # --- Clear everything --------------------------------------------------------------------------------

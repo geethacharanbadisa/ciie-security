@@ -6,6 +6,7 @@ page that changes the marks of a judge is the same for all.
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from decimal import Decimal
 
 from django.contrib import messages
@@ -21,17 +22,21 @@ from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, must
 from access.selectors import event_for
+from access.services import remove_job
 from teams.models import team_number_order
+from times.selectors import judges_with_two_at_once, queues
 
 from . import allocation, rubric, services
-from .forms import ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
+from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
 from .models import Assignment, Round
 from .ready_made import lines_to_start_with, usual_lines
 from .selectors import (
-    chosen_round, deciding_rounds, events_with_rounds_for, missing_sheets, ranking, rounds_with_counts, standings,
+    chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, missing_sheets, ranking, rounds_with_counts,
+    standings,
 )
 
 
@@ -193,6 +198,19 @@ def mark_sheets(request, slug):
 # --- Who marks which team ---------------------------------------------------------------------------
 
 
+@dataclass
+class JudgeRow:
+    """A judge on the page, with their teams in one round."""
+
+    judge: EventJob
+    sheets: list[Assignment]
+    left: bool  # whether they still have teams to mark, although they are switched off
+
+    @property
+    def done(self) -> int:
+        return sum(sheet.is_submitted for sheet in self.sheets)
+
+
 @never_cache
 @login_required
 def judges(request, slug):
@@ -201,41 +219,78 @@ def judges(request, slug):
     if event.is_hackathon:
         return redirect("hackathon_manage_allocations", slug)
     rights, all_rounds = Rights(request.user, event), list(event.rounds.all())
-    round_, teams = chosen_round(all_rounds, request.GET.get("round")), event.teams.count()
-    everyone = list(event.jobs.judges().select_related("person"))
-    working = [judge for judge in everyone if judge.is_active]
-    form = ShareOutForm(request.POST or None, judges=len(working), rounds=len(all_rounds)) if round_ and working and teams else None
+    round_, working = chosen_round(all_rounds, request.GET.get("round")), event.jobs.judges().active().count()
+    shown = {"event": event, "can": rights, "rounds": all_rounds, "round": round_, "teams": event.teams.count(), "judges": working}
+    if not (round_ and working and shown["teams"]):
+        return render(request, "judging/judges.html", shown)
+    before = rubric.previous_round(round_)
+    undecided = before if before and rubric.eliminating(event) and not before.outcomes.exists() else None
+    teams, rows = 0 if undecided else rubric.eligible_teams(round_).count(), _judges_of(round_)
+    form = ShareOutForm(request.POST or None, round_=round_, judges=working, teams=teams, rounds=len(all_rounds),
+                        given=any(row.sheets for row in rows))
     if request.method == "POST":
-        if not rights.can("edit_allocations"):
-            raise PermissionDenied
-        if form and form.is_valid():
-            _share_out(request, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data["per_team"])
+        must(request.user, "edit_allocations", event)
+        if form.is_valid():
+            _share_out(request, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data)
             return redirect(_judges_in(round_))
-    theirs = defaultdict(list)
-    for assignment in rubric.sheets_of(round_).select_related("team") if round_ else []:
-        theirs[assignment.faculty_id].append(assignment)
-    rows = [(judge, sorted(theirs[judge.pk], key=lambda assignment: team_number_order(assignment.team)),
-             sum(assignment.is_submitted for assignment in theirs[judge.pk])) for judge in everyone if judge.is_active or judge.pk in theirs]
     return render(request, "judging/judges.html", {
-        "event": event, "can": rights, "teams": teams, "judges": working, "rounds": all_rounds, "round": round_, "form": form,
-        "rows": rows, "given": any(theirs.values()),
-        "alone": sorted(allocation.without_a_judge(round_), key=team_number_order) if form else [],
+        **shown, "form": form, "undecided": undecided, "teams": teams, "groups": _in_groups(round_, rows), "many": len(rows),
+        "alone": [] if undecided else sorted(allocation.without_a_judge(round_), key=team_number_order),
+        "clashes": judges_with_two_at_once(queues(event, round_)) if event.has("times") else [],
     })
+
+
+def _judges_of(round_) -> list[JudgeRow]:
+    """Everyone who judges at the event now, and whoever still has teams in this round."""
+    sheets = defaultdict(list)
+    for sheet in rubric.sheets_of(round_).select_related("team__room"):
+        sheets[sheet.faculty_id].append(sheet)
+    return [JudgeRow(judge, sorted(sheets[judge.pk], key=lambda sheet: team_number_order(sheet.team)),
+                     left=not judge.is_active and round_ in allocation.still_to_mark(judge))
+            for judge in round_.event.jobs.judges().select_related("person") if judge.is_active or judge.pk in sheets]
+
+
+def _in_groups(round_, rows) -> list[tuple]:
+    """[(teams, the judges who mark all of these together)], with the rest of the judges under no teams at the end. Where the
+    judges don't stay together it is only that: everyone, each with their own teams."""
+    row_of, together, rest = {row.judge: row for row in rows if row.judge.is_active}, [], list(rows)
+    for group in groups_in(round_, rubric.eligible_teams(round_)):
+        theirs = [row_of[judge] for judge in group.judges if judge in row_of]
+        if theirs and not group.stays_together:
+            return [([], rows)]
+        if theirs:
+            together.append((sorted(group.teams, key=team_number_order), theirs))
+            rest = [row for row in rest if row not in theirs]
+    if not any(len(theirs) > 1 for _, theirs in together):
+        return [([], rows)]
+    return together + ([([], rest)] if rest else [])
 
 
 def _judges_in(round_) -> str:
     return f"{reverse('event_judges', args=[round_.event.slug])}?round={round_.pk}"
 
 
-def _share_out(request, rounds, per_team) -> None:
-    shared = allocation.share_out(rounds, per_team)
+@transaction.atomic
+def _share_out(request, rounds, answers) -> None:
+    if answers.get("afresh"):
+        allocation.take_away(Assignment.objects.filter(round__in=rounds))
+    shared = allocation.share_out(rounds, answers["per_team"], in_groups=answers["in_groups"])
+    for refused in shared.refused:
+        messages.warning(request, str(refused))
     if shared.short:
-        names = get_text_list([team.name for team in shared.short], "and")
-        messages.warning(request, f"Too few judges may mark {names}: nobody marks a team that they guide or are in.")
-    if shared.given:
+        messages.warning(request, f"Too few judges may mark {_names(shared.short)}: nobody marks a team that they guide or are in.")
+    if idle := [judge for group in shared.idle for judge in group]:
+        messages.warning(request, f"There are fewer teams than judges. {_names(idle)} got none.")
+    if shared.given and answers["in_groups"]:
+        messages.success(request, f"Done. The judges work in {len(shared.groups)} groups, each with about as many teams.")
+    elif shared.given:
         messages.success(request, "Done. Every judge has about as many teams.")
     elif not shared.short:
-        messages.info(request, "Nothing changed: every team has that many judges already.")
+        messages.info(request, "Nothing changed: every team has its judges already.")
+
+
+def _names(things) -> str:
+    return get_text_list([str(thing) for thing in things], "and")
 
 
 @never_cache
@@ -255,8 +310,8 @@ def judge(request, slug, pk):
     for assignment in Assignment.objects.filter(round__event=event).select_related("faculty__person"):
         if assignment.faculty_id == judge.pk:
             given[assignment.round_id][assignment.team_id] = assignment
-        elif assignment.round_id == round_.pk:
-            others[assignment.team_id].append(assignment.faculty.person.display_name)
+        elif assignment.round_id == round_.pk and assignment.faculty.is_active:
+            others[assignment.team_id].append(str(assignment.faculty))
     now = given[round_.pk]
     begun = set(round_.assignments.filter(faculty=judge).begun().values_list("team", flat=True))
     marked = {team: assignment for team, assignment in now.items() if team in begun}
@@ -264,10 +319,11 @@ def judge(request, slug, pk):
         ticked = [team for team in teams if str(team.pk) in request.POST.getlist("teams") or team.pk in marked]
         _set_teams(request, judge, all_rounds if request.POST.get("every_round") else [round_], ticked)
         return redirect(_judges_in(round_))
-    rules = allocation.Rules(round_)
+    rules, elsewhere = allocation.Rules(round_), [set(given[other.pk]) for other in all_rounds if other != round_]
     return render(request, "judging/judge.html", {
         "event": event, "can": Rights(request.user, event), "judge": judge, "round": round_, "rounds": all_rounds, "back": _judges_in(round_),
-        "every_round": all(set(given[other.pk]) in (set(), set(now)) for other in all_rounds),
+        "has_teams_left": bool(allocation.still_to_mark(judge)),
+        "every_round": all(teams in (set(), set(now)) for teams in elsewhere) and (any(elsewhere) or not rubric.eliminating(event)),
         "rows": [{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": rules.why_never(judge, team),
                   "others": others[team.pk]} for team in teams],
     })
@@ -276,9 +332,58 @@ def judge(request, slug, pk):
 def _set_teams(request, judge, rounds, teams) -> None:
     for round_ in rounds:
         if stay := allocation.set_teams(judge, round_, teams):
-            names = get_text_list([team.name for team in stay], "and")
-            messages.warning(request, f"{round_.name}: {names} stayed, because this judge has given them marks there.")
-    messages.success(request, f"Saved the teams of {judge.person.display_name}.")
+            messages.warning(request, f"{round_.name}: {_names(stay)} stayed, because this judge has given them marks there.")
+    messages.success(request, f"Saved the teams of {judge}.")
+
+
+@never_cache
+@login_required
+def judge_away(request, slug, pk):
+    """A judge can't come: who marks their teams instead? What they have begun with stays with them, and so do their marks."""
+    event = _event(request, slug, "edit_allocations")
+    judge, rights = get_object_or_404(event.jobs.judges().select_related("person"), pk=pk), Rights(request.user, event)
+    left = allocation.still_to_mark(judge)
+    if not left:
+        messages.info(request, f"{judge} has no teams left to mark.")
+        return redirect("event_judges", slug)
+    leaves, back = rights.can_give(EventJob.Job.JUDGE), _judges_in(next(iter(left)))
+    form = AwayForm(request.POST or None, judge=judge, rounds=list(left), others=_who_could_take(judge, left),
+                    in_a_group=all(judges_with(judge, round_, teams) for round_, teams in left.items()))
+    if request.method == "POST" and form.is_valid():
+        _pass_on(request, judge, *form.chosen(), leaves=leaves)
+        return redirect(back)
+    return render(request, "judging/judge_away.html", {
+        "event": event, "judge": judge, "left": left.items(), "form": form, "leaves": leaves, "back": back})
+
+
+def _who_could_take(judge, left) -> list[tuple]:
+    """[(another judge who doesn't mark all of these teams already, how many teams they have in these rounds)]"""
+    wanted, has = {(round_.pk, team.pk) for round_, teams in left.items() for team in teams}, defaultdict(set)
+    for of, *sheet in Assignment.objects.filter(round__in=list(left)).values_list("faculty", "round", "team"):
+        has[of].add(tuple(sheet))
+    others = judge.event.jobs.judges().active().exclude(pk=judge.pk).select_related("person").order_by("person__full_name")
+    return [(other, len({team for _, team in has[other.pk]})) for other in others if wanted - has[other.pk]]
+
+
+@transaction.atomic
+def _pass_on(request, judge, rounds, to, leaves: bool) -> None:
+    shared = allocation.pass_on(judge, rounds, to)
+    if shared.more:
+        messages.success(request, f"Done. These judges have more teams now: {_names(f'{other} ({many})' for other, many in shared.more.most_common())}.")
+    else:
+        messages.success(request, f"Done. The other judges go on without {judge}.")
+    if shared.short and to != []:
+        messages.warning(request, f"Nobody else could take {_names(shared.short)}." if to is None else
+                         f"{to[0]} could not take {_names(shared.short)}: they mark or guide {'it' if len(shared.short) == 1 else 'them'} already.")
+    if shared.kept:
+        messages.info(request, f"{judge} has begun with {_names(shared.kept)}. That stays, and {'they can still finish it' if judge.is_active else 'only a judge who is switched on can finish it'}.")
+    elif not allocation.still_to_mark(judge):
+        if not leaves:
+            messages.info(request, f"{judge} is still on the list of judges. An admin can take them off.")
+        elif remove_job(judge):
+            messages.info(request, f"{judge} is no longer a judge here.")
+        else:
+            messages.info(request, f"{judge} can't give marks any more. The marks that they gave stay.")
 
 
 @login_required

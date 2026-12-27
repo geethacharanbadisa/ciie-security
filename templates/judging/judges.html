@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.{% endcomment %}
+{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.
+groups: [(teams, the judges who mark all of these together)], or everyone under no teams, each with their own. undecided: the round before
+this one, while nobody knows yet who goes on.{% endcomment %}
 {% block title %}Who marks which team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -23,35 +25,44 @@
 </div>
 {% else %}
 {% include "judging/_round_tabs.html" %}
-{% if alone %}<div class="alert alert-warning" data-testid="alone">{{ alone|length }} of {{ teams }} teams {{ alone|length|pluralize:"has,have" }} no judge in {{ round.name }}: {{ alone|join:", " }}.</div>
+{% if undecided %}<div class="alert alert-info">After {{ undecided.name }} an admin decides which teams go on to {{ round.name }}. You can give them judges now already: only the teams that go on count.</div>
+{% elif alone %}<div class="alert alert-warning" data-testid="alone">{{ alone|length }} of {{ teams }} teams {{ alone|length|pluralize:"has,have" }} no judge in {{ round.name }}: {{ alone|join:", " }}.</div>
 {% else %}<div class="alert alert-success">Every team has a judge in {{ round.name }}.</div>{% endif %}
+{% if clashes %}<div class="alert alert-warning" data-testid="clashes">{{ clashes.0 }}{% if clashes|length > 1 %} {{ clashes|length|add:-1 }} more judge{{ clashes|length|add:-1|pluralize:" has,s have" }} that too.{% endif %} <a href="{% url 'event_times' event.slug %}?round={{ round.pk }}">See the times</a></div>{% endif %}
 
 {% if can.edit_allocations %}
-<details class="form-card share-out mb-5"{% if alone %} open{% endif %}>
+<details class="form-card share-out mb-5"{% if alone or form.errors %} open{% endif %}>
   <summary><h2 class="heading-5">Share the teams out</h2></summary>
   <form method="post">{% csrf_token %}
-    <p class="text-secondary">The website gives every judge about as many teams. Nobody gets a team that they guide or are in, and what is there already stays.</p>
+    <p class="text-secondary">The website gives every judge about as many teams, but never one that they guide or are in. What is there already stays.</p>
     {% include "ui/field.html" with field=form.per_team %}
-    {% if form.every_round %}<div class="switches">{% include "ui/switch.html" with field=form.every_round %}</div>{% endif %}
+    {% if form.in_groups %}{% include "ui/field.html" with field=form.in_groups %}{% endif %}
+    {% if form.every_round or form.afresh %}<div class="switches">{% if form.every_round %}{% include "ui/switch.html" with field=form.every_round %}{% endif %}{% if form.afresh %}{% include "ui/switch.html" with field=form.afresh %}{% endif %}</div>{% endif %}
     <button class="btn btn-primary" type="submit">Share them out</button>
   </form>
 </details>
 {% endif %}
 
-<h2 class="heading-5 mb-3">The judges{% if rounds|length > 1 %} in {{ round.name }}{% endif %} ({{ rows|length }})</h2>
-<ul class="reg-list mb-4">
-  {% for judge, theirs, done in rows %}
+<h2 class="heading-5 mb-3">The judges{% if rounds|length > 1 %} in {{ round.name }}{% endif %} ({{ many }})</h2>
+{% for together, rows in groups %}
+{% if together %}<h3 class="heading-6 mb-1">{% if groups|length > 1 %}Group {{ forloop.counter }}{% else %}All together{% endif %}</h3>
+<p class="caption-2 mb-2">{{ together|length }} team{{ together|length|pluralize }}: {% for team in together %}{% include "judging/_team_and_room.html" %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% elif not forloop.first %}<h3 class="heading-6 mb-2">In no group</h3>{% endif %}
+<ul class="reg-list judge-list mb-4">
+  {% for row in rows %}{% with judge=row.judge %}
   <li class="reg-row" data-testid="judge">
     <div class="person">
       {% include "access/_person.html" with person=judge.person off=judge.is_active|yesno:",1" %}
-      <div class="caption-2">{% for assignment in theirs %}{% if forloop.first %}{{ theirs|length }} team{{ theirs|length|pluralize }}: {% endif %}{{ assignment.team.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">No teams yet</span>{% endfor %}</div>
-      {% if done %}<div class="caption-2 text-secondary">{{ done }} of {{ theirs|length }} mark sheets are in</div>{% endif %}
+      {% if not together %}<div class="caption-2">{% for sheet in row.sheets %}{% if forloop.first %}{{ row.sheets|length }} team{{ row.sheets|length|pluralize }}: {% endif %}{% include "judging/_team_and_room.html" with team=sheet.team %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="{% if undecided %}text-secondary{% else %}text-danger{% endif %}">No teams yet</span>{% endfor %}</div>{% endif %}
+      {% if row.done %}<div class="caption-2 text-secondary">{{ row.done }} of {{ row.sheets|length }} mark sheets are in</div>{% endif %}
     </div>
-    {% if can.edit_allocations and judge.is_active %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge' event.slug judge.pk %}?round={{ round.pk }}" aria-label="Choose the teams of {{ judge.person.display_name }}">{% if theirs %}Change{% else %}Choose teams{% endif %}</a></div>{% endif %}
+    {% if can.edit_allocations %}{% if judge.is_active %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge' event.slug judge.pk %}?round={{ round.pk }}" aria-label="Choose the teams of {{ judge.person.display_name }}">{% if row.sheets %}Change{% else %}Choose teams{% endif %}</a></div>
+    {% elif row.left %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge_away' event.slug judge.pk %}">Who marks their teams?</a></div>{% endif %}{% endif %}
   </li>
-  {% endfor %}
+  {% endwith %}{% endfor %}
 </ul>
-{% if given and can.edit_allocations %}<form method="post" action="{% url 'event_judges_clear' event.slug %}" onsubmit="return confirm('Take the teams away from all the judges, in every round? Marks that a judge has given stay.');">{% csrf_token %}<button class="btn btn-quiet" type="submit">Take all the teams away again</button></form>{% endif %}
+{% endfor %}
+{% if form.afresh and can.edit_allocations %}<form method="post" action="{% url 'event_judges_clear' event.slug %}" onsubmit="return confirm('Take the teams away from all the judges, in every round? Marks that a judge has given stay.');">{% csrf_token %}<button class="btn btn-quiet" type="submit">Take all the teams away again</button></form>{% endif %}
 {% endif %}
 </div>
 {% endblock %}

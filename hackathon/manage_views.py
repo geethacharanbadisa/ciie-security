@@ -715,12 +715,10 @@ def faculty_edit(request, slug, pk):
 def faculty_remove(request, slug, pk):
     event = event_for(request.user, slug, "add_judges", "judges")
     role = get_object_or_404(event.jobs.judges(), pk=pk)
-    if role.assignments.exists():
-        change_job(role, is_active=False)
-        messages.warning(request, f"{role} has allocations, so they were switched off instead of removed.")
-    else:
-        remove_job(role)
+    if remove_job(role):
         messages.success(request, "Removed from this event's faculty.")
+    else:
+        messages.warning(request, f"{role} has allocations, so they were switched off instead of removed.")
     return redirect("hackathon_manage_faculty", slug)
 
 

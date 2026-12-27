@@ -15,12 +15,14 @@ from access.services import change_job, give_job
 from events.models import Event
 from judging import rubric
 from judging.allocation import share_out
-from judging.models import Assignment, Round
+from judging.models import Assignment, Round, RubricSettings
+from judging.selectors import groups_in
 from judging.services import hide_marks, save_ratings, set_up_rounds, show_marks
 from registrations.services import register
 from teams.models import TeamMember
 from tests.marking import give, give_marks, make_round, make_teams
-from tests.reading import words
+from tests.reading import main_words, words
+from times.models import TeamTime
 
 pytestmark = pytest.mark.django_db
 Job = EventJob.Job
@@ -57,6 +59,15 @@ def sheet(*lines, old=(), **boxes) -> dict:
     for number, line in enumerate(old):
         data[f"line-{number}-id"] = line.pk
     return data | boxes
+
+
+def listed(client, event, round_) -> str:
+    """The words of the page Who marks which team, for this round."""
+    return main_words(client.get(address("judges", event), {"round": round_.pk}))
+
+
+def teams_of(judge) -> list[str]:
+    return sorted(judge.assignments.values_list("team__name", flat=True))
 
 
 def lines_of(round_) -> list[tuple[str, int]]:
@@ -346,8 +357,7 @@ def test_the_teams_of_one_judge(client, ideathon, boss, judge_at):
     assert theirs(first) == theirs(final) == ["Comet", "Rocket"]
     client.post(f"{page_address}?round={final.pk}", {"teams": [orbit.pk]})
     assert theirs(first) == ["Comet", "Rocket"] and theirs(final) == ["Orbit"]
-    listed = words(client.get(f"{address('judges', ideathon)}?round={final.pk}").content.decode())
-    assert "1 team: Orbit" in listed and "2 of 3 teams have no judge in Final: Comet, Rocket." in listed
+    assert "2 teams: Comet, Rocket" in listed(client, ideathon, first) and "1 team: Orbit" in listed(client, ideathon, final)
 
 
 def test_a_team_with_marks_stays_with_its_judge(client, ideathon, boss, organiser, judge_at):
@@ -369,6 +379,19 @@ def test_a_team_with_marks_stays_with_its_judge(client, ideathon, boss, organise
     assert not judge.assignments.filter(team=rocket).exists()
 
 
+def test_the_same_teams_in_every_round_is_for_events_where_all_stay_in(client, ideathon, boss, judge_at):
+    asha, [rocket, comet] = judge_at(ideathon, "Prof. Asha"), make_teams(ideathon, "Rocket", "Comet")
+    first, final = make_round(ideathon, "First look"), make_round(ideathon, "Final")
+    offered = lambda: client.get(address("judge", ideathon, asha.pk), {"round": first.pk}).context["every_round"]  # noqa: E731
+    assert not offered()  # only some teams go on to the final
+    RubricSettings.objects.update_or_create(event=ideathon, defaults={"eliminate_teams": False})
+    assert offered()
+    give(asha, first, rocket)
+    assert offered()
+    give(asha, final, comet)
+    assert not offered()  # the two rounds have different teams
+
+
 def test_who_may_choose_the_teams(client, ideathon, organiser, judge_at, make_person):
     judge, team, round_ = judge_at(ideathon), make_teams(ideathon, "Rocket")[0], make_round(ideathon)
     pages = [address("judges", ideathon), address("judge", ideathon, judge.pk)]
@@ -383,6 +406,229 @@ def test_who_may_choose_the_teams(client, ideathon, organiser, judge_at, make_pe
     change_job(ideathon.jobs.organisers().get(), switches={"edit_allocations": True})
     client.post(pages[1], {"teams": [team.pk]})
     assert round_.assignments.get().faculty == judge
+
+
+# --- Sharing the teams out ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def four_judges(ideathon, judge_at):
+    """Four judges, eight teams and two rounds, after the first of which only some teams go on."""
+    judges = [judge_at(ideathon, f"Prof. {name}") for name in ("Asha", "Meena", "Ravi", "Zoya")]
+    make_teams(ideathon, *(f"Team {letter}" for letter in "ABCDEFGH"))
+    make_round(ideathon, "First look")
+    make_round(ideathon, "Final")
+    return judges
+
+
+def questions(client, event, round_=None) -> dict:
+    """{the name of a question about sharing out: what is filled in at first}"""
+    form = client.get(address("judges", event), {"round": round_.pk} if round_ else {}).context["form"]
+    return {name: form[name].value() or False for name in form.fields}
+
+
+def share_out_there(client, event, **answers) -> str:
+    """What the next page says after someone shared the teams out."""
+    return words(client.post(address("judges", event), answers, follow=True).content.decode())
+
+
+def test_the_questions_that_matter_here(client, ideathon, boss, judge_at, make_event, four_judges):
+    first, final = ideathon.rounds.all()
+    assert questions(client, ideathon, first) == {"per_team": 2, "in_groups": False, "every_round": False}
+    assert questions(client, ideathon, final) == {"per_team": 4, "in_groups": False, "every_round": False}
+    said = words(page_of(client, "judges", ideathon))
+    assert "1 2 teams each 2 4 teams each 3 6 teams each All 4 8 teams each" in said and "It is fairest" not in said
+    RubricSettings.objects.update_or_create(event=ideathon, defaults={"eliminate_teams": False})
+    assert questions(client, ideathon, final) == {"per_team": 2, "in_groups": False, "every_round": True}
+
+    pitching = make_event(kind="pitching", title="Pitch Night")  # where the teams come one after another
+    judges = [judge_at(pitching, f"Prof. {name}") for name in ("Asha", "Meena")]
+    make_teams(pitching, "Rocket", "Comet", "Orbit")
+    round_ = make_round(pitching)
+    assert questions(client, pitching) == {"per_team": 2}  # two judges make no two groups
+    said = words(page_of(client, "judges", pitching))
+    assert "1 About 2 teams each All 2 3 teams each" in said
+    judges += [judge_at(pitching, f"Prof. {name}") for name in ("Ravi", "Zoya")]
+    give(judges[0], round_, pitching.teams.first())
+    assert questions(client, pitching) == {"per_team": 2, "in_groups": True, "afresh": False}
+
+
+def test_judges_who_stay_together(client, ideathon, boss, four_judges):
+    first = ideathon.rounds.first()
+    assert "The judges work in 2 groups, each with about as many teams." in share_out_there(client, ideathon, per_team=2, in_groups=True)
+    said = listed(client, ideathon, first)
+    assert "The judges in First look (4) Group 1 4 teams: Team" in said and "Group 2 4 teams: Team" in said and "Group 3" not in said
+    assert sorted(len(group.judges) for group in groups_in(first)) == [2, 2]
+    assert all(said.count(f"Team {letter}") == 1 for letter in "ABCDEFGH")  # each one is named once, with its group
+    # One judge gets a team of the other group: from now on they all have their own list again.
+    judge = four_judges[0]
+    give(judge, first, ideathon.teams.exclude(assignments__faculty=judge).first())
+    said = listed(client, ideathon, first)
+    assert "Group 1" not in said and "Prof. Asha Faculty" in said and "5 teams: Team" in said
+
+
+def test_start_again(client, ideathon, boss, four_judges):
+    first = ideathon.rounds.first()
+    share_out_there(client, ideathon, per_team=2, in_groups=True)
+    begun = first.assignments.first()
+    give_marks(begun, submit=False)
+    assert "Nothing changed: every team has its judges already." in share_out_there(client, ideathon, per_team=1)
+    assert first.assignments.count() == 16
+    share_out_there(client, ideathon, per_team=1, afresh="on")
+    assert first.assignments.count() == 8 and first.assignments.filter(pk=begun.pk).exists()
+
+
+def test_too_many_judges_and_too_few(client, ideathon, boss, judge_at, four_judges):
+    first, asha = ideathon.rounds.first(), four_judges[0]
+    ideathon.teams.exclude(name="Team A").delete()
+    said = share_out_there(client, ideathon, per_team=2, in_groups=True)
+    assert "There are fewer teams than judges. Prof." in said and "got none." in said
+    first.assignments.all().delete()
+    ideathon.jobs.judges().exclude(pk=asha.pk).delete()
+    ideathon.teams.update(mentor=asha.person)
+    said = share_out_there(client, ideathon, per_team=1)
+    assert "Too few judges may mark Team A: nobody marks a team that they guide or are in." in said and "Done." not in said
+
+
+def test_the_judges_of_a_final(client, ideathon, boss, four_judges):
+    first, final = ideathon.rounds.all()
+    said = listed(client, ideathon, final)
+    assert "After First look an admin decides which teams go on to Final." in said and "have no judge" not in said
+    assert "It is fairest when all the judges look at every team" in said and "teams each" not in said
+    rubric.decide(first, ideathon.teams.all(), ideathon.teams.filter(name__in=["Team A", "Team B", "Team C"]), by=boss)
+    said = listed(client, ideathon, final)
+    assert "3 of 3 teams have no judge in Final: Team A, Team B, Team C." in said and "All 4 3 teams each" in said
+    client.post(f"{address('judges', ideathon)}?round={final.pk}", {"per_team": 4})
+    assert "All together 3 teams: Team A, Team B, Team C Prof. Asha" in listed(client, ideathon, final) and final.assignments.count() == 12
+
+
+def test_a_judge_with_two_teams_at_once(client, make_event, judge_at, boss):
+    event = make_event(kind="pitching", title="Pitch Night")
+    asha, ravi, [rocket, comet, orbit] = judge_at(event, "Prof. Asha"), judge_at(event, "Prof. Ravi"), make_teams(event, "Rocket", "Comet", "Orbit")
+    round_ = make_round(event)
+    for team in (rocket, comet, orbit):
+        TeamTime.objects.create(team=team, round=round_, starts_at=event.starts_at, minutes=10, place=f"Room {team.name}")
+    give(asha, round_, rocket, comet)
+    assert "Prof. Asha has two teams at once: Comet and Rocket, at" in listed(client, event, round_)
+    assert "more judge" not in listed(client, event, round_)
+    give(ravi, round_, comet, orbit)
+    assert "1 more judge has that too. See the times" in listed(client, event, round_)
+
+
+# --- A judge who can't come -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def away(client, ideathon, judge_at):
+    """Prof. Asha marks three teams, and has begun with the first of them. Prof. Ravi and Prof. Meena mark one each."""
+    judges = [judge_at(ideathon, name) for name in ("Prof. Asha", "Prof. Ravi", "Prof. Meena")]
+    rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
+    round_ = make_round(ideathon)
+    give(judges[0], round_, rocket, comet, orbit)
+    give(judges[1], round_, comet)
+    give(judges[2], round_, orbit)
+    return judges
+
+
+def leaves(client, judge, **answers) -> str:
+    """What the next page says when this judge can't come."""
+    return words(client.post(address("judge_away", judge.event, judge.pk), {"to": "shared", **answers}, follow=True).content.decode())
+
+
+def test_the_others_share_the_teams_of_a_judge_who_cannot_come(client, ideathon, boss, away):
+    asha, ravi, meena = away
+    assert address("judge_away", ideathon, asha.pk) in page_of(client, "judge", ideathon, asha.pk)
+    page = client.get(address("judge_away", ideathon, asha.pk))
+    assert "Prof. Asha can't come? They still have these teams to mark. Final Comet, Orbit, Rocket" in main_words(page)
+    assert "when" not in page.context["form"].fields and page.context["form"]["to"].value() == "shared"
+    said = leaves(client, asha)
+    assert "These judges have more teams now: Prof." in said and "Prof. Asha is no longer a judge here." in said
+    assert ideathon.jobs.judges().count() == 2 and Assignment.objects.count() == 5 and "Every team has a judge" in said
+
+
+def test_one_judge_gets_all_the_teams_or_nobody_does(client, ideathon, boss, away):
+    asha, ravi, meena = away
+    said = leaves(client, asha, to=ravi.pk)
+    assert "more teams now: Prof. Ravi (2)." in said and "Prof. Ravi could not take Comet: they mark or guide it already." in said
+    assert teams_of(ravi) == ["Comet", "Orbit", "Rocket"]
+    said = leaves(client, ravi, to="nobody")
+    assert "The other judges go on without Prof. Ravi." in said and "2 of 3 teams have no judge in Final: Comet, Rocket." in said
+    assert teams_of(meena) == ["Orbit"] and list(ideathon.jobs.judges()) == [meena]
+
+
+def test_nobody_else_is_there(client, ideathon, boss, away):
+    asha, ravi, meena = away
+    for other in (ravi, meena):
+        change_job(other, is_active=False)
+    page = client.get(address("judge_away", ideathon, asha.pk))
+    assert [value for value, _ in page.context["form"].fields["to"].choices] == ["nobody"]
+    assert "The other judges go on without Prof. Asha." in leaves(client, asha, to="nobody")
+    # The teams of those who are switched off need someone too.
+    change_job(ravi, is_active=True)
+    assert f"{address('judge_away', ideathon, meena.pk)}\">Who marks their teams?" in page_of(client, "judges", ideathon)
+    leaves(client, meena)
+    assert teams_of(ravi) == ["Comet", "Orbit"] and list(ideathon.jobs.judges()) == [ravi]
+
+
+def test_what_a_judge_has_begun_with_stays_theirs(client, ideathon, boss, away):
+    asha = away[0]
+    begun = asha.assignments.get(team__name="Rocket")
+    give_marks(begun, submit=False)
+    said = leaves(client, asha)
+    assert "Prof. Asha has begun with Rocket. That stays, and they can still finish it." in said and "is no longer a judge" not in said
+    asha.refresh_from_db()
+    assert asha.is_active and teams_of(asha) == ["Rocket"]
+    # Nothing is left that they could pass on. Once their marks are in, they can leave, and the marks stay.
+    assert "Prof. Asha has no teams left to mark." in client.get(address("judge_away", ideathon, asha.pk), follow=True).content.decode()
+    give_marks(begun)
+    give(asha, begun.round, ideathon.teams.get(name="Comet"))  # which all the others have by now
+    assert client.get(address("judge_away", ideathon, asha.pk)).context["form"]["to"].value() == "nobody"
+    assert "Prof. Asha can't give marks any more. The marks that they gave stay." in leaves(client, asha, to="nobody")
+    asha.refresh_from_db()
+    assert not asha.is_active and begun.scores.exists()
+
+
+def test_a_judge_who_misses_one_round(client, ideathon, boss, away):
+    asha, ravi, meena = away
+    final, more = ideathon.rounds.get(), make_round(ideathon, "Show", opens_at=None, closes_at=None)
+    give(asha, more, ideathon.teams.first())
+    form = client.get(address("judge_away", ideathon, asha.pk)).context["form"]
+    assert [label for _, label in form.fields["when"].choices] == ["In every round", "Only in Final", "Only in Show"]
+    said = leaves(client, asha, when=more.pk)
+    assert "is no longer a judge" not in said and not more.assignments.filter(faculty=asha).exists()
+    assert ideathon.jobs.judges().active().count() == 3 and final.assignments.filter(faculty=asha).count() == 3
+
+
+def test_a_group_goes_on_without_one_of_them(client, ideathon, boss, four_judges):
+    first = ideathon.rounds.first()
+    share_out_there(client, ideathon, per_team=2, in_groups=True)
+    form = client.get(address("judge_away", ideathon, four_judges[0].pk)).context["form"]
+    assert form["to"].value() == "nobody" and len(form.others) == 2  # the other one of the group has these teams already
+    leaves(client, four_judges[0], to="nobody")
+    assert sorted(len(group.judges) for group in groups_in(first)) == [1, 2]
+
+
+def test_who_may_say_that_a_judge_cannot_come(client, ideathon, organiser, away, make_event):
+    asha, ravi, meena = away
+    client.force_login(asha.person)
+    assert client.get(address("judge_away", ideathon, asha.pk)).status_code == 403
+    client.force_login(organiser)  # who may not add judges
+    said = leaves(client, asha)
+    assert "Prof. Asha is still on the list of judges. An admin can take them off." in said and not teams_of(asha)
+    change_job(ideathon.jobs.organisers().get(), switches={"add_judges": True})
+    assert "Prof. Ravi is no longer a judge here." in leaves(client, ravi)
+    change_job(ideathon.jobs.organisers().get(), switches={"edit_allocations": False})
+    assert client.post(address("judge_away", ideathon, meena.pk), {"to": "shared"}).status_code == 403
+
+
+def test_judges_see_who_looks_at_the_same_teams(client, ideathon, away):
+    asha, ravi, meena = away
+    mine = lambda judge: (client.force_login(judge.person), main_words(client.get(reverse("judge_teams", args=[ideathon.slug]))))[1]  # noqa: E731
+    assert "together with Prof. Asha." in mine(ravi) and "together with" not in mine(asha)
+    give(meena, ideathon.rounds.get(), ideathon.teams.get(name="Comet"))
+    assert "You look at them together with Prof. Asha and Prof. Meena." in mine(ravi)
+    change_job(asha, is_active=False)
+    assert "You look at them together with Prof. Meena." in mine(ravi)
 
 
 # --- What the others see ------------------------------------------------------------------------------
@@ -512,8 +758,8 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
     # From here on the final is only about these two teams.
     assert [name for _, name, _ in order(client, two_rounds, round=final.pk)] == ["Comet", "Lotus"]
     assert "2 teams go on" not in words(client.get(address("judges", two_rounds), {"round": final.pk}).content.decode())
-    shown = client.get(address("judges", two_rounds), {"round": final.pk}).context["rows"]
-    assert {sheet.team.name for _, sheets, _ in shown for sheet in sheets} == {"Lotus", "Comet"}
+    shown = client.get(address("judges", two_rounds), {"round": final.pk}).context["groups"]
+    assert {sheet.team.name for _, rows in shown for row in rows for sheet in row.sheets} == {"Lotus", "Comet"}
     row = next(one for one in client.get(address("rounds", two_rounds)).context["rounds"] if one == final)
     assert (row.sheets, row.handed_in) == (2, 0)
 

@@ -141,6 +141,10 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
     teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
     give_teams(round_, [judge], teams[:1])
     assert stands() == ("Final: 1 of 2 teams have a judge.", "Give them judges", page("event_judges"))
+    give_teams(round_, [off := give_job(event, make_person(), Job.JUDGE)[0]], teams)
+    change_job(off, is_active=False)  # whoever is switched off marks nobody
+    assert stands()[0] == "Final: 1 of 2 teams have a judge."
+    off.assignments.all().delete()
     give_teams(round_, [judge], teams)
     assert stands()[:2] == ("Final has no time yet.", "Choose the time")
     round_.opens_at, round_.closes_at = now + timedelta(hours=1), now + timedelta(hours=3)

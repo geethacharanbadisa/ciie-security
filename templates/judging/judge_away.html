@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% comment %}A judge can't come: who marks their teams instead? left: [(a round, the teams that they still have to mark in it)]. leaves: whether
+whoever does this may also take the job of judge from them.{% endcomment %}
+{% block title %}{{ judge.person.display_name }} can't come · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}Who marks which team</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ judge.person.display_name }} can't come?</h1>
+      <p>They still have these teams to mark.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post">{% csrf_token %}
+    <ul class="answers">
+      {% for round, teams in left %}<li><div><h2>{{ round.name }}</h2><p>{{ teams|join:", " }}</p></div></li>{% endfor %}
+    </ul>
+    {% if form.when %}{% include "ui/field.html" with field=form.when %}{% endif %}
+    {% include "ui/field.html" with field=form.to %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+    <p class="form-text mt-3 mb-0">{% if leaves %}Once they have no team left to mark, they are not a judge here any more. The marks that they gave stay.{% else %}The marks that they gave stay.{% endif %}</p>
+  </form>
+</div>
+{% endblock %}

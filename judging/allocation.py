@@ -153,6 +153,8 @@ class Shared:
     given: int = 0
     short: list[Team] = field(default_factory=list)  # the teams that still have fewer judges than they should
     refused: list[Refused] = field(default_factory=list)  # who doesn't mark a team of their own group
+    kept: list[Team] = field(default_factory=list)  # what a judge who can't come has begun with, and still has to hand in
+    more: Counter = field(default_factory=Counter)  # {judge: how many teams they got}
     groups: list[list[EventJob]] = field(default_factory=list)  # the judges who stay together, one by one or more
     idle: list[list[EventJob]] = field(default_factory=list)  # the groups that have no team in the first of the rounds
 
@@ -270,25 +272,39 @@ def _hard_ones_first(round_, groups, rules, by_room) -> list[Team]:
 
 
 @transaction.atomic
-def pass_on(judge, rounds) -> Shared:
-    """For a judge who can't come: each team that they haven't begun with goes to the judge with the fewest teams who may mark it."""
-    others = [[other] for other in judge.event.jobs.judges().active().exclude(pk=judge.pk).select_related("person")]
-    shared = Shared()
+def pass_on(judge, rounds, to=None) -> Shared:
+    """For a judge who can't come: each team that they haven't begun with goes to the judge with the fewest teams who may mark it.
+    to: only to one of these judges. Without any, its other judges go on without this one."""
+    others = list(judge.event.jobs.judges().active().exclude(pk=judge.pk).select_related("person") if to is None else to)
+    shared, groups = Shared(), [[other] for other in others]
     for round_ in rounds:
-        theirs = sheets_of(round_).filter(faculty=judge)
-        teams = [sheet.team for sheet in theirs.exclude(pk__in=theirs.begun()).select_related("team__room")]
+        theirs, sharing = round_.assignments.filter(faculty=judge), _Sharing(round_, others)
+        begun = theirs.begun()
+        shared.kept += [sheet.team for sheet in begun.filter(submitted_at=None).select_related("team") if sheet.team not in shared.kept]
+        teams = [sheet.team for sheet in theirs.exclude(pk__in=begun).select_related("team__room") if sharing.rules.is_in(sheet.team)]
         take_away(theirs)
-        sharing = _Sharing(round_, [one for one, in others])
-        for team in sorted(teams, key=lambda team: len(sharing.best(team, others))):  # the ones that few may mark come first
-            if best := sharing.best(team, others):
+        for team in sorted(teams, key=lambda team: len(sharing.best(team, groups))):  # the ones that few may mark come first
+            if best := sharing.best(team, groups):
                 sharing.put(team, best[0])
             elif team not in shared.short:
                 shared.short.append(team)
         shared.given += sharing.save()[0]
+        shared.more.update(other for other, _ in sharing.pairs)
     return shared
 
 
 # --- What to look at --------------------------------------------------------------------------------
+
+
+def still_to_mark(judge) -> dict:
+    """{a round that is not over: the teams that a judge has in it and has not begun with}"""
+    left = {}
+    for round_ in judge.event.rounds.all():
+        theirs = sheets_of(round_).filter(faculty=judge)
+        teams = [sheet.team for sheet in theirs.exclude(pk__in=theirs.begun()).select_related("team")]
+        if teams and round_.state != "closed":
+            left[round_] = sorted(teams, key=team_number_order)
+    return left
 
 
 def without_a_judge(round_):

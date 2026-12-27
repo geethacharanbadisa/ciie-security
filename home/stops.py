@@ -5,7 +5,7 @@ Which stops there are depends on the event's blocks (events/blocks.py), and whic
 
 from dataclasses import dataclass, field
 
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.urls import reverse
 from django.utils.text import capfirst, get_text_list
 
@@ -14,6 +14,7 @@ from attendance.selectors import as_it_stands, days_without_a_list, lists_of, ro
 from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
+from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, eliminating, sheets_of
 from registrations.answers import unanswered
@@ -232,10 +233,9 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
     before = rounds[rounds.index(round_) - 1] if round_ != rounds[0] and round_.state in ("upcoming", "not scheduled") else None
     if before and eliminating(event) and before.assignments.filter(submitted_at__isnull=False).exists() and not before.outcomes.exists():
         return f"{before.name} is over. Which teams go on to {round_.name}?", [ADMIN], _to("event_who_goes_on", event, before.pk), "Choose who goes on"
-    teams = eligible_teams(round_).annotate(judges=Count("assignments", filter=Q(assignments__round=round_)))
-    given = sum(bool(team.judges) for team in teams)
-    if given < len(teams) and round_.state != "closed":
-        return (f"{round_.name}: {given} of {len(teams)} teams have a judge.", ["edit_allocations"],
+    teams, alone = eligible_teams(round_).count(), without_a_judge(round_).count()
+    if alone and round_.state != "closed":
+        return (f"{round_.name}: {teams - alone} of {teams} teams have a judge.", ["edit_allocations"],
                 _to("event_judges", event), "Give them judges")
     if round_.state == "not scheduled":
         return f"{round_.name} has no time yet.", ["edit_rounds"], _to("event_round", event, round_.pk), "Choose the time"

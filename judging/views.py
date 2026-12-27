@@ -7,6 +7,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateformat import format as written_as
+from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 
 from attendance.selectors import who_is_here
@@ -16,7 +17,7 @@ from . import rubric
 from .forms import MarksForm
 from .models import Assignment
 from .rubric_file import band_rows
-from .selectors import JudgedRound, round_to_mark, rounds_to_judge
+from .selectors import JudgedRound, judges_with, round_to_mark, rounds_to_judge
 from .services import MarkingClosed, save_ratings
 
 
@@ -28,8 +29,13 @@ def your_teams(request, slug):
     rounds = rounds_to_judge(job, "team__members__registration__person", "scores")
     judged = next((each for each in rounds if str(each.round.pk) == request.GET.get("round")), None) or round_to_mark(rounds)
     return render(request, "judging/your_teams.html", {
-        "event": job.event, "rounds": [each.round for each in rounds], "judged": judged, **(_in_order(job.event, judged) if judged else {}),
+        "event": job.event, "rounds": [each.round for each in rounds], "judged": judged,
+        **({"together_with": _others_with(job, judged), **_in_order(job.event, judged)} if judged else {}),
     })
+
+
+def _others_with(job, judged: JudgedRound) -> str:
+    return get_text_list(judges_with(job, judged.round, [sheet.team for sheet in judged.assignments]), "and")
 
 
 def _in_order(event, judged: JudgedRound) -> dict:

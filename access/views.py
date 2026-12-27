@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from attendance.selectors import where_to_tick
 from events.models import Event
-from judging.allocation import RoomsRefused, set_volunteer_rooms
+from judging.allocation import RoomsRefused, set_volunteer_rooms, still_to_mark
 from judging.selectors import judged_teams
 from people.finder import find_or_create, search
 from people.logins import login_states
@@ -185,6 +185,8 @@ def job(request, slug, pk):
             form.add_error("rooms", str(exc))
         else:
             messages.success(request, f"Saved {row.person.display_name}.")
+            if row.job == Job.JUDGE and not row.is_active and still_to_mark(row):
+                return redirect("event_judge_away", slug, row.pk)
             return redirect("event_people", slug)
     return render(request, "access/job.html", {
         "event": row.event, "row": row, "form": form, "filled_in": filled_in is not None,
@@ -195,17 +197,16 @@ def job(request, slug, pk):
 @login_required
 @require_POST
 def remove(request, slug, pk):
-    row, _ = _job_here(request, slug, pk)
+    row, rights = _job_here(request, slug, pk)
     teams = teams_to_mentor(row) if row.job == Job.MENTOR else []
     if teams:
         messages.error(request, f"{row.person.display_name} still mentors {_names(teams)}. Choose another mentor on each team's page first.")
-    elif row.job == Job.JUDGE and row.assignments.exists():
-        change_job(row, is_active=False)
-        messages.warning(request, f"{row.person.display_name} already has teams to mark, so they were switched off instead. "
-                                  "They can't give marks any more, and the marks they gave stay.")
-    else:
-        remove_job(row)
+    elif row.job == Job.JUDGE and rights.can("edit_allocations") and still_to_mark(row):
+        return redirect("event_judge_away", slug, row.pk)
+    elif remove_job(row):
         messages.success(request, f"{row.person.display_name} is no longer {_the_job(row)} here.")
+    else:
+        messages.warning(request, f"{row.person.display_name} was switched off: they can't give marks any more. The marks they gave stay.")
     return redirect("event_people", slug)
 
 

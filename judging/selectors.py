@@ -54,6 +54,13 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
     return out
 
 
+def judges_with(judge: EventJob, round_, teams) -> list[str]:
+    """The names of the others who mark every one of these teams of a judge, as in a group that stays together."""
+    same = Count("assignments", filter=Q(assignments__round=round_, assignments__team__in=teams))
+    others = judge.event.jobs.judges().active().exclude(pk=judge.pk).annotate(same=same).select_related("person")
+    return [str(other) for other in others.order_by("person__full_name") if other.same == len(teams)]
+
+
 def round_to_mark(rounds: list[JudgedRound]) -> JudgedRound | None:
     """The round that a judge looks at now: an open one with teams left to mark, or another open one; else the next one to
     open; else the last."""
@@ -211,6 +218,7 @@ class Group:
 
     teams: list[Team] = field(default_factory=list)
     judges: list[EventJob] = field(default_factory=list)
+    stays_together: bool = True  # whether each of these judges marks each of these teams, not counting those who are switched off
 
     @property
     def size(self) -> int:
@@ -220,11 +228,12 @@ class Group:
         return get_text_list([str(judge) for judge in self.judges], "and") or f"{self.teams[0].name} (no faculty yet)"
 
 
-def groups_in(round_) -> list[Group]:
-    """All the teams of an event in groups, so that everyone who marks in this round does it in one of them only. A team that nobody
-    marks is a group of its own."""
-    group_of, teams_of = {team.pk: Group([team]) for team in round_.event.teams.select_related("room").order_by("name")}, defaultdict(set)
-    for sheet in round_.assignments.select_related("faculty__person").order_by("faculty__person__full_name"):
+def groups_in(round_, teams=None) -> list[Group]:
+    """All the teams of an event, or only these, in groups, so that everyone who marks in this round does it in one of them only. A
+    team that nobody marks is a group of its own."""
+    teams = round_.event.teams if teams is None else teams
+    group_of, teams_of = {team.pk: Group([team]) for team in teams.select_related("room").order_by("name")}, defaultdict(set)
+    for sheet in round_.assignments.filter(team__in=group_of).select_related("faculty__person").order_by("faculty__person__full_name"):
         teams_of[sheet.faculty].add(sheet.team_id)
     for judge, theirs in teams_of.items():
         whole = Group()
@@ -237,6 +246,7 @@ def groups_in(round_) -> list[Group]:
     for group in groups:
         group.teams.sort(key=lambda team: team.name)
         group.judges.sort(key=str)
+        group.stays_together = all(len(teams_of[judge]) == group.size for judge in group.judges if judge.is_active)
     return groups
 
 

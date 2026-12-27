@@ -1,10 +1,13 @@
 """Who marks which team: the rules, giving teams and taking them away, and sharing them out fairly among the judges."""
 
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from judging import allocation
+from judging import allocation, rubric
 from judging.allocation import AllocationError, give_teams, set_teams, share_out, take_away
 from judging.models import Assignment
 from judging.selectors import groups_in
@@ -222,7 +225,55 @@ def test_a_judge_who_cannot_come(ideathon, judges_at):
     give_marks(begun, submit=False)
     shared = allocation.pass_on(asha, [round_])
     assert shared.given == 2 and not shared.short and teams_of(asha) == {"Rocket"}  # what they have begun with stays
+    assert shared.kept == [rocket] and shared.more == {meena: 2}
     assert teams_of(meena) == {"Comet", "Orbit"} and teams_of(ravi) == {"Comet", "Lotus"}  # Prof. Ravi marks Comet already
     shared = allocation.pass_on(meena, [round_])
     assert shared.given == 2 and not teams_of(meena) and teams_of(asha) >= {"Rocket", "Comet"}
     assert "Orbit" in teams_of(asha) ^ teams_of(ravi)  # one of the two has it now
+
+
+def test_the_teams_of_a_judge_who_cannot_come_go_to_one_other_or_to_nobody(ideathon, judges_at):
+    asha, ravi, meena = judges_at(ideathon, "Prof. Asha", "Prof. Ravi", "Prof. Meena")
+    rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
+    round_ = make_round(ideathon)
+    give(asha, round_, rocket, comet, orbit)
+    give(ravi, round_, comet)
+    rocket.mentor = ravi.person
+    rocket.save()
+    shared = allocation.pass_on(asha, [round_], to=[ravi])
+    assert teams_of(ravi) == {"Comet", "Orbit"} and not teams_of(asha) and shared.more == {ravi: 1}
+    assert {team.name for team in shared.short} == {"Rocket", "Comet"}  # they guide the one, and have the other already
+    shared = allocation.pass_on(ravi, [round_], to=[])
+    assert not Assignment.objects.exists() and not shared.given and {team.name for team in shared.short} == {"Comet", "Orbit"}
+
+
+def test_what_a_judge_still_has_to_mark(ideathon, judges_at, admin_user):
+    asha, ravi = judges_at(ideathon, "Prof. Asha", "Prof. Ravi")
+    rocket, comet = make_teams(ideathon, "Rocket", "Comet")
+    over = make_round(ideathon, "First look", closes_at=timezone.now() - timedelta(minutes=1))
+    final = make_round(ideathon, "Final", opens_at=None, closes_at=None)
+    give(asha, over, rocket, comet)
+    begun, _ = give(asha, final, rocket, comet)
+    assert allocation.still_to_mark(asha) == {final: [comet, rocket]}
+    begun.scores.create(criterion=final.criteria.get(), marks=8, rating=4)
+    assert allocation.still_to_mark(asha) == {final: [comet]}
+    # A team that didn't go on is not theirs to mark, and nobody gets it.
+    rubric.decide(over, [rocket, comet], [rocket], by=admin_user)
+    assert not allocation.still_to_mark(asha)
+    assert not allocation.pass_on(asha, [final]).given and teams_of(asha, final) == {"Rocket"} and not teams_of(ravi)
+
+
+def test_groups_that_stay_together(ideathon, judges_at):
+    asha, ravi, meena = judges_at(ideathon, "Prof. Asha", "Prof. Ravi", "Prof. Meena")
+    rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
+    round_ = make_round(ideathon)
+    for judge in (asha, ravi):
+        give(judge, round_, rocket, comet)
+    give(meena, round_, orbit)
+    together = lambda: {tuple(map(str, group.judges)): group.stays_together for group in groups_in(round_)}  # noqa: E731
+    assert together() == {("Prof. Asha", "Prof. Ravi"): True, ("Prof. Meena",): True}
+    ravi.assignments.get(team=comet).delete()
+    assert not together()["Prof. Asha", "Prof. Ravi"]
+    change_job(ravi, is_active=False)  # who is switched off doesn't count
+    assert together()["Prof. Asha", "Prof. Ravi"]
+    assert [group.teams for group in groups_in(round_, ideathon.teams.filter(name="Orbit"))] == [[orbit]]
