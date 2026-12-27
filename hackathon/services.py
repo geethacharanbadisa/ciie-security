@@ -17,6 +17,7 @@ from access.parts import PARTS, jobs_at
 from access.rules import is_admin
 from access.selectors import own_password_only
 from access.services import give_job
+from details.services import save_from_sheet
 from judging.allocation import FROM_A_SHEET, RoomsRefused, Rules, give, set_volunteer_rooms, two_rooms
 from judging.models import Assignment, Round
 from people.finder import Found, clean_id, find, find_or_create, find_typed
@@ -133,22 +134,9 @@ def person_from_row(data) -> Found:
     return find_or_create(**who_in_row(data))
 
 
-def save_custom_values(event, person, data, applies_to):
-    """Custom detail fields (data keys "f:<key>") into PersonDetails, checked against their definitions."""
-    from .fields import clean_value
-    from .models import FieldDefinition, PersonDetails
-
-    given = {k[2:]: v for k, v in data.items() if k.startswith("f:")}
-    if not given or not applies_to:
-        return
-    defs = {d.key: d for d in FieldDefinition.objects.filter(event=event, applies_to=applies_to, builtin="")}
-    details, _ = PersonDetails.objects.get_or_create(event=event, person=person)
-    for key, raw in given.items():
-        if key in defs and raw not in ("", None):
-            value, error = clean_value(defs[key], raw)
-            if not error:
-                details.values[key] = value
-    details.save()
+def added_cells(data) -> dict:
+    """What a row says in the fields that the event added: {the key of the field: the cell}."""
+    return {key.removeprefix("f:"): cell for key, cell in data.items() if key.startswith("f:")}
 
 
 @transaction.atomic
@@ -173,7 +161,7 @@ def import_faculty(event, upload, by=None, columns=None, only_rows=None) -> Impo
             if found.problem:
                 report.problems.append(f"Row {line}: {found.problem}.")
                 continue
-            save_custom_values(event, found.person, data, "faculty")
+            save_from_sheet(event, found.person, "faculty", added_cells(data))
             _, created = give_job(event, found.person, EventJob.Job.JUDGE, extra=extra, by=by)
         report.created += created
         report.updated += not created
@@ -529,7 +517,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
                 report.problems.append(f"Row {line}: {exc}")
                 continue
             registration = added.registration
-            save_custom_values(event, registration.person, data, "student")
+            save_from_sheet(event, registration.person, "student", added_cells(data))
             if added.new_here:
                 report.created += 1
                 report.added.append(registration.pk)

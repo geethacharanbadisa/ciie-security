@@ -21,13 +21,16 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from django.utils.text import capfirst, slugify
+from django.utils.text import capfirst
 
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
+from details.fields import added_columns, fields_of
+from details.forms import CLASH, DetailsForm, FieldForm
+from details.models import FieldDefinition
 from events.fields import MomentInput
 from judging import allocation, rubric, rubric_file
 from judging.forms import BaseCriterionFormSet
@@ -43,9 +46,7 @@ from teams.forms import RoomForm, TeamForm
 from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
-from . import fields as detail_fields
 from . import rooms as room_tools
-from .models import FieldDefinition
 
 
 def _ctx(request, event, section, **extra):
@@ -115,9 +116,8 @@ def students(request, slug):
     if not event.is_hackathon:
         return redirect("participants", slug)
     in_teams, in_rooms = event.has("teams"), event.has("rooms")
-    defs = [d for d in detail_fields.ensure_fields(event, "student") if not d.builtin]
+    added_headings, added_cells = added_columns(event, "student")
     can_edit = can(request.user, "edit_teams", event)
-    details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
     regs = list(_student_regs(event))
     regs_exist = bool(regs) or event.teams.exists()
@@ -129,17 +129,16 @@ def students(request, slug):
     for r in regs:
         p = r.person
         team = r.team_membership.team if hasattr(r, "team_membership") else None
-        vals = details.get(p.pk, {})
         rows.append((
             [p.display_name, p.email or "", p.student_id]
             + ([team.name if team else "—"] if in_teams else []) + ([team.room.name if team and team.room else "—"] if in_rooms else [])
-            + [detail_fields.display(d, vals.get(d.key)) for d in defs] + ([_state_cell(states[p.pk])] if can_send else []),
+            + added_cells(p.pk) + ([_state_cell(states[p.pk])] if can_send else []),
             _url(event, "student_edit", r.pk) if can_edit else None,
             None,
             _send_button(request, event, "students", p, states.get(p.pk)) if can_send else None,
             r.pk,
         ))
-    headers = (["Name", "Email", "KL ID"] + (["Team"] if in_teams else []) + (["Room"] if in_rooms else []) + [d.label for d in defs]
+    headers = (["Name", "Email", "KL ID"] + (["Team"] if in_teams else []) + (["Room"] if in_rooms else []) + added_headings
                + (["Login details"] if can_send else []))
     return _list(request, event, "students", "Students", headers, rows,
                  add_url=_url(event, "student_add") if can_edit else None, add_label="Add a student",
@@ -199,7 +198,7 @@ def _say_already_here(request, person):
 @login_required
 def student_add(request, slug):
     event = _hackathon(request, slug, "edit_teams")
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d")
+    details = DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d")
     in_a_team = _team_choice(request, event)
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
         try:
@@ -227,8 +226,7 @@ def student_edit(request, slug, pk):
     event = _hackathon(request, slug, "edit_teams")
     registration = get_object_or_404(_student_regs(event), pk=pk)
     person = registration.person
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
-                                        by=request.user, prefix="d")
+    details = DetailsForm(request.POST or None, event=event, applies_to="student", person=person, by=request.user, prefix="d")
     current = registration.team_membership.team if hasattr(registration, "team_membership") else None
     in_a_team = _team_choice(request, event, current)
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
@@ -242,7 +240,7 @@ def student_edit(request, slug, pk):
         except team_tools.TeamError as exc:
             details.add_error(None, str(exc))
         except IntegrityError:
-            details.add_error(None, detail_fields.CLASH)
+            details.add_error(None, CLASH)
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_students", slug)
@@ -523,26 +521,25 @@ def faculty(request, slug):
     event = event_for(request.user, slug, block="judges")
     if not event.is_hackathon:
         return redirect("event_people", slug)
-    defs = [d for d in detail_fields.ensure_fields(event, "faculty") if not d.builtin]
+    added_headings, added_cells = added_columns(event, "faculty")
     can_edit = can(request.user, "add_judges", event)
-    details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
     roles = list(event.jobs.judges().select_related("person").annotate(n=Count("assignments")).order_by("person__full_name"))
     can_send = can_send_logins(request.user, event, "faculty")
     states = login_states([f.person for f in roles]) if can_send else {}
     sendable = {p.pk for p in login_people(request.user, event, "faculty")[0]} if can_send else set()
     for f in roles:
-        p, vals = f.person, details.get(f.person_id, {})
+        p = f.person
         rows.append((
             [p.display_name + ("" if f.is_active else " (off)"), p.email or "", p.employee_id, p.branch, f.n]
-            + [detail_fields.display(d, vals.get(d.key)) for d in defs] + ([_state_cell(states[p.pk])] if can_send else []),
+            + added_cells(p.pk) + ([_state_cell(states[p.pk])] if can_send else []),
             _url(event, "faculty_edit", f.pk) if can_edit else None,
             None,
             _send_button(request, event, "faculty", p, states.get(p.pk)) if p.pk in sendable else None,
             f.pk,
         ))
     return _list(request, event, "faculty", "Faculty",
-                 ["Name", "Email", "Employee ID", "Department", "Teams to judge"] + [d.label for d in defs] + (["Login details"] if can_send else []),
+                 ["Name", "Email", "Employee ID", "Department", "Teams to judge"] + added_headings + (["Login details"] if can_send else []),
                  rows, add_url=_url(event, "faculty_add") if can_edit else None, add_label="Add a faculty member", import_kind="faculty",
                  extra_url=reverse("hackathon_login_details", args=[event.slug, "faculty"]) if can_send else None,
                  extra_label="Email login details",
@@ -664,7 +661,7 @@ class FacultyActiveForm(forms.Form):
 @login_required
 def faculty_add(request, slug):
     event = event_for(request.user, slug, "add_judges", "judges")
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", prefix="d")
+    details = DetailsForm(request.POST or None, event=event, applies_to="faculty", prefix="d")
     active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": True}, prefix="a"))
     if request.method == "POST" and details.is_valid() and active.is_valid():
         try:
@@ -690,8 +687,7 @@ def faculty_edit(request, slug, pk):
     event = event_for(request.user, slug, "add_judges", "judges")
     role = get_object_or_404(event.jobs.judges(), pk=pk)
     person = role.person
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
-                                        by=request.user, prefix="d")
+    details = DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person, by=request.user, prefix="d")
     active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": role.is_active}, prefix="a"))
     if request.method == "POST" and details.is_valid() and active.is_valid():
         try:
@@ -701,7 +697,7 @@ def faculty_edit(request, slug, pk):
         except ValidationError as exc:
             details.add_error(None, exc)
         except IntegrityError:
-            details.add_error(None, detail_fields.CLASH)
+            details.add_error(None, CLASH)
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_faculty", slug)
@@ -1000,50 +996,6 @@ def allocation_delete(request, slug, pk):
 # --- Detail fields --------------------------------------------------------------------------------
 
 
-class FieldForm(forms.ModelForm):
-    choices_text = forms.CharField(label="Choices (one per line)", required=False, widget=forms.Textarea(attrs={"rows": 3}))
-
-    class Meta:
-        model = FieldDefinition
-        fields = ["applies_to", "label", "kind", "required", "position"]
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.instance.event = event
-        self.fields["choices_text"].initial = "\n".join(self.instance.choices or [])
-        if self.instance.builtin:
-            for name in ("applies_to", "kind"):
-                self.fields[name].disabled = True
-            self.fields["choices_text"].disabled = True
-            if self.instance.always_required:
-                self.fields["required"].disabled = True
-                self.fields["required"].help_text = "Name and email are always required."
-
-    def clean(self):
-        cleaned = super().clean()
-        choices = [c.strip() for c in (cleaned.get("choices_text") or "").splitlines() if c.strip()]
-        if cleaned.get("kind") == FieldDefinition.Kind.CHOICE and not self.instance.builtin and len(choices) < 2:
-            self.add_error("choices_text", "Give at least two choices.")
-        cleaned["choices"] = choices
-        return cleaned
-
-    def save(self, commit=True):
-        defn = super().save(commit=False)
-        if not defn.builtin:
-            defn.choices = self.cleaned_data["choices"]
-            if not defn.key:
-                base = slugify(defn.label)[:40] or "field"
-                key, n = base, 2
-                while FieldDefinition.objects.filter(event=defn.event, applies_to=defn.applies_to, key=key).exists():
-                    key, n = f"{base}-{n}", n + 1
-                defn.key = key
-        if defn.always_required:
-            defn.required = True
-        if commit:
-            defn.save()
-        return defn
-
-
 @never_cache
 @login_required
 def fields_list(request, slug):
@@ -1051,7 +1003,7 @@ def fields_list(request, slug):
     can_edit = can(request.user, "manage_fields", event)
     rows = []
     for applies in ("student", "faculty"):
-        for d in detail_fields.ensure_fields(event, applies):
+        for d in fields_of(event, applies):
             rows.append((
                 [d.get_applies_to_display(), d.label, d.get_kind_display() + (f": {', '.join(d.choices)}" if d.choices else ""),
                  "Required" if (d.required or d.always_required) else "Optional", "Built-in" if d.builtin else "Custom"],

@@ -11,6 +11,8 @@ from openpyxl import load_workbook
 from access.models import FacultyRequest
 from access.parts import ORGANISER_PARTS
 from access.services import change_job, give_job
+from details.fields import fields_of
+from details.models import FieldDefinition, PersonDetails
 from home.exports import build_export
 from events.models import Event, EventKind, Question
 from hackathon import services
@@ -779,12 +781,9 @@ def test_the_tables_of_the_first_judging_are_gone(db):
 
 
 def test_builtin_fields_come_first_and_name_email_stay_required(client, hack, admin_user):
-    from hackathon.fields import ensure_fields
-    from hackathon.models import FieldDefinition
-
-    student = ensure_fields(hack, "student")
+    student = fields_of(hack, "student")
     assert [d.builtin for d in student] == ["name", "email", "phone", "student_id", "branch", "year"]
-    assert [d.builtin for d in ensure_fields(hack, "faculty")] == ["name", "email", "employee_id", "designation", "department", "phone"]
+    assert [d.builtin for d in fields_of(hack, "faculty")] == ["name", "email", "employee_id", "designation", "department", "phone"]
     client.force_login(admin_user)
     email = FieldDefinition.objects.get(event=hack, applies_to="student", builtin="email")
     client.post(reverse("hackathon_manage_field_edit", args=[hack.slug, email.pk]), {"label": "Email ID", "position": 1})
@@ -801,8 +800,6 @@ def test_builtin_fields_come_first_and_name_email_stay_required(client, hack, ad
 
 
 def _shirt_field(event, required=True):
-    from hackathon.models import FieldDefinition
-
     return FieldDefinition.objects.create(event=event, applies_to="student", key="shirt", label="T-shirt size", kind="choice",
                                           choices=["S", "M", "L"], required=required, position=10)
 
@@ -839,7 +836,7 @@ def test_import_blocks_when_a_required_field_has_no_column(client, hack, admin_u
 
 
 def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack, admin_user, make_person):
-    from hackathon.models import ImportMapping, ImportUpload, PersonDetails
+    from hackathon.models import ImportMapping, ImportUpload
 
     _shirt_field(hack)
     make_person(email="one@example.com", student_id="111")
@@ -910,8 +907,6 @@ def test_import_rejects_wrong_files_and_empty_sheets(client, hack, admin_user):
 
 
 def test_editing_student_details_in_the_portal(client, setup, running, admin_user):
-    from hackathon.models import PersonDetails
-
     event = setup["event"]
     _shirt_field(event, required=False)
     reg = Registration.objects.filter(event=event, person__full_name="Alpha student").get()

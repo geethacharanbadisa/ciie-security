@@ -18,6 +18,8 @@ from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, requests_to_answer
 from access.services import give_job
+from details.fields import details_of
+from details.services import add_field
 from events.models import Event
 from judging import allocation, rubric, services as marking
 from judging.models import Assignment, Round
@@ -149,25 +151,6 @@ def import_start(request, slug):
     })
 
 
-def _new_field(event, kind, header):
-    """"+ New field": a short-text custom field named after the column's header."""
-    from django.utils.text import slugify
-
-    from .models import FieldDefinition
-
-    applies = imports.NEW_FIELD_FOR[kind]
-    label = header or "New field"
-    existing = FieldDefinition.objects.filter(event=event, applies_to=applies, label__iexact=label).first()
-    if existing:
-        return existing
-    base = slugify(label)[:40] or "field"
-    key, n = base, 2
-    while FieldDefinition.objects.filter(event=event, applies_to=applies, key=key).exists():
-        key, n = f"{base}-{n}", n + 1
-    last = FieldDefinition.objects.filter(event=event, applies_to=applies).order_by("-position").first()
-    return FieldDefinition.objects.create(event=event, applies_to=applies, key=key, label=label, position=(last.position + 1 if last else 20))
-
-
 @never_cache
 @login_required
 def import_step(request, slug, pk):
@@ -199,7 +182,7 @@ def import_step(request, slug, pk):
         for i, header in enumerate(headers):
             value = request.POST.get(f"col_{i}", "")
             if value == "__new__" and can_fields:
-                value = f"f:{_new_field(event, item.kind, header).key}"
+                value = f"f:{add_field(event, imports.NEW_FIELD_FOR[item.kind], header).key}"
             if value:
                 chosen.setdefault(value, []).append(i)
         targets_ = imports.targets(event, item.kind, request.user)  # may include a field just added
@@ -480,10 +463,6 @@ def my_hackathon(request, slug):
         [m.registration.person for m in team.members.select_related("registration__person").order_by("registration__person__full_name")]
         if team else [request.user]
     )
-    from .fields import custom_values, display, ensure_fields
-
-    values = custom_values(event, request.user)
-    extra_details = [(d.label, display(d, values.get(d.key))) for d in ensure_fields(event, "student") if not d.builtin and values.get(d.key) not in (None, "")]
     low, high = size_limits(event)
     team_members = list(team.members.select_related("registration__person").order_by("registration__person__full_name")) if team else []
     times = times_of(team) if team else {}
@@ -491,7 +470,7 @@ def my_hackathon(request, slug):
         request, "hackathon/my_hackathon.html",
         {"event": event, "registration": registration, "person": request.user, "team": team, "members": members,
          "rounds": rounds_for_students(event, team, times), "next_time": next_time(times), "work": work_of(event),
-         "extra_details": extra_details, "show_mentor": SHOW_MENTOR_TO_STUDENTS,
+         "extra_details": details_of(event, request.user, added_only=True), "show_mentor": SHOW_MENTOR_TO_STUDENTS,
          "locked_reason": locked_reason(event), "is_leader": bool(membership and membership.is_leader),
          "team_members": team_members, "low": low, "high": high, "mate_slots": range(1, high),
          "form_name": request.session.pop("team_form_name", ""), "form_ids": request.session.pop("team_form_ids", [])},

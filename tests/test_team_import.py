@@ -5,7 +5,8 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from openpyxl import Workbook
 
-from hackathon.models import FieldDefinition, ImportMapping, ImportUpload
+from details.models import FieldDefinition
+from hackathon.models import ImportMapping, ImportUpload
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -53,7 +54,7 @@ def test_each_column_is_shown_with_samples_and_any_mapping_can_be_chosen(client,
     field = FieldDefinition.objects.get(event=hack, applies_to="student", label="Shirt")
     person = Person.objects.get(student_id="2300011111")
     assert person.email == "2300011111@kluniversity.in" and person.contact_email == "asha@example.com"
-    assert person.hackathon_details.get(event=hack).values == {field.key: "M"}
+    assert person.event_details.get(event=hack).values == {field.key: "M"}
     assert ImportMapping.objects.get(event=hack, kind="students").mapping == {"name": "Full Name", "email": "Mail", "student_id": "Roll", f"f:{field.key}": "Shirt"}
     # The next sheet with the same headers is matched the same way.
     url2 = upload(client, hack, "students", xlsx([["Full Name", "Mail", "Roll", "Shirt"], ["Bo", "bo@example.com", "2300022222", "L"]]))

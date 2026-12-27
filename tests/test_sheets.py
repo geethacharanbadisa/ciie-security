@@ -7,8 +7,9 @@ from django.urls import reverse
 from openpyxl import load_workbook
 
 from events.models import Question
+from details.models import FieldDefinition
 from hackathon.imports import kinds_for
-from hackathon.models import FieldDefinition, ImportUpload
+from hackathon.models import ImportUpload
 from people.models import Person
 from tests.excel import xlsx
 

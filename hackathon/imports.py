@@ -1,7 +1,7 @@
 """The Excel import steps: upload, match columns to fields, check every row, import the valid rows.
 
 Works the same for students, faculty, organisers, volunteers and allocations. The fields come from the
-event's field definitions (hackathon.fields), so custom fields can be matched too.
+event's fields (details.fields), so custom fields can be matched too.
 """
 
 import re
@@ -12,6 +12,8 @@ from django.db import transaction
 
 from access.models import EventJob
 from access.parts import PARTS, parts_of
+from details.fields import clean_value, fields_of
+from details.models import FieldDefinition
 from people.finder import clean_id, find
 from people.models import normalise_email
 from spreadsheets.reading import Table, column_letter, column_name, plain, read_table
@@ -20,7 +22,6 @@ from teams.models import Room, Team, TeamMember
 from teams.selectors import size_limits
 
 from . import services
-from .fields import clean_value, ensure_fields
 
 
 @dataclass(frozen=True)
@@ -96,14 +97,12 @@ def _all_targets(event, kind) -> list[Target]:
     if kind in ("students", "faculty"):
         applies = "student" if kind == "students" else "faculty"
         builtin_aliases = services.STUDENT_COLUMNS if kind == "students" else services.PERSON_COLUMNS
-        for d in ensure_fields(event, applies):
+        for d in fields_of(event, applies):
             if d.builtin:
                 key = "branch" if d.builtin == "department" else d.builtin
                 aliases = builtin_aliases.get(key, services.PERSON_COLUMNS.get(key, [])) + [plain(d.label)]
                 if kind == "students" and key in ("email", "student_id"):
                     # What tells people apart: their KL ID, which they sign in with, or where it will do their email.
-                    from .models import FieldDefinition
-
                     required = key == "student_id" and event.needs_kl_ids
                     check = FieldDefinition(kind=d.kind, label=d.label, required=required)
                     label = d.label if required else f"{d.label} (optional)" if event.needs_kl_ids else f"{d.label} (one of the two)"
@@ -117,8 +116,6 @@ def _all_targets(event, kind) -> list[Target]:
             for q in event.questions_asked():
                 out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [plain(q.label), plain(q.key)], question=q))
     elif kind == "teams":
-        from .models import FieldDefinition
-
         K = FieldDefinition.Kind
         out += _team_targets(event, kind, services.TEAM_COLUMNS)
         for n in range(1, size_limits(event)[1] + 1):

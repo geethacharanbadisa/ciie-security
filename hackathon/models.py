@@ -1,4 +1,4 @@
-"""What only a hackathon has: the detail fields, the uploads of an event, and whether the faculty are here.
+"""The uploads of an event, and whether the faculty of a hackathon are here.
 
 Who organises, helps, judges and mentors is in access.EventJob. The teams are in teams/models.py, and the judging in
 judging/models.py.
@@ -9,58 +9,6 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
-
-
-class FieldDefinition(models.Model):
-    """One student or faculty detail field for one hackathon: built-in (stored on the person) or custom."""
-
-    class AppliesTo(models.TextChoices):
-        STUDENT = "student", "Students"
-        FACULTY = "faculty", "Faculty"
-
-    class Kind(models.TextChoices):
-        TEXT = "text", "Short text"
-        LONG_TEXT = "long_text", "Long text"
-        NUMBER = "number", "Number"
-        EMAIL = "email", "Email"
-        PHONE = "phone", "Phone"
-        DATE = "date", "Date"
-        YES_NO = "yes_no", "Yes or no"
-        CHOICE = "choice", "One choice"
-
-    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="detail_fields")
-    applies_to = models.CharField(max_length=20, choices=AppliesTo.choices)
-    key = models.SlugField(max_length=50, help_text="Permanent ID, used in exports.")
-    label = models.CharField(max_length=150)
-    kind = models.CharField("type", max_length=20, choices=Kind.choices, default=Kind.TEXT)
-    required = models.BooleanField(default=False)
-    position = models.PositiveSmallIntegerField("order", default=0)
-    choices = models.JSONField(default=list, blank=True, help_text="For one-choice fields.")
-    builtin = models.CharField(
-        max_length=30, blank=True, help_text="Set for the built-in fields stored on the person (name, email, ...)."
-    )
-
-    class Meta:
-        ordering = ["applies_to", "position", "id"]
-        constraints = [models.UniqueConstraint(fields=["event", "applies_to", "key"], name="detail_field_key_unique")]
-
-    def __str__(self):
-        return self.label
-
-    @property
-    def always_required(self) -> bool:
-        return self.builtin in ("name", "email")
-
-
-class PersonDetails(models.Model):
-    """Custom field values for one person at one hackathon."""
-
-    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="person_details")
-    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hackathon_details")
-    values = models.JSONField(default=dict, blank=True)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=["event", "person"], name="person_details_unique")]
 
 
 class ImportUpload(models.Model):

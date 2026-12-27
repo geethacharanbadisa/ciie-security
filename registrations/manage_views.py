@@ -17,7 +17,8 @@ from django.views.decorators.http import require_POST
 from access.rules import Rights
 from access.selectors import event_for
 from attendance.selectors import noted_about
-from hackathon.fields import CLASH, DetailsForm, details_of
+from details.fields import details_of
+from details.forms import CLASH, DetailsForm
 from people.finder import search
 from people.forms import box_for
 from people.models import Person
@@ -152,7 +153,7 @@ def participant(request, slug, pk):
     questions = list(event.questions_asked()) if _reads_answers(rights) else []
     return render(request, "registrations/person.html", {
         "event": event, "place": place, "person": place.person, "source": how_they_came(place), "noted": noted_about(place),
-        "details": [(label, value) for label, value in details_of(event, place.person) if value], "member": member,
+        "details": details_of(event, place.person), "member": member,
         "teammates": get_text_list([mate.registration.person.display_name for mate in member.team.members.exclude(pk=member.pk)
                                     .select_related("registration__person")], "and") if member else "",
         "answers": answers_of(place, questions), "missing": unanswered(place, questions),

@@ -13,6 +13,7 @@ from attendance.selectors import noted_about
 from attendance.services import forget as forget_attendance
 from certificates.services import forget as forget_certificates
 from checkin.services import forget as forget_scans
+from details.services import forget as forget_details
 from judging.models import Assignment, RoundOutcome, Score
 from people.finder import find
 from registrations.models import Registration
@@ -21,7 +22,7 @@ from teams.models import Team
 from teams.selectors import is_used
 from teams.services import drop_if_empty
 
-from .models import Attendance, PersonDetails
+from .models import Attendance
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 
@@ -168,7 +169,7 @@ def clear_students_and_teams(event) -> dict:
     forget_scans(regs)
     Result.objects.filter(registration__in=regs).delete()
     forget_certificates(event, person_ids)
-    PersonDetails.objects.filter(event=event, person_id__in=person_ids).delete()
+    forget_details(event, person_ids)
     Team.objects.filter(event=event).delete()  # members go with them
     regs.delete()
     accounts = 0
