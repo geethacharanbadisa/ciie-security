@@ -68,6 +68,11 @@ def chosen_round(rounds, asked=None) -> Round | None:
     return next((round_ for round_ in rounds if str(round_.pk) == asked), None) or (ahead or rounds[-1:] or [None])[0]
 
 
+def rounds_ahead(event):
+    """The rounds in which no judge has begun yet."""
+    return event.rounds.exclude(pk__in=Assignment.objects.filter(round__event=event).begun().values("round"))
+
+
 def rounds_with_counts(event) -> list[Round]:
     """The rounds of an event with their criteria, how many mark sheets the judges have (round.sheets), how many of those are
     in (round.handed_in), and how many teams go on (round.going_on) of those it was decided for (round.decided)."""

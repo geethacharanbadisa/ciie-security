@@ -84,6 +84,20 @@ def change(event, *, kind=None, **values) -> Event:
     return event
 
 
+def move_signup(event, by) -> bool:
+    """When sign-up opens and closes moves along with an event that is at another time now (home/moving.py). What is past
+    already stays."""
+    now, moved = timezone.now(), {}
+    for name in ("registration_opens_at", "registration_closes_at"):
+        at = getattr(event, name)
+        if at and at > now and by(at):
+            moved[name] = at + by(at)
+            setattr(event, name, moved[name])
+    if moved:
+        event.save(update_fields=list(moved))
+    return bool(moved)
+
+
 @transaction.atomic
 def set_blocks(event, names, *, kind, kl_only) -> Event:
     """Switch single blocks on or off. What is there already, such as the teams, stays when its block goes, and shows

@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import STAR_SCALE, Assignment, MarkChange, Score
+from .selectors import rounds_ahead
 
 
 # --- Rounds and marks ---------------------------------------------------------
@@ -25,6 +26,20 @@ def close_round_now(round_):
         round_.opens_at = now - timezone.timedelta(seconds=1)
     round_.closes_at = now
     round_.save(update_fields=["opens_at", "closes_at"])
+
+
+@transaction.atomic
+def move_rounds(event, by) -> bool:
+    """The rounds move along with an event that is at another time now (home/moving.py), but not one in which a judge has begun."""
+    moved = False
+    for round_ in rounds_ahead(event):
+        times = {name: at for name in ("opens_at", "closes_at", "release_marks_at") if (at := getattr(round_, name))}
+        if times and (far := by(min(times.values()))):
+            for name, at in times.items():
+                setattr(round_, name, at + far)
+            round_.save(update_fields=list(times))
+            moved = True
+    return moved
 
 
 def show_marks(round_):

@@ -216,6 +216,20 @@ def rename_list(on, name) -> None:
 
 
 @transaction.atomic
+def move_lists(event, by) -> bool:
+    """The lists that start at a time of their own move along with an event that is at another time now (home/moving.py), but not
+    one that is past or was used already. The others are for a day or a round, and go by that."""
+    moved = False
+    for on in event.attendance_lists.filter(opens_at__gt=timezone.now(), presences=None):
+        if far := by(on.opens_at):
+            on.opens_at += far
+            on.closes_at = on.closes_at and on.closes_at + far
+            on.save(update_fields=["opens_at", "closes_at"])
+            moved = True
+    return moved
+
+
+@transaction.atomic
 def remove_list(on) -> None:
     """Take away a list that wasn't used. Ticks that were taken away again go with it."""
     if on.presences.filter(is_here=True).exists():

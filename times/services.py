@@ -6,9 +6,10 @@ from collections import Counter
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Min
 
 from events.models import Event
+from judging.selectors import rounds_ahead
 
 from .models import TeamTime
 from .planning import plan
@@ -65,6 +66,20 @@ def move_from(first, minutes, *, everywhere=True) -> int:
     moved = [time.pk for time in times_in(event, first.round)
              if time.starts_at >= first.starts_at and (everywhere or time.where == first.where)]
     return TeamTime.objects.filter(pk__in=moved).update(starts_at=F("starts_at") + timedelta(minutes=minutes))
+
+
+@transaction.atomic
+def move_times(event, by) -> bool:
+    """The times of the teams move along with an event that is at another time now (home/moving.py), but not those of a round in
+    which a judge has begun."""
+    _one_at_a_time(event)
+    moved = 0
+    for round_ in [None, *rounds_ahead(event)]:
+        times = TeamTime.objects.filter(team__event=event, round=round_)
+        first = times.aggregate(first=Min("starts_at"))["first"]
+        if first and (far := by(first)):
+            moved += times.update(starts_at=F("starts_at") + far)
+    return bool(moved)
 
 
 @transaction.atomic

@@ -13,12 +13,14 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.crypto import get_random_string
+from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from access.decorators import admins_only
 from access.rules import is_admin, may_start_events
 from access.selectors import event_for
+from home.moving import change_and_move
 from teams.forms import TeamSizeForm
 from teams.selectors import rules_of
 from teams.services import set_rules
@@ -100,13 +102,12 @@ def _question(request, slug, page):
     form = form_class(request.POST or None, instance=copy(event))
     sizes = TeamSizeForm(request.POST or None, instance=rules_of(event)) if page == "who" and event.has("teams") else None
     if request.method == "POST" and all([form.is_valid(), sizes is None or sizes.is_valid()]):
-        event = services.change(event, **form.cleaned_data)
+        event, moved = change_and_move(event, **form.cleaned_data)
         if sizes:
             set_rules(event, **sizes.cleaned_data)
-        if event.is_draft:
-            return redirect("event_check", event.slug)
-        messages.success(request, "Saved.")
-        return redirect("event_home", event.slug)
+        if moved or not event.is_draft:
+            messages.success(request, f"Saved. {capfirst(get_text_list(moved, 'and'))} moved along with it." if moved else "Saved.")
+        return redirect("event_check" if event.is_draft else "event_home", event.slug)
     return render(request, "events/ask.html", {
         "form": form, "more": sizes, "heading": heading, "title": event.title, "step": step if event.is_draft else 0,
         "back_url": reverse(before if event.is_draft else "event_home", args=[slug]), "back_name": "Back",

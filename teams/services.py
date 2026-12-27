@@ -9,6 +9,7 @@ hold everywhere:
 """
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
@@ -16,7 +17,7 @@ from registrations.models import Registration
 from spreadsheets.reading import plain
 
 from .models import Room, Team, TeamMember, TeamRules, clean_team_name
-from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, size_limits
+from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, rules_of, size_limits
 
 
 class TeamError(Exception):
@@ -37,6 +38,17 @@ def set_rules(event, **values) -> TeamRules:
     rules.save()
     event.team_rules = rules
     return rules
+
+
+def move_moments(event, by) -> bool:
+    """When the teams see the problems, and until when they can pick one and send in their idea, moves along with an event that is
+    at another time now (home/moving.py). What is past already stays."""
+    rules, now = rules_of(event), timezone.now()
+    ahead = {name: at for name in ("problems_from", "ideas_until") if (at := getattr(rules, name)) and at > now}
+    if not ahead or not (far := by(min(ahead.values()))):
+        return False
+    set_rules(event, **{name: at + far for name, at in ahead.items()})
+    return True
 
 
 # --- Going in and out ---------------------------------------------------------------------------
