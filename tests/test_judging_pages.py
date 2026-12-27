@@ -502,6 +502,21 @@ def test_the_judges_of_a_final(client, ideathon, boss, four_judges):
     assert "All together 3 teams: Team A, Team B, Team C Prof. Asha" in listed(client, ideathon, final) and final.assignments.count() == 12
 
 
+def test_the_page_says_which_judge_is_behind(client, ideathon, judge_at, boss):
+    asha, ravi, [rocket, comet] = judge_at(ideathon, "Prof. Asha"), judge_at(ideathon, "Prof. Ravi"), make_teams(ideathon, "Rocket", "Comet")
+    judge_at(ideathon, "Prof. Zoya")  # without a team
+    later = timezone.now() + timedelta(hours=1)
+    round_ = make_round(ideathon, opens_at=later, closes_at=None)
+    first, _ = give(asha, round_, rocket, comet)
+    give(ravi, round_, rocket)
+    assert "mark sheets are in" not in listed(client, ideathon, round_)
+    round_.opens_at = later - timedelta(hours=2)
+    round_.save()
+    give_marks(first)
+    said = listed(client, ideathon, round_)
+    assert "1 of 2 mark sheets are in" in said and "0 of 1 mark sheets are in" in said and said.count("mark sheets are in") == 2
+
+
 def test_a_judge_with_two_teams_at_once(client, make_event, judge_at, boss):
     event = make_event(kind="pitching", title="Pitch Night")
     asha, ravi, [rocket, comet, orbit] = judge_at(event, "Prof. Asha"), judge_at(event, "Prof. Ravi"), make_teams(event, "Rocket", "Comet", "Orbit")

@@ -54,7 +54,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
     <div class="person">
       {% include "access/_person.html" with person=judge.person off=judge.is_active|yesno:",1" %}
       {% if not group %}<div class="caption-2">{% for sheet in row.sheets %}{% if forloop.first %}{{ row.sheets|length }} team{{ row.sheets|length|pluralize }}: {% endif %}{% include "judging/_team_and_room.html" with team=sheet.team %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="{% if undecided %}text-secondary{% else %}text-danger{% endif %}">No teams yet</span>{% endfor %}</div>{% endif %}
-      {% if row.done %}<div class="caption-2 text-secondary">{{ row.done }} of {{ row.sheets|length }} mark sheets are in</div>{% endif %}
+      {% if row.done or row.sheets and round.state in "open closed" %}<div class="caption-2 text-secondary">{{ row.done }} of {{ row.sheets|length }} mark sheets are in</div>{% endif %}
     </div>
     {% if can.edit_allocations %}{% if judge.is_active %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge' event.slug judge.pk %}?round={{ round.pk }}" aria-label="Choose the teams of {{ judge.person.display_name }}">{% if row.sheets %}Change{% else %}Choose teams{% endif %}</a></div>
     {% elif row.left %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_judge_away' event.slug judge.pk %}">Who marks their teams?</a></div>{% endif %}{% endif %}
