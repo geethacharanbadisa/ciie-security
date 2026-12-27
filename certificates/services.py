@@ -2,7 +2,6 @@
 module. Nobody gets an email: people find theirs on My events."""
 
 from django.db import transaction
-from django.db.models import prefetch_related_objects
 from django.utils import timezone
 
 from .models import Certificate, CertificateRules, Signer
@@ -53,7 +52,6 @@ def with_certificates(event, awards) -> list[tuple[Certificate, object]]:
         Certificate.objects.bulk_create([Certificate(event=event, person=award.person, reason=award.reason, prize=award.prize) for award in new],
                                         ignore_conflicts=True)
     found = [(there[award.key], award) for award in awards]
-    prefetch_related_objects([event], "signers")  # they stand on every one of them
     for certificate, award in found:
         certificate.event, certificate.person = event, award.person  # they are known already
     return found

@@ -153,12 +153,16 @@ def _number_of(person) -> str:
     return without_missing_letters(person.designation if person.is_faculty else person.institution)
 
 
-def sheet_of(certificate, award) -> Sheet:
-    """The words on a certificate."""
+def signatures_of(event) -> list[Signature]:
+    """Who signs the certificates of an event, from left to right."""
+    return [Signature(signer.name, signer.role, bytes(signer.signature or b"")) for signer in event.signers.all()]
+
+
+def sheet_of(certificate, award, signatures=None) -> Sheet:
+    """The words on a certificate. signatures: signatures_of its event, for whoever needs many certificates of one event."""
     event = certificate.event
     return Sheet(
         title=TITLES[award.reason], name=without_missing_letters(award.person.full_name), number=_number_of(award.person),
         event=without_missing_letters(str(event)) or f"an event of {settings.CLUB_NAME}", when=_when(event),
-        address=f"{settings.SITE_URL}{certificate.get_absolute_url()}",
-        signatures=[Signature(signer.name, signer.role, bytes(signer.signature or b"")) for signer in event.signers.all()],
+        address=f"{settings.SITE_URL}{certificate.get_absolute_url()}", signatures=signatures_of(event) if signatures is None else signatures,
         **_what_they_did(award))

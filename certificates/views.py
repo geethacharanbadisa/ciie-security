@@ -24,7 +24,7 @@ from . import services
 from .forms import Signers, WhoGetsOneForm
 from .models import Certificate
 from .pens import pdf_of, picture_of
-from .selectors import BLOCK, Award, are_out, award_behind, awards, rules_of, sheet_of, why_no_name
+from .selectors import BLOCK, Award, are_out, award_behind, awards, rules_of, sheet_of, signatures_of, why_no_name
 
 Reason = Certificate.Reason
 
@@ -124,7 +124,8 @@ def to_print(request, slug):
     chosen = [award for award in awards(event) if not why_no_name(award.person) and only in (None, award.reason)]
     if not chosen:
         raise Http404
-    sheets = [sheet_of(certificate, award) for certificate, award in services.with_certificates(event, chosen)]
+    signatures = signatures_of(event)
+    sheets = [sheet_of(certificate, award, signatures) for certificate, award in services.with_certificates(event, chosen)]
     return _pdf(sheets, f"{event.slug} {'winners' if only == Reason.WON else 'certificates'}")
 
 
