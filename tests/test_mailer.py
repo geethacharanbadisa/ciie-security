@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.core import mail
 from django.utils import timezone
 
+from mailer.letters import send_letters
 from mailer.models import OutboxEmail
 from mailer.selectors import outlook, stuck, used_for
 from mailer.services import enqueue_email, send_one, send_pending, take_back, try_again
@@ -106,11 +107,11 @@ def test_letters_to_many_people_leave_room_for_one_person(db, settings):
 def test_how_long_letters_to_many_people_take(db, settings):
     settings.MAIL_RATE_PER_MINUTE = 20
     in_words = {n: outlook(n).says for n in (300, 301, 738)}
-    assert in_words[300] == "They all go out within about 15 minutes."
+    assert in_words[300] == "The emails go out one after another, for about 15 minutes."
     assert in_words[301] == "The website can only send so many a day: 300 of them go out today, the rest tomorrow."
     assert in_words[738].endswith("300 of them go out today, the rest in the next 2 days.")
     enqueue_email(to="a@example.com", subject="x", text="x", kind="message", send_now=False)
-    assert outlook(300).today == 299 and outlook(10).says == "They go out in the next minutes."
+    assert outlook(300).today == 299 and outlook(10).says == "The emails go out in the next minutes."
     OutboxEmail.objects.bulk_create(OutboxEmail(to_email="a@example.com", subject="x", text_body="x", kind="message") for _ in range(299))
     assert outlook(10).says == "The website has sent as many emails as it can today, so they go out tomorrow."
     SiteSettings.objects.update_or_create(defaults={"email_paused": True})
@@ -126,6 +127,16 @@ def test_a_letter_that_comes_too_late_is_not_sent(db):
     late.refresh_from_db()
     assert (late.status, late.last_error, late.text_body) == ("failed", "Not sent in time", "It starts soon")
     assert try_again(OutboxEmail.objects.all()) == 0  # it is still too late
+
+
+def test_many_letters_at_once(db, make_person):
+    """None goes out twice, also when two people press the button at the same moment."""
+    people = [make_person(email=email) for email in ("a@example.com", "b@example.com", None)]
+    letters = [(person, "Bring your laptop", ["And its charger."], {"kind": "message", "dedupe_key": f"message-1-{person.pk}"}) for person in people]
+    assert send_letters(letters) == 2 and send_letters(letters[:1]) == 1
+    assert list(OutboxEmail.objects.order_by("to_email").values_list("to_email", "status", "priority")) == [
+        ("a@example.com", "queued", 3), ("b@example.com", "queued", 3)]
+    assert not mail.outbox  # the worker sends them, so that no page waits for it
 
 
 def test_taking_letters_back_and_trying_them_again(db):

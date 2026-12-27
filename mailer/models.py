@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+TOO_LATE = "Not sent in time"  # how last_error begins for one that came too late
+
 
 class OutboxEmail(models.Model):
     """Every email that the website sends goes through this queue.
@@ -66,3 +68,12 @@ class OutboxEmail(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} to {self.to_email} ({self.status})"
+
+    @property
+    def title(self) -> str:
+        """Its subject, without the name of the club in front."""
+        return self.subject.removeprefix(f"[{settings.CLUB_NAME}] ")
+
+    @property
+    def came_too_late(self) -> bool:
+        return self.status == self.Status.FAILED and self.last_error.startswith(TOO_LATE)

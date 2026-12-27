@@ -36,13 +36,17 @@ class Outlook:
             return f"The website has sent as many emails as it can today, so they go out {rest}."
         if self.days:
             return f"The website can only send so many a day: {self.today} of them go out today, the rest {rest}."
-        return "They go out in the next minutes." if self.minutes < 10 else f"They all go out within about {self.minutes} minutes."
+        return "The emails go out in the next minutes." if self.minutes < 10 else f"The emails go out one after another, for about {self.minutes} minutes."
+
+
+def for_many_a_day() -> int:
+    """How many letters to many people can go out in a day."""
+    return max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE)
 
 
 def outlook(count: int) -> Outlook:
     """For this many letters. The ones that wait already go first."""
-    waiting = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count()
-    a_day = max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE)
+    waiting, a_day = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count(), for_many_a_day()
     today = max(0, min(count, a_day - current_budget().sent_last_day - waiting))
     return Outlook(count, today, minutes=ceil((waiting + today) / settings.MAIL_RATE_PER_MINUTE), days=ceil((count - today) / a_day),
                    is_paused=SiteSettings.load().email_paused)

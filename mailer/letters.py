@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.template.loader import render_to_string
 
-from .services import enqueue_email
+from .services import enqueue_email, enqueue_many
 
 
 @dataclass(frozen=True)
@@ -63,13 +63,23 @@ def as_it_arrives(person, subject: str, *parts) -> dict:
     }
 
 
+def _written(person, subject, parts, options) -> dict:
+    """This letter as enqueue_email takes it."""
+    letter = as_it_arrives(person, subject, *parts)
+    paragraphs = [f"Hi {letter['name']},", *map(str, letter["parts"]), f"{letter['club']}\nQuestions: {letter['questions']}"]
+    return {"to": person.email, "subject": letter["subject"], "text": "\n\n".join(paragraphs) + "\n",
+            "html": render_to_string("email/letter.html", letter), "person": person, **options}
+
+
 def send_letter(person, subject: str, *parts, **options) -> bool:
     """Put an email to someone in the queue. Nothing to send it to: False. options: kind, event, about, no_use_after, dedupe_key
     and send_now, as for enqueue_email."""
     if not person.email:
         return False
-    letter = as_it_arrives(person, subject, *parts)
-    paragraphs = [f"Hi {letter['name']},", *map(str, letter["parts"]), f"{letter['club']}\nQuestions: {letter['questions']}"]
-    enqueue_email(to=person.email, subject=letter["subject"], text="\n\n".join(paragraphs) + "\n",
-                  html=render_to_string("email/letter.html", letter), person=person, **options)
+    enqueue_email(**_written(person, subject, parts, options))
     return True
+
+
+def send_letters(letters) -> int:
+    """The same to many people at once: [(person, subject, parts, options)]. The worker sends them. Returns how many get one."""
+    return enqueue_many([_written(*letter) for letter in letters if letter[0].email])

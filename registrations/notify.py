@@ -8,69 +8,67 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from mailer.letters import Button, Facts, send_letter
+from events.notify import when_and_where
+from mailer.letters import Button, Facts, Words, send_letter, send_letters
 from mailer.models import OutboxEmail
 from people.models import is_kl_email
 from people.navigation import with_next
 from people.services import has_own_password
+from teams.selectors import fetch_people
 
 from .answers import unanswered
 from .models import Registration
 from .selectors import why_they_stay
 
 
-def _times(round_) -> str:
+def times_of_round(round_) -> str:
     opens, closes = round_.opens_at, round_.closes_at
     until = f" to {date_format(timezone.localtime(closes), 'g:i A')}" if closes else ""
     return date_format(timezone.localtime(opens), "D j M, g:i A") + until
 
 
-def _when_and_where(event) -> list[tuple[str, str]]:
-    return [("When", event.when), *([("Where", event.venue)] if event.venue else [])]
-
-
-def _about_the_team(registration) -> list[tuple[str, str]]:
+def about_the_team(registration) -> list[tuple[str, str]]:
     """Their team and, once it has a room, the room and the times of the rounds."""
     event = registration.event
     if not event.has("teams") or not registration.is_in_a_team:
         return []
-    team = registration.team_membership.team
-    members = [member.registration.person.display_name for member in team.members.select_related("registration__person")]
+    team = fetch_people([registration.team])[0]
+    members = [member.registration.person.display_name for member in team.members.all()]
     facts = [("Team", team.name), ("Members", ", ".join(members))]
     if team.project_title:
         facts.append(("Problem statement" if event.is_hackathon else "Idea", team.project_title))
     if team.room:
         facts.append(("Room", team.room.name))
-        facts += [(round_.name, _times(round_)) for round_ in event.rounds.exclude(opens_at=None)]
+        facts += [(round_.name, times_of_round(round_)) for round_ in event.rounds.exclude(opens_at=None)]
     return facts
 
 
-def _way_in(person, page: str) -> str:
+def way_in(person, page: str) -> str:
     """The address of this page for someone who is not signed in. The first time, an emailed code takes them there."""
     return page if has_own_password(person) else with_next("signin_code", page)
 
 
-def _own_page(registration) -> list:
+def own_page(registration) -> list:
     """The button to the page about their place at the event, and how they get in."""
     person, event, home = registration.person, registration.event, registration.home
     if not (event.has("teams") or event.has("pass")):  # that is the page of the event, which everyone sees
         home = {"label": "My events", "url": reverse("my_events")}
     address = f"your {'KL email' if is_kl_email(person.email) else 'email'} ({person.email})"
     return [
-        Button(home["label"], _way_in(person, home["url"])),
+        Button(home["label"], way_in(person, home["url"])),
         f"Sign in with {address} and your password." if has_own_password(person) else
         f"To sign in for the first time, type {address} there. We send you a code, and then you choose a password.",
     ]
 
 
-def _their_questions(registration) -> list:
+def their_questions(registration) -> list:
     """What everyone at the event has to answer, and nobody has answered for them."""
     missing = len(unanswered(registration, registration.event.questions_asked()))
     if not missing:
         return []
     page = reverse("my_answers", args=[registration.event.slug])
     return [f"The organisers have {missing} question{'s' if missing > 1 else ''} for you.",
-            Button("Answer", _way_in(registration.person, page))]
+            Button("Answer", way_in(registration.person, page))]
 
 
 def notify_signed_up(registration) -> bool:
@@ -79,7 +77,7 @@ def notify_signed_up(registration) -> bool:
     event, has_pass, has_rooms = registration.event, registration.event.has("pass"), registration.event.has("rooms")
     if not (has_pass or has_rooms):
         return False
-    parts, facts = [], _when_and_where(event)
+    parts, facts = [], when_and_where(event)
     if has_pass:
         facts.append(("Your pass code", registration.pass_code_display))
         parts += [Button("Show my pass", registration.get_pass_url()), "Show the QR at the door, or read out the code. A screenshot works too."]
@@ -94,25 +92,42 @@ def notify_signed_up(registration) -> bool:
     return sent
 
 
-def notify_added(registration) -> bool:
-    """Tell someone that they were added to an event: once, and not while the event is a draft. True if queued."""
+def added_letter(registration, note="") -> tuple[str, list]:
+    """(the subject, the parts) of the email to someone who was added to an event. note: a line from the organisers."""
     person, event, by = registration.person, registration.event, registration.created_by
-    if event.is_draft or registration.added_email_at:
-        return False
     by_leader = registration.source == Registration.Source.ONLINE and by not in (None, person)
     can_leave = not event.is_hackathon and not why_they_stay(registration)
-    sent = send_letter(
-        person, f"You've been added to {event.title}",
+    return f"You've been added to {event.title}", [
         f"{by.display_name} added you to their team at {event.title}." if by_leader else f"You've been added to {event.title}.",
-        Facts(_about_the_team(registration) + ([] if event.has("rooms") else _when_and_where(event))),
-        *_own_page(registration),
-        *_their_questions(registration),
+        Words(note),
+        Facts(about_the_team(registration) + ([] if event.has("rooms") else when_and_where(event))),
+        *own_page(registration),
+        *their_questions(registration),
         "Can't come? You can give your place back on the website." if can_leave else "",
-        kind=OutboxEmail.Kind.CONFIRMATION, event=event, about="added", dedupe_key=f"added-{event.pk}-{person.pk}",
-    )
+    ]
+
+
+def _about_a_place(registration) -> dict:
+    event = registration.event
+    return {"kind": OutboxEmail.Kind.CONFIRMATION, "event": event, "about": "added", "dedupe_key": f"added-{event.pk}-{registration.person_id}"}
+
+
+def notify_added(registration) -> bool:
+    """Tell someone that they were added to an event: once, and not while the event is a draft. True if queued."""
+    if registration.event.is_draft or registration.added_email_at:
+        return False
+    subject, parts = added_letter(registration)
+    sent = send_letter(registration.person, subject, *parts, **_about_a_place(registration))
     if sent:
         _remember(registration)
     return sent
+
+
+def tell_all_added(places, note="") -> int:
+    """The same to all of these people, who haven't heard yet. Returns how many get an email."""
+    n = send_letters((place.person, *added_letter(place, note), _about_a_place(place)) for place in places)
+    Registration.objects.filter(pk__in=[place.pk for place in places if place.person.email]).update(added_email_at=timezone.now())
+    return n
 
 
 def _remember(registration) -> None:
@@ -140,5 +155,5 @@ def send_invite(registration, attempt: int = 1) -> bool:
     return send_letter(
         registration.person, f"{event.title}: sign in to see {about}",
         f"You can now sign in to the {settings.CLUB_NAME} portal to see your place in {event.title}: {sees}.",
-        *_own_page(registration), event=event, about="invite", dedupe_key=invite_key(registration, attempt),
+        *own_page(registration), event=event, about="invite", dedupe_key=invite_key(registration, attempt),
     )

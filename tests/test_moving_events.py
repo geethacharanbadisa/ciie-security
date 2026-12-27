@@ -16,6 +16,7 @@ from mailer.models import OutboxEmail
 from teams.models import Room
 from teams.selectors import rules_of
 from teams.services import set_rules
+from tests.mailbag import told
 from tests.marking import give, give_marks, make_round, make_teams
 from times.models import TeamTime
 
@@ -152,10 +153,6 @@ def crowd(pitching, make_person, place_of, judge_at):
     give_job(pitching, stopped, "volunteer")
     pitching.jobs.filter(person=stopped).update(is_active=False)
     return [asha, ravi, judge]
-
-
-def told(about="") -> set[str]:
-    return set(OutboxEmail.objects.filter(about__startswith=about, status="queued").values_list("to_email", flat=True))
 
 
 def test_everyone_there_hears_of_another_day_and_place(client, pitching, crowd, admin_user):

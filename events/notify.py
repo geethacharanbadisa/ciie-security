@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import get_text_list
 
-from mailer.letters import Button, Facts, Words, send_letter
+from mailer.letters import Button, Facts, Words, send_letter, send_letters
 from mailer.models import OutboxEmail
 from mailer.services import take_back
 from people.models import Person
@@ -15,8 +15,12 @@ from .selectors import everyone_to_tell
 Kind, Status = OutboxEmail.Kind, OutboxEmail.Status
 
 
+def when_and_where(event) -> list[tuple[str, str]]:
+    return [("When", event.when), *([("Where", event.venue)] if event.venue else [])]
+
+
 def _about(event) -> Facts:
-    return Facts([("Event", f"{event.title} ({event.kind.name})"), ("When", event.when), *([("Where", event.venue)] if event.venue else [])])
+    return Facts([("Event", f"{event.title} ({event.kind.name})"), *when_and_where(event)])
 
 
 def _page(label, name, event) -> Button:
@@ -45,8 +49,8 @@ def _tell(people, event, about, subject, *parts) -> int:
     """The same letter to each of these people. Returns how many get one. What says something else and still waits is taken back
     first, so nobody hears of an old time after the new one."""
     take_back(event.emails.filter(kind__in=[Kind.CHANGE, Kind.REMINDER]))
-    return sum(send_letter(person, f"{subject}: {event.title}", *parts, kind=Kind.CHANGE, event=event, about=about,
-                           no_use_after=event.ends_at, send_now=False) for person in people)
+    options = {"kind": Kind.CHANGE, "event": event, "about": about, "no_use_after": event.ends_at}
+    return send_letters((person, f"{subject}: {event.title}", parts, options) for person in people)
 
 
 def changed(was, event, by, note="", moved=()) -> int:

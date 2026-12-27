@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from ops.models import SiteSettings
 
-from .models import OutboxEmail
+from .models import TOO_LATE, OutboxEmail
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ LOGIN_BODY_REMOVED = "(The temporary password in this email was removed after se
 SECRET_KINDS = {OutboxEmail.Kind.CODE: CODE_BODY_REMOVED, OutboxEmail.Kind.LOGIN: LOGIN_BODY_REMOVED}
 
 
-def enqueue_email(
+def _row(
     *,
     to: str,
     subject: str,
@@ -51,12 +51,9 @@ def enqueue_email(
     event=None,
     about: str = "",
     no_use_after=None,
-    dedupe_key: str | None = None,
-    send_now: bool | None = None,
-) -> OutboxEmail:
-    """Queue an email. With a dedupe_key, the same email is only queued once. send_now=False leaves it to the worker, so that a
-    page which writes to many people doesn't wait for them."""
-    values = {
+) -> dict:
+    """What the table of the queue holds about an email."""
+    return {
         "to_email": to,
         "subject": subject[:255],
         "text_body": text,
@@ -68,6 +65,19 @@ def enqueue_email(
         "about": about,
         "no_use_after": no_use_after,
     }
+
+
+def enqueue_many(emails: list[dict]) -> int:
+    """Queue many emails at once, each given as enqueue_email takes it. The worker sends them, so no page waits for that."""
+    rows = [OutboxEmail(dedupe_key=email.pop("dedupe_key", None), **_row(**email)) for email in emails]
+    OutboxEmail.objects.bulk_create(rows, batch_size=200, ignore_conflicts=True)  # one with a key that is there stays out
+    return len(rows)
+
+
+def enqueue_email(*, dedupe_key: str | None = None, send_now: bool | None = None, **email) -> OutboxEmail:
+    """Queue an email: to, subject and text, and what else _row takes. With a dedupe_key, the same email is only queued once.
+    send_now=False leaves it to the worker."""
+    values = _row(**email)
     if dedupe_key:
         email, created = OutboxEmail.objects.get_or_create(dedupe_key=dedupe_key, defaults=values)
         if not created:
@@ -236,10 +246,10 @@ def give_up_on_late_ones() -> None:
     now, lifetime = timezone.now(), timedelta(seconds=settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT)
     waiting = OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED)
     codes = waiting.filter(kind=OutboxEmail.Kind.CODE, created_at__lt=now - lifetime)
-    codes.filter(last_error="").update(last_error="Not sent in time: its code had expired")
+    codes.filter(last_error="").update(last_error=f"{TOO_LATE}: its code had expired")
     codes.update(status=OutboxEmail.Status.FAILED, text_body="(The code in this email had expired.)", html_body="")
     late = waiting.filter(no_use_after__lt=now)
-    late.filter(last_error="").update(last_error="Not sent in time")
+    late.filter(last_error="").update(last_error=TOO_LATE)
     late.update(status=OutboxEmail.Status.FAILED)
 
 
