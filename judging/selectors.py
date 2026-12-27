@@ -194,7 +194,7 @@ def first_places(event, many: int) -> dict[int, list[Team]]:
 def deciding_rounds(event) -> list[Round]:
     """The rounds that say who is best: the last one that has marks, or all of them where all rounds count. None before there
     are any marks."""
-    rounds = list(event.rounds.annotate(handed_in=Count("assignments__submitted_at"))) if event.has("judges") else []
+    rounds = list(event.rounds.annotate(handed_in=Count("assignments__submitted_at")).order_by("position", "pk")) if event.has("judges") else []
     marked = [round_ for round_ in rounds if round_.handed_in]
     return rounds if marked and rubric.settings_for(event).all_rounds_count else marked[-1:]
 

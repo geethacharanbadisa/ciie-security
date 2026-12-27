@@ -20,7 +20,7 @@ def make_round(event, name="Final", *lines, **details) -> Round:
     """An open round with a mark sheet: make_round(event, "Final", ("Idea", 10))."""
     now = timezone.now()
     times = {"opens_at": now - timedelta(hours=1), "closes_at": now + timedelta(hours=1)}
-    round_ = Round.objects.create(event=event, name=name, position=event.rounds.count() + 1, **{**times, **details})
+    round_ = Round.objects.create(event=event, name=name, **{"position": event.rounds.count() + 1, **times, **details})
     for position, (label, marks) in enumerate(lines or [("Idea", 10)], start=1):
         Criterion.objects.create(round=round_, label=label, max_marks=marks, position=position)
     set_total(round_)

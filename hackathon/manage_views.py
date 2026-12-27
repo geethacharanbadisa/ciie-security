@@ -359,9 +359,8 @@ def add_to_team(request, slug):
         messages.info(request, "Those students are already in teams.")
         return redirect("hackathon_manage_teams", slug)
     low, high = size_limits(event)
-    teams_ = Team.objects.filter(event=event).annotate(size=Count("members"))
     return render(request, "hackathon/add_to_team.html", _ctx(
-        request, event, "teams", regs=regs, teams_for_choice=[(t, t.size) for t in teams_], low=low, high=high,
+        request, event, "teams", regs=regs, teams_for_choice=[(t, t.size) for t in teams_in_order(event)], low=low, high=high,
     ))
 
 

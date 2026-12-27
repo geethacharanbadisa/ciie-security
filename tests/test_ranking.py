@@ -10,7 +10,7 @@ from access.services import give_job
 from home.exports import build_export
 from judging import rubric
 from judging.rubric import copy_rubric, decide
-from judging.selectors import ranking
+from judging.selectors import deciding_rounds, ranking
 from registrations.services import register
 from teams.models import TeamMember
 from tests.excel import rows_of
@@ -68,6 +68,20 @@ def test_the_last_round_decides(marked):
     """Lotus had the best marks before, but in the final Comet was better. Nova never got there, and Orbit has no marks."""
     event = marked(Rocket=(4, 3), Comet=(3, 4), Lotus=(5, 2), Nova=(5, None), Orbit=(None, None))
     assert places(event) == [(1, "Comet", None), (2, "Rocket", None), (3, "Lotus", None), (4, "Nova", None), (0, "Orbit", None)]
+
+
+def test_the_rounds_that_decide_are_in_their_order(make_event, judge_at):
+    """The last round is the one that comes last, not the one that was made or changed last."""
+    event = make_event(kind="ideathon")
+    final, look = make_round(event, "Final", position=2), make_round(event, "First look", position=1)
+    judge, (rocket,) = judge_at(event), make_teams(event, "Rocket")
+    assert deciding_rounds(event) == []
+    give_marks(*give(judge, look, rocket), 3)
+    assert deciding_rounds(event) == [look]
+    give_marks(*give(judge, final, rocket), 5)
+    assert deciding_rounds(event) == [final]
+    count_all(event)
+    assert deciding_rounds(event) == [look, final]
 
 
 def test_all_rounds_together(marked):
