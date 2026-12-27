@@ -5,7 +5,6 @@
 
 from datetime import timedelta
 
-from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -15,6 +14,7 @@ from events.models import Event, EventKind, Question
 from hackathon import rooms as room_tools, services
 from judging.allocation import set_volunteer_rooms, share_out
 from judging.models import Criterion, Round
+from people.accounts import Level, give_level
 from people.models import Person
 from people.services import issue_temp_password
 from registrations.models import Registration
@@ -39,9 +39,8 @@ class Command(BaseCommand):
         boss.phone = boss.phone or "9000000001"
         boss.institution = boss.institution or "KL University"
         boss.profile_completed_at = boss.profile_completed_at or now
-        boss.is_staff = True
         boss.save()
-        boss.groups.add(Group.objects.get(name="Admin"))
+        give_level(boss, Level.MAIN)
 
         organiser = Person.objects.filter(email="organiser@example.com").first() or Person.objects.create_user(
             email="organiser@example.com", full_name="Demo Organiser", phone="9000000002",

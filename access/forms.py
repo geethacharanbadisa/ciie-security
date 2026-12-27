@@ -2,7 +2,7 @@
 
 from django import forms
 
-from people.fields import NameField, PhoneField
+from people.forms import NewPersonForm
 
 from .models import EventJob
 from .parts import GROUPS, parts_of
@@ -10,17 +10,8 @@ from .parts import GROUPS, parts_of
 Job = EventJob.Job
 
 
-class NewPersonForm(forms.Form):
-    """Someone who has no account yet, and their job here. An employee ID makes a faculty member, a KL ID a student."""
-
-    kind = forms.ChoiceField(label="They are", choices=[("student", "Student"), ("faculty", "Faculty or staff")],
-                             widget=forms.RadioSelect, initial="student")
-    name = NameField(label="Name", widget=forms.TextInput(attrs={"autocomplete": "off"}))
-    id_number = forms.CharField(label="ID number", max_length=50, help_text="A student's KL ID, or a faculty member's employee ID.",
-                                widget=forms.TextInput(attrs={"autocomplete": "off"}))
-    email = forms.EmailField(required=False, help_text="For login details. A student signs in with their KL email anyway.",
-                             widget=forms.EmailInput(attrs={"autocomplete": "off"}))
-    phone = PhoneField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "inputmode": "tel"}))
+class NewHelperForm(NewPersonForm):
+    """Someone who has no account yet, and their job here."""
 
     def __init__(self, *args, jobs, **kwargs):
         """jobs: the ones they may be given by whoever fills this in."""
@@ -38,12 +29,6 @@ class NewPersonForm(forms.Form):
         if self.job in EventJob.FOR_FACULTY and self.cleaned_data.get("kind") == "student":
             self.add_error("kind", f"A {self.job} is a faculty member.")
         return self.cleaned_data
-
-    def person(self) -> dict:
-        """What people.finder.find_or_create() asks for."""
-        data = self.cleaned_data
-        which = "employee_id" if data["kind"] == "faculty" else "student_id"
-        return {"name": data["name"], which: data["id_number"], "email": data["email"], "phone": data["phone"]}
 
 
 class JobForm(forms.Form):

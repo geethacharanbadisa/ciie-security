@@ -12,7 +12,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Func, Q, Value
 from django.db.models.functions import Lower
 from django.db.models.lookups import Exact
 from django.utils import timezone
@@ -177,6 +177,18 @@ def search(text, limit=20) -> list[Person]:
         like = Q(full_name__icontains=text) | Q(student_id__istartswith=text) | Q(employee_id__istartswith=text)
         people += Person.objects.filter(like, is_active=True).order_by("full_name")[:limit]
     return list({p.pk: p for p in people if p.is_active}.values())[:limit]
+
+
+def look_up(text):
+    """The admins' search box: everyone whose details have each of these words somewhere, also those who are switched off."""
+    people = Person.objects.alias(phone_digits=Func("phone", Value(r"\D"), Value(""), Value("g"), function="regexp_replace"))
+    for word in str(text or "").split():
+        digits = re.sub(r"\D", "", word)
+        like = Q(pk__in=EmailAddress.objects.filter(email__icontains=word).values("user"))
+        for field in ("full_name", "email", "kl_email", "contact_email", "student_id", "employee_id", "login_id"):
+            like |= Q((f"{field}__icontains", word))
+        people = people.filter(like | Q(phone_digits__contains=digits) if len(digits) >= 5 else like)
+    return people
 
 
 def taken_by(field, value, besides=None) -> Person | None:

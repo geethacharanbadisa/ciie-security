@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils.text import capfirst
 
+from people.accounts import may_change, save_details
 from people.finder import Found, find_or_create, taken_by
 from people.models import normalise_email
 
@@ -156,26 +157,30 @@ def form_field(defn):
     return forms.CharField(max_length=300, widget=forms.TextInput(attrs={"class": "form-control"}), **common)
 
 
-def _for_admins(person) -> dict[str, str]:
-    """{built-in detail: why only an admin changes it}. The email and the KL ID decide who can sign in as someone."""
+def _locked(person, by) -> dict[str, str]:
+    """{built-in detail: why this person can't change it for them}. The email and the IDs decide who can sign in as someone."""
+    if not may_change(person, by):
+        return dict.fromkeys(("email", "student_id", "employee_id"), "They are an admin, so only a main admin can change this.")
+    if by.is_portal_admin:
+        return {}
     locked = {"email": "Only admins can change an email."}
     if person.is_kl_verified:
         locked["student_id"] = "They proved this KL ID with a code, so only admins can change it."
-    elif person.is_staff or person.is_faculty or person.jobs.exists():
+    elif person.is_faculty or person.jobs.exists():
         locked["student_id"] = "They help at events, so only admins can change their KL ID."
     return locked
 
 
 class DetailsForm(forms.Form):
     """One person's details for one event, as the field definitions say: change them (save_to), or, with no
-    person given, add someone (find_or_add)."""
+    person given, add someone (find_or_add). by: who fills it in."""
 
-    def __init__(self, *args, event, applies_to, person=None, by_admin=False, **kwargs):
+    def __init__(self, *args, event, applies_to, person=None, by=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.event, self.applies_to, self.person = event, applies_to, person
         self.definitions = ensure_fields(event, applies_to)
         values = custom_values(event, person) if person else {}
-        locked = {} if person is None or by_admin else _for_admins(person)
+        locked = _locked(person, by) if person else {}
         for d in self.definitions:
             field = form_field(d)
             if d.builtin in locked:
@@ -246,6 +251,6 @@ class DetailsForm(forms.Form):
             else:
                 values[d.key] = value
         person.full_clean(exclude=["password", "kl_email"])
-        person.save()
+        save_details(person)
         PersonDetails.objects.update_or_create(event=self.event, person=person, defaults={"values": values})
         return person

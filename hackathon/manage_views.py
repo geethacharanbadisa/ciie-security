@@ -228,7 +228,7 @@ def student_edit(request, slug, pk):
     registration = get_object_or_404(_student_regs(event), pk=pk)
     person = registration.person
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
-                                        by_admin=is_admin(request.user), prefix="d")
+                                        by=request.user, prefix="d")
     current = registration.team_membership.team if hasattr(registration, "team_membership") else None
     in_a_team = _team_choice(request, event, current)
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
@@ -691,7 +691,7 @@ def faculty_edit(request, slug, pk):
     role = get_object_or_404(event.jobs.judges(), pk=pk)
     person = role.person
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
-                                        by_admin=is_admin(request.user), prefix="d")
+                                        by=request.user, prefix="d")
     active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": role.is_active}, prefix="a"))
     if request.method == "POST" and details.is_valid() and active.is_valid():
         try:

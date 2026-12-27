@@ -128,7 +128,7 @@ def takers(request, slug):
     form, made = TakersForm(None if is_reset else request.POST or None, event=event), []
     if is_reset:
         person = get_object_or_404(event.jobs.volunteers(), pk=_id(request.POST.get("volunteer", ""))).person
-        if person.is_staff or person.is_superuser or person == request.user:
+        if person.is_portal_admin or person == request.user:
             raise PermissionDenied
         made = [(person, issue_temp_password(person, timezone.now() + timedelta(days=NEW_PASSWORD_DAYS)))]
     elif request.method == "POST" and form.is_valid():

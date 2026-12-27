@@ -8,6 +8,8 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+ADMINS = "Admin"  # the group of everyone who may do everything
+
 
 def normalise_email(email: str | None) -> str | None:
     email = (email or "").strip().lower()
@@ -42,7 +44,7 @@ class PersonManager(BaseUserManager):
 
     def admins(self):
         """Everyone who may do everything: the people for whom is_portal_admin is true."""
-        return self.filter(Q(is_superuser=True) | Q(pk__in=Group.objects.filter(name="Admin").values("user")))
+        return self.filter(Q(is_superuser=True) | Q(pk__in=Group.objects.filter(name=ADMINS).values("user")))
 
     def with_an_email(self):
         """Everyone the website can write to."""
@@ -71,7 +73,7 @@ class PersonManager(BaseUserManager):
 
 @pghistory.track(exclude=["password", "last_login", "failed_password_signins"])
 class Person(AbstractBaseUser, PermissionsMixin):
-    """One row per human, however they signed in (brief B6).
+    """One row per human, however they signed in.
 
     Walk-ins are people without a login. People who leave are deactivated,
     never deleted, so "added by" stamps keep pointing at someone.
@@ -126,7 +128,7 @@ class Person(AbstractBaseUser, PermissionsMixin):
     )
     profile_completed_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
-    is_staff = models.BooleanField("can open the admin", default=False)
+    is_staff = models.BooleanField("is an admin", default=False)
     date_joined = models.DateTimeField(default=timezone.now)
 
     objects = PersonManager()
@@ -179,7 +181,7 @@ class Person(AbstractBaseUser, PermissionsMixin):
     @property
     def is_portal_admin(self) -> bool:
         """May do everything. What anyone else may do comes from their jobs at events (the access app)."""
-        return self.is_superuser or self.groups.filter(name="Admin").exists()
+        return self.is_superuser or self.groups.filter(name=ADMINS).exists()
 
     @property
     def is_faculty(self) -> bool:

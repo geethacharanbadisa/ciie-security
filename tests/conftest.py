@@ -3,7 +3,6 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.cache import cache
 from django.urls import reverse
@@ -13,6 +12,7 @@ from access.services import give_job
 from events.blocks import BLOCKS
 from events.models import Event
 from mailer.models import OutboxEmail
+from people.accounts import Level, give_level
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person
@@ -41,14 +41,17 @@ def make_person(db):
 
 @pytest.fixture
 def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
+    person = make_person(full_name="Admin Example")
+    give_level(person, Level.ADMIN)
     return person
 
 
 @pytest.fixture
 def superuser(make_person):
-    return make_person(full_name="Root", is_staff=True, is_superuser=True)
+    """A main admin."""
+    person = make_person(full_name="Root")
+    give_level(person, Level.MAIN)
+    return person
 
 
 @pytest.fixture

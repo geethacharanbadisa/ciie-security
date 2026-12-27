@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 # No 0/O, 1/I/L or U, so a password copied from a printout or a phone works first time.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
-MAX_FAILED_SIGNINS = 8
+MAX_FAILED_SIGNINS = 8  # after that an account is locked
 
 
 def _random(n: int) -> str:
@@ -93,8 +93,10 @@ class OnlyWrittenDown(CannotOpen):
     """The address is written down for someone who signs in with a different one, and that may be who is asking."""
 
 
-def _signs_in_with(person, email) -> bool:
-    return email in (person.email, person.kl_email) or EmailAddress.objects.filter(user=person, email=email, verified=True).exists()
+def addresses_of(person: Person) -> list[str]:
+    """Every address that opens this account: the one they sign in with, their KL email, and the ones they proved with a code."""
+    proved = EmailAddress.objects.filter(user=person, verified=True).order_by("pk").values_list("email", flat=True)
+    return list(dict.fromkeys(filter(None, [person.email, person.kl_email, *proved])))
 
 
 def _in_use(person) -> bool:
@@ -118,7 +120,7 @@ def account_to_open(email: str, not_them: bool = False) -> Person | None:
         return None
     if not person.is_active:
         raise CannotOpen("This account is switched off. Please ask the organisers.")
-    if not _signs_in_with(person, email) and _in_use(person):
+    if email not in addresses_of(person) and _in_use(person):
         raise CannotOpen("Your KL ID is on an account that signs in with another email. Use that email, or ask the organisers.")
     return person
 

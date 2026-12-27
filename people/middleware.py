@@ -14,6 +14,6 @@ class PasswordChangeRequiredMiddleware:
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated and (user.must_change_password or request.session.get("came_by_code")):
             allowed = {reverse("password_change"), reverse("account_logout")}
-            if request.path not in allowed and not request.path.startswith(("/static/", "/ops/healthz/")):
+            if request.path not in allowed and not request.path.startswith("/static/"):
                 return redirect(with_next("password_change", request.get_full_path() if request.method == "GET" else ""))
         return self.get_response(request)

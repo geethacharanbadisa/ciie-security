@@ -133,6 +133,30 @@ class AddEmailForm(AllauthAddEmailForm):
         return super().save(request)
 
 
+class NewPersonForm(forms.Form):
+    """Someone who has no account yet, added by somebody else. An employee ID makes a faculty member, a KL ID a student."""
+
+    kind = forms.ChoiceField(label="They are", choices=[("student", "Student"), ("faculty", "Faculty or staff")],
+                             widget=forms.RadioSelect, initial="student")
+    name = NameField(label="Name", widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    id_number = forms.CharField(label="ID number", max_length=50, help_text="A student's KL ID, or a faculty member's employee ID.",
+                                widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    email = forms.EmailField(required=False, help_text="For login details. A student signs in with their KL email anyway.",
+                             widget=forms.EmailInput(attrs={"autocomplete": "off"}))
+    phone = PhoneField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "inputmode": "tel"}))
+
+    def person(self) -> dict:
+        """What people.finder.find_or_create() asks for."""
+        data = self.cleaned_data
+        which = "employee_id" if data["kind"] == "faculty" else "student_id"
+        return {"name": data["name"], which: data["id_number"], "email": data["email"], "phone": data["phone"]}
+
+
+def box_for(typed: str) -> str:
+    """The box of NewPersonForm where something belongs that was searched for before."""
+    return "email" if "@" in typed else "id_number" if any(ch.isdigit() for ch in typed) else "name"
+
+
 class ProfileForm(forms.ModelForm):
     """Their details: a student's, or the shorter list for faculty. The organisers get them with every event."""
 

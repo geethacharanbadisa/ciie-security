@@ -17,10 +17,10 @@ from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from access.decorators import admins_only
 from access.rules import is_admin, may_start_events
 from access.selectors import event_for
 from home.moving import change_and_move
+from people.decorators import admins_only
 from teams.forms import TeamSizeForm
 from teams.selectors import rules_of
 from teams.services import set_rules

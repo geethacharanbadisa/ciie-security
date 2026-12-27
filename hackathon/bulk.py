@@ -173,8 +173,7 @@ def clear_students_and_teams(event) -> dict:
     regs.delete()
     accounts = 0
     for person in get_user_model().objects.filter(pk__in=person_ids):
-        if (person.is_staff or person.is_superuser or person.kind != "student" or person.registrations.exists()
-                or person.jobs.exists()):
+        if person.is_portal_admin or person.kind != "student" or person.registrations.exists() or person.jobs.exists():
             continue
         try:
             with transaction.atomic():

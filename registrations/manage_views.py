@@ -14,11 +14,12 @@ from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from access.rules import Rights, is_admin
+from access.rules import Rights
 from access.selectors import event_for
 from attendance.selectors import noted_about
 from hackathon.fields import CLASH, DetailsForm, details_of
 from people.finder import search
+from people.forms import box_for
 from people.models import Person
 from teams.forms import WhichTeamForm
 from teams.services import TeamError, leave, put_in_team
@@ -126,7 +127,7 @@ def participant_new(request, slug):
     """Someone who isn't on the website yet gets an account and a place. When they are here after all, their account gets it."""
     event = _event(request, slug, "edit_teams")
     typed = request.GET.get("q", "")
-    box = "f_email" if "@" in typed else "f_student_id" if any(c.isdigit() for c in typed) else "f_name"
+    box = {"email": "f_email", "id_number": "f_student_id", "name": "f_name"}[box_for(typed)]
     form = DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d", initial={box: typed})
     if request.method == "POST" and form.is_valid():
         try:
@@ -163,7 +164,7 @@ def participant(request, slug, pk):
 @login_required
 def participant_details(request, slug, pk):
     place = _place(request, slug, pk)
-    form = DetailsForm(request.POST or None, event=place.event, applies_to="student", person=place.person, by_admin=is_admin(request.user), prefix="d")
+    form = DetailsForm(request.POST or None, event=place.event, applies_to="student", person=place.person, by=request.user, prefix="d")
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():

@@ -198,6 +198,7 @@ def test_nothing_else_looks_people_up_by_email_or_id():
                       r"(?:email|kl_email|contact_email|student_id|employee_id|login_id)(?:__\w+)?\s*=")
     allowed = {
         "people/finder.py", "people/services.py",  # the finder, and the notes of proved addresses
+        "people/accounts.py",  # takes back the note of an address that an admin corrected
         "people/models.py",  # signing in by the main email, which Django itself asks for
         "checkin/services.py",  # the door's search box: only people registered for that event
         "ops/management/commands/seed_demo.py", "ops/management/commands/ensure_admin.py",

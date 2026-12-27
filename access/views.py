@@ -16,14 +16,15 @@ from attendance.selectors import where_to_tick
 from events.models import Event
 from judging.allocation import RoomsRefused, set_volunteer_rooms, still_to_mark
 from judging.selectors import judged_teams
+from people.decorators import admins_only
 from people.finder import find_or_create, search
+from people.forms import box_for
 from people.logins import login_states
 from people.models import Person
 from teams.selectors import mentored_teams, teams_to_mentor
 from teams.services import claim_teams
 
-from .decorators import admins_only
-from .forms import JobForm, NewPersonForm
+from .forms import JobForm, NewHelperForm
 from .models import EventJob, EventStarter
 from .parts import jobs_at, presets_for
 from .rules import Rights
@@ -142,9 +143,8 @@ def add(request, slug):
     if not gives:
         raise PermissionDenied
     searched = request.GET.get("q", "")
-    box = "email" if "@" in searched else "id_number" if any(c.isdigit() for c in searched) else "name"
     job = request.GET.get("job") if request.GET.get("job") in gives else Job.VOLUNTEER if Job.VOLUNTEER in gives else gives[0]
-    form = NewPersonForm(request.POST or None, jobs=gives, initial={box: searched, "job": job,
+    form = NewHelperForm(request.POST or None, jobs=gives, initial={box_for(searched): searched, "job": job,
                                                                     "kind": "faculty" if job in EventJob.FOR_FACULTY else "student"})
     if request.method == "POST" and form.is_valid():
         found = find_or_create(**form.person())

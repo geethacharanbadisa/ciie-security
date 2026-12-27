@@ -1,4 +1,5 @@
-"""Emailing login details (an email and a temporary password) to faculty and students, and keeping count.
+"""Emailing login details (an email and a temporary password) to faculty and students, keeping count, and saying how
+somebody can sign in now.
 
 Each email is an OutboxEmail of kind LOGIN tied to the person, so "has this person been sent their login?"
 is answered from the outbox: no extra table. The temporary password is never stored; the mailer blanks the
@@ -20,7 +21,7 @@ from mailer.models import OutboxEmail
 
 from .models import Person
 from .navigation import with_next
-from .services import has_own_password, issue_temp_password
+from .services import MAX_FAILED_SIGNINS, has_own_password, issue_temp_password
 
 TEMP_PASSWORD_DAYS = 7
 # A second click within this time does nothing, so a double-click never sends two different passwords.
@@ -77,6 +78,46 @@ def login_states(people) -> dict[int, LoginState]:
     return states
 
 
+@dataclass(frozen=True)
+class WayIn:
+    """Whether someone can sign in now, and how, in words for an admin."""
+
+    is_open: bool
+    says: str
+    helps: str = ""  # what an admin can do: "on" (switch it on), "unlock", "email" (give them one) or "send" (a new password)
+
+
+def way_in(person: Person) -> WayIn:
+    if not person.is_active:
+        return WayIn(False, "The account is switched off, so nobody can sign in with it.", "on")
+    if person.failed_password_signins >= MAX_FAILED_SIGNINS:
+        return WayIn(False, f"Locked after {MAX_FAILED_SIGNINS} wrong passwords. A new password by emailed code opens it again, or you do.", "unlock")
+    if has_own_password(person):
+        return WayIn(True, "They have a password of their own.")
+    send = "send" if person.email else ""
+    if person.has_usable_password():
+        return _with_a_temporary_one(person, send)
+    if not person.email:
+        return WayIn(False, "There is no email yet, so no code and no password can reach them.", "email")
+    return WayIn(True, "They have no password yet. The sign-in page emails them a code, and then they choose one.", send)
+
+
+def _with_a_temporary_one(person, send) -> WayIn:
+    ends, email = person.temp_password_expires_at, login_states([person])[person.pk]
+    if ends and ends < timezone.now():
+        return WayIn(False, f"Their temporary password ran out on {_day(ends)}.", send)
+    says = f"They have a temporary password{f' until {_day(ends)}' if ends else ''}."
+    if email.code == "failed":
+        return WayIn(False, f"{says} The email with it didn't go out.", send)
+    if email.code == "queued":
+        return WayIn(True, f"{says} The email with it still waits to go out.")
+    return WayIn(True, f"{says} The last email with one went out on {_day(email.last_at)}." if email.code == "sent" else says, send)
+
+
+def _day(at) -> str:
+    return date_format(timezone.localtime(at), "j M, g:i A")
+
+
 def _home(event, role) -> str:
     """The page that someone goes to after they have signed in with these details."""
     if role == "student" and event is not None and event.has("teams"):
@@ -115,7 +156,7 @@ def send_login_details(person: Person, *, event=None, role="student") -> bool:
         login_id = [("Login ID", person.login_id)] if person.login_id else []
         until = date_format(timezone.localtime(expires_at), "j M Y, g:i A")
         return send_letter(
-            person, f"{event.title}: your login details" if event else "your login details",
+            person, f"{event.title}: your login details" if event else "Your login details",
             f"Here are your login details for the {settings.CLUB_NAME} portal{f', for {event.title}' if event else ''}.",
             Facts([("Email", person.email), *login_id, ("Temporary password", password)]),
             Button("Sign in", with_next("signin", _home(event, role))),

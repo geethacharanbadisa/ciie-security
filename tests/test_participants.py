@@ -8,6 +8,7 @@ from django.utils import timezone
 from access.services import change_job, give_job
 from events.models import Question
 from mailer.models import OutboxEmail
+from people.accounts import Level, give_level
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person, register
@@ -213,7 +214,6 @@ def test_changing_their_details(ask, ideathon, place, make_person):
 
 @pytest.mark.parametrize(("details", "job", "why"), [
     ({"kl_verified_at": timezone.now()}, "", "They proved this KL ID with a code"),
-    ({"is_staff": True}, "", "They help at events"),
     ({"kind": "faculty"}, "", "They help at events"),
     ({}, "volunteer", "They help at events"),
 ])
@@ -231,6 +231,15 @@ def test_only_an_admin_changes_a_kl_id_that_opens_more_than_a_place(ask, client,
     client.post(reverse("participant_details", args=[ideathon.slug, asha.pk]), {**form, "d-f_email": asha.person.email})
     asha.person.refresh_from_db()
     assert asha.person.student_id == "2300099999"
+
+
+def test_an_organiser_never_changes_what_opens_the_account_of_an_admin(ask, ideathon, place):
+    asha = place(ideathon, "Asha Rao", student_id="2300011111")
+    give_level(asha.person, Level.ADMIN)
+    assert "They are an admin, so only a main admin can change this." in main_words(ask("participant_details", ideathon, asha.pk))
+    ask("participant_details", ideathon, asha.pk, data={"d-f_name": "Asha K Rao", "d-f_student_id": "2300099999"})
+    asha.person.refresh_from_db()
+    assert (asha.person.full_name, asha.person.student_id) == ("Asha K Rao", "2300011111")
 
 
 # --- The ticked people -------------------------------------------------------------------------------
