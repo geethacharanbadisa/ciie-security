@@ -195,11 +195,11 @@ def test_a_hackathon_asks_once_its_organisers_want_it_to(make_event, organiser, 
     give_job(hackathon, organiser, "organiser")
     team, asha = team_of(hackathon, "Asha Rao", "Rockets")
     slug = hackathon.slug
-    page = page_of(asha.person, "my_hackathon", slug)
+    page = page_of(asha.person, "own_team", slug)
     assert "Pick a problem" not in page and "Send in your project" not in page and "What you work on" not in page
     assert "Teams can't send in anything yet." in page_of(organiser, "event_ideas", slug)
     ideas.add_problems(hackathon, [("Waste bins", "")])
-    page = page_of(asha.person, "my_hackathon", slug)
+    page = page_of(asha.person, "own_team", slug)
     assert "Pick a problem" in page and "Send in your project" not in page
     set_rules(hackathon, ideas_until=timezone.now() + timedelta(days=1))
     page = page_of(asha.person, "own_idea", slug, send={"project_title": "Bins that call"})

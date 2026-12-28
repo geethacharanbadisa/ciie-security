@@ -117,7 +117,7 @@ def _with_a_temporary_one(person, send) -> WayIn:
 def _home(event, role) -> str:
     """The page that someone goes to after they have signed in with these details."""
     if role == "student" and event is not None and event.has("teams"):
-        return reverse("my_hackathon" if event.is_hackathon else "own_team", args=[event.slug])
+        return reverse("own_team", args=[event.slug])
     return reverse("my_events")
 
 

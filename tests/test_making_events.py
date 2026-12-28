@@ -388,7 +388,7 @@ def test_whoever_was_added_to_a_draft_doesnt_hear_of_it(client, starter, draft, 
     assert not notify_added(registration) and not OutboxEmail.objects.exists()
     client.force_login(student)
     assert "Idea Sprint" not in client.get(reverse("my_events")).content.decode()
-    assert client.get(reverse("my_hackathon", args=[event.slug])).status_code == 404
+    assert client.get(reverse("own_team", args=[event.slug])).status_code == 404
 
 
 # --- What an event has, and the kinds ----------------------------------------------------------------

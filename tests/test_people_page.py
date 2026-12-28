@@ -338,7 +338,7 @@ def test_volunteers_see_and_mark_only_their_rooms_and_never_marks(client, hack, 
     html = client.get(today).content.decode()
     assert "Your rooms" in html and "Team L502" in html and "Member L502" in html and "Dr. Judge 1" in html
     assert "Team L503" not in html and "Member L503" not in html and "Dr. Judge 2" not in html
-    assert "done" in html and "8.25" not in html  # whether marks are in, never the marks
+    assert "Marks are in" in html and "8.25" not in html  # whether marks are in, never the marks
     floors = client.get(reverse("hackathon_floors", args=[event.slug])).content.decode()
     assert "Team L503" not in floors
     mark = reverse("hackathon_attendance_mark", args=[event.slug])
@@ -346,7 +346,7 @@ def test_volunteers_see_and_mark_only_their_rooms_and_never_marks(client, hack, 
     assert not Attendance.objects.get(faculty=hack["judges"][0]).present
     assert client.post(mark, {"round": round1.pk, "faculty": hack["judges"][1].pk, "present": "1"}).status_code == 403
     change_job(row, switches={"see_progress": False})
-    assert "done" not in client.get(today).content.decode().split("Your rooms")[1]
+    assert "Marks are in" not in client.get(today).content.decode()
     names = [line[1] for line in rows_of(client.get(reverse("hackathon_attendance_export", args=[event.slug])).content)[1:]]
     assert names and not any("Dr. Judge 2" in name for name in names)  # only who judges in their rooms
     # Admins and organisers see every room.

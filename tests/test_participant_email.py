@@ -118,7 +118,7 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     assert client.get(url).status_code == 403
     change_job(row, switches={"email_people": True})
     page = client.get(url).content.decode()
-    assert "3 students without a team." in page and "No faculty allocated yet." in page and "3 never invited" in page
+    assert "3 people without a team." in page and "No judge has a team yet." in page and "3 never invited" in page
     assert client.post(url, {"action": "send_new"}).status_code == 302
     assert not OutboxEmail.objects.filter(dedupe_key__startswith="invite-").exists()  # no confirm tick
     client.post(url, {"action": "send_new", "confirm": "1"})
@@ -156,13 +156,13 @@ def _marked(hack, make_person):
 def test_students_see_submitted_or_pending_but_no_numbers_until_released(client, hack, make_person):
     round1, idea, reg, a = _marked(hack, make_person)
     client.force_login(reg.person)
-    url = reverse("my_hackathon", args=[hack.slug])
-    assert "Pending" in client.get(url).content.decode()
+    url = reverse("own_team", args=[hack.slug])
+    assert "The judges have marked your team." not in client.get(url).content.decode()
     Score.objects.create(assignment=a, criterion=idea, marks=Decimal("8.75"))
     a.submitted_at = timezone.now()
     a.save()
     page = client.get(url).content.decode()
-    assert "Marking done" in page and "8.75" not in page
+    assert "The judges have marked your team." in page and "8.75" not in page
     round1.release_marks_at = timezone.now() + timedelta(hours=1)
     round1.save()
     assert "8.75" not in client.get(url).content.decode()

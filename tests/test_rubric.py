@@ -236,10 +236,10 @@ def test_only_advanced_teams_reach_the_next_round(client, setup, admin_user, mak
     names = [t["team"].name for _, rooms in data for r in rooms for t in r["teams"]]
     assert "Alpha" in names and "Beta" not in names
     # Students see the outcome.
-    for team, text in ((alpha, "Advanced to Round 2"), (beta, "Not advanced")):
+    for team, text in ((alpha, "Your team goes on to Round 2."), (beta, "Your team doesn't go on.")):
         student = team.members.first().registration.person
         client.force_login(student)
-        assert text in client.get(reverse("my_hackathon", args=[event.slug])).content.decode()
+        assert text in client.get(reverse("own_team", args=[event.slug])).content.decode()
 
 
 # --- Final marks Excel -----------------------------------------------------------------------------
@@ -321,7 +321,7 @@ def test_without_elimination_every_team_goes_through_every_round(client, setup, 
         assert url not in client.get(reverse(page, args=[event.slug])).content.decode()
     student = beta.members.first().registration.person
     client.force_login(student)
-    assert "Not advanced" not in client.get(reverse("my_hackathon", args=[event.slug])).content.decode()
+    assert "doesn't go on" not in client.get(reverse("own_team", args=[event.slug])).content.decode()
     # Once only some teams go on, the decisions count again.
     client.force_login(admin_user)
     client.post(reverse("event_mark_sheets", args=[event.slug]), {"eliminate_teams": "on", "all_rounds_count": "True"})

@@ -106,7 +106,7 @@ def test_volunteers_never_see_marks(client, judged):
     floors = client.get(reverse("hackathon_floors", args=[event.slug]))
     assert floors.status_code == 200
     body = floors.content.decode()
-    assert "done" in body and "pending" in body  # progress, as done / pending
+    assert "Marks missing from " in body and "Marks are in" in body  # whose marks are in, and never which
     assert "7.75" not in body and "Secret remark" not in body
     for url in (reverse("hackathon_floors_export", args=[event.slug]), reverse("hackathon_attendance_export", args=[event.slug])):
         response = client.get(url)
@@ -137,7 +137,7 @@ def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     change_job(v, switches={"take_attendance": False, "judge_attendance": False})
     assert client.post(mark, {"round": judged["round"].pk, "faculty": faculty.pk, "present": "1"}).status_code == 403
     change_job(v, switches={"see_progress": False})
-    assert b"pending" not in client.get(reverse("hackathon_floors", args=[event.slug])).content
+    assert b"missing" not in client.get(reverse("hackathon_floors", args=[event.slug])).content
     change_job(v, switches={"see_floors": False})
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 403
     assert client.get(reverse("hackathon_floors_export", args=[event.slug])).status_code == 403
@@ -254,5 +254,5 @@ def test_room_form_asks_only_number_and_capacity(client, hack, admin_user):
     team.save()
     student = team.members.first().registration.person
     client.force_login(student)
-    page = client.get(reverse("my_hackathon", args=[event.slug])).content.decode()
+    page = client.get(reverse("own_team", args=[event.slug])).content.decode()
     assert "<dd>L502</dd>" in page and "Block L" not in page and "Floor 5" not in page

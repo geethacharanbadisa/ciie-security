@@ -188,8 +188,8 @@ def test_the_leader_renames_a_numbered_team_until_teams_lock(client, hack, admin
     team2 = Team.objects.get(event=hack, number="2")
     leader = TeamMember.objects.get(team=team2, is_leader=True).registration.person
     other = TeamMember.objects.get(team=team2, is_leader=False).registration.person
-    url = reverse("my_hackathon", args=[hack.slug])
-    team_url = reverse("my_team", args=[hack.slug])
+    url = reverse("own_team", args=[hack.slug])
+    team_url = reverse("own_team_change", args=[hack.slug])
     # Not the leader: no form, and the server refuses.
     client.force_login(other)
     assert 'data-testid="rename-team"' not in client.get(url).content.decode()

@@ -83,8 +83,7 @@ class NewTeamForm(forms.Form):
 
 
 class SignUpTeamForm(NewTeamForm):
-    """The same for someone who signs up. They may come without a team too, unless everybody here comes alone, or at a hackathon
-    whose teams have more than one person."""
+    """The same for someone who signs up. They may come without a team too, unless everybody here comes alone."""
 
     lead = forms.ChoiceField(label="Do you have a team?", widget=forms.RadioSelect, choices=[
         ("yes", with_a_line("I lead a team", "Name it and add your teammates. They get a place too, and an email.")),
@@ -94,7 +93,7 @@ class SignUpTeamForm(NewTeamForm):
 
     def __init__(self, data=None, *, event, **kwargs):
         super().__init__(data, event=event, **kwargs)
-        if not self.most or event.is_hackathon and self.low > 1:
+        if not self.most:
             del self.fields["lead"]
         if self.alone:
             self.fields["name"].required = False

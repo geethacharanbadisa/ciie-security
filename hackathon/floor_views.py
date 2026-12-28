@@ -1,5 +1,5 @@
-"""What happens in the rooms, floor by floor: which teams and faculty are in each, whether the faculty are here, and how far the
-marking is. Volunteers see only the rooms that they look after, and nobody sees marks here: only what is handed in and what isn't.
+"""What happens in the rooms, floor by floor: which teams and judges are in each, whether the judges are here, and how far the
+marking is. Volunteers see only the rooms that they look after, and nobody sees marks here: only whose are in and whose are missing.
 
 Who of the students came is in the module attendance.
 """
@@ -10,6 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.text import capfirst
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -23,10 +25,12 @@ from judging.models import Assignment
 from judging.selectors import chosen_round
 from people.navigation import next_page
 from spreadsheets.writing import download
+from teams.models import room_order
+from teams.selectors import floor_name
 
 from . import services
 from .by_floor import floors
-from .exports import faculty_here_file, floors_file
+from .exports import floors_file, judges_here_file
 from .models import Attendance
 
 
@@ -46,24 +50,27 @@ def _the_one(rows, number):
 
 
 def _on_the_page(request, event) -> dict:
-    """The rooms that this person sees, for the round, block and floor that they chose."""
+    """The rooms that this person sees, for the round and the floor that they chose."""
     rights, rounds = Rights(request.user, event), list(event.rounds.all())
-    block, floor, round_ = request.GET.get("block", ""), request.GET.get("floor", ""), chosen_round(rounds, request.GET.get("round"))
-    theirs = volunteer_rooms(rights)  # None: every room
-    by_floor, without_a_room = floors(event, round_, block, floor, room_ids=theirs)
-    rooms = event.rooms.all() if theirs is None else event.rooms.filter(pk__in=theirs)
+    round_, theirs = chosen_round(rounds, request.GET.get("round")), volunteer_rooms(rights)  # None: every room
+    rooms = sorted(event.rooms.all() if theirs is None else event.rooms.filter(pk__in=theirs), key=room_order)
+    every_floor = list(dict.fromkeys(room.on_floor for room in rooms))
+    chosen = next((one for one in every_floor if one == (request.GET.get("block", ""), request.GET.get("floor", ""))), None)
+    by_floor, without_a_room = floors(event, round_, chosen, room_ids=theirs)
     return {
-        "event": event, "round": round_, "rounds": rounds, "floors": by_floor, "block": block, "floor": floor,
-        "unroomed": without_a_room if theirs is None else [], "mine": theirs is not None, "has_rooms": theirs is None or bool(theirs),
-        "blocks": sorted({room.block for room in rooms if room.block}), "floor_choices": sorted({room.floor for room in rooms if room.floor}),
+        "event": event, "round": round_, "rounds": rounds, "floors": by_floor, "chosen": chosen, "mine": theirs is not None,
+        "every_floor": [(capfirst(floor_name(one, rooms)), *one, one == chosen) for one in every_floor],
+        "without_a_room": without_a_room if theirs is None and chosen is None else [],
         "open_links": open_links(request.user, event), "is_organiser": rights.can(RUN_EVENT), "can_floors": rights.can("see_floors"),
-        "can_faculty_att": rights.can("judge_attendance"), "can_progress": rights.can("see_progress"),
+        "can_note_judges": rights.can("judge_attendance"), "can_progress": rights.can("see_progress"),
     }
 
 
 def _show(request, event):
-    template = "hackathon/floors_print.html" if request.GET.get("print") else "hackathon/floors.html"
-    return render(request, template, _on_the_page(request, event))
+    page = _on_the_page(request, event)
+    if request.GET.get("print"):
+        return render(request, "hackathon/floors_print.html", {**page, "printed_at": timezone.now()})
+    return render(request, "hackathon/floors.html", page)
 
 
 @never_cache
@@ -92,11 +99,11 @@ def volunteer_today(request, slug):
     return _show(request, event)
 
 
-# --- Whether the faculty are here -----------------------------------------------------------------------
+# --- Whether the judges are here ------------------------------------------------------------------------
 
 
 def _must_look_after(user, round_, judge) -> None:
-    """Volunteers note only the faculty who judge in their rooms."""
+    """Volunteers note only the judges in their rooms."""
     must(user, "judge_attendance", round_.event)
     rooms = volunteer_rooms(Rights(user, round_.event))
     if rooms is not None and not round_.assignments.filter(faculty=judge, team__room_id__in=rooms).exists():
@@ -115,7 +122,7 @@ def attendance_mark(request, slug):
     _must_look_after(request.user, round_, judge)
     here = request.POST.get("present") == "1"
     services.mark_attendance(round_, request.user, here, faculty=judge)
-    messages.success(request, f"{judge}: {'present' if here else 'absent'}.")
+    messages.success(request, f"{judge} is {'here' if here else 'not here'}.")
     return _back_to_the_rooms(request, round_)
 
 
@@ -129,7 +136,7 @@ def attendance_undo(request, slug, pk):
     except ValidationError as why:
         messages.error(request, " ".join(why.messages))
     else:
-        messages.success(request, "Mark undone.")
+        messages.success(request, f"Nothing is noted about {mark.faculty} any more.")
     return _back_to_the_rooms(request, mark.round)
 
 
@@ -142,7 +149,7 @@ def attendance_export(request, slug):
     marks = Attendance.objects.filter(round__event=event, team=None).select_related(
         "round", "faculty__person", "marked_by", "undone_by").order_by("round__position", "marked_at")
     rooms = volunteer_rooms(rights)
-    if rooms is not None:  # only the faculty who judge there
+    if rooms is not None:  # only the judges there
         judging = set(Assignment.objects.filter(round__event=event, team__room_id__in=rooms).values_list("round_id", "faculty_id"))
         marks = [mark for mark in marks if (mark.round_id, mark.faculty_id) in judging]
-    return download(*faculty_here_file(event, marks))
+    return download(*judges_here_file(event, marks))

@@ -111,7 +111,7 @@ def test_an_event_has_one_line_whatever_someone_did_there(client, make_event, pl
     Event.objects.filter(pk=called_off.pk).update(status=Event.Status.CANCELLED)
     ended(event, days=1)
     page = main_words(look(client, place.person)).split("Past and cancelled")[1]
-    assert page.count("Big Hack") == 1 and "Open my rooms My hackathon Registered" in page
+    assert page.count("Big Hack") == 1 and "Open my rooms My team Registered" in page
     assert page.index("Called off") < page.index("Left it") < page.index("Big Hack")  # the last one first
     assert "Event cancelled" in page and "My certificate" not in page
     assert [line.event.title for line in behind([], [], certificates_of(place.person))] == []

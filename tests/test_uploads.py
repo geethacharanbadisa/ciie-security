@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from attendance.services import AttendanceError, delete_room
+from attendance.services import delete_room
 from judging.models import Assignment
 from people.models import Person
 from registrations.models import Registration
@@ -228,9 +228,9 @@ def test_a_long_sheet_does_not_take_for_ever(make_event, make_person):
 def test_how_many_of_what(ideathon, make_event):
     hackathon = make_event(kind="hackathon")
     said = {(event.kind_id, kind): (kind_of(event, kind).count(1), kind_of(event, kind).count(2)) for event in (ideathon, hackathon) for kind in ("students", "faculty", "people", "allocations")}
-    assert said["ideathon", "students"] == ("1 person", "2 people") and said["hackathon", "students"] == ("1 student", "2 students")
-    assert said["ideathon", "faculty"] == ("1 judge", "2 judges") and said["hackathon", "faculty"] == ("1 faculty member", "2 faculty members")
-    assert said["ideathon", "allocations"] == ("1 team to mark", "2 teams to mark") and said["hackathon", "people"] == ("1 person", "2 people")
+    for event in ("ideathon", "hackathon"):
+        assert said[event, "students"] == said[event, "people"] == ("1 person", "2 people")
+        assert said[event, "faculty"] == ("1 judge", "2 judges") and said[event, "allocations"] == ("1 team to mark", "2 teams to mark")
 
 
 def test_what_came_in_has_a_page_to_see_it_on(client, ideathon, make_event, admin_user):
@@ -240,21 +240,16 @@ def test_what_came_in_has_a_page_to_see_it_on(client, ideathon, make_event, admi
             assert client.get(reverse(kind_of(event, kind).page, args=[event.slug])).status_code == 200, (event.kind_id, kind)
 
 
-def test_a_room_of_a_hackathon_stays_while_faculty_judge_there(make_event, make_person):
-    """Elsewhere a judge goes from room to room, so there it can go."""
-    for kind, stays in (("hackathon", True), ("ideathon", False)):
-        event = make_event(kind=kind)
-        room = Room.objects.create(event=event, name="L502")
-        team = Team.objects.create(event=event, name="Rockets", room=room)
-        judge, _ = give_job(event, make_person(kind="faculty"), Job.JUDGE)
-        Assignment.objects.create(round=make_round(event, "Round 1"), faculty=judge, team=team)
-        if stays:
-            with pytest.raises(AttendanceError, match="Faculty are allocated to teams in L502"):
-                delete_room(room)
-        else:
-            delete_room(room)
-        team.refresh_from_db()
-        assert (team.room is not None) == stays == Room.objects.filter(event=event).exists()
+@pytest.mark.parametrize("kind", ["hackathon", "ideathon"])
+def test_a_room_can_go_although_a_judge_marks_a_team_in_it(make_event, make_person, kind):
+    event = make_event(kind=kind)
+    room = Room.objects.create(event=event, name="L502")
+    team = Team.objects.create(event=event, name="Rockets", room=room)
+    judge, _ = give_job(event, make_person(kind="faculty"), Job.JUDGE)
+    Assignment.objects.create(round=make_round(event, "Round 1"), faculty=judge, team=team)
+    delete_room(room)
+    team.refresh_from_db()
+    assert team.room is None and judge.assignments.get().team == team and not event.rooms.exists()
 
 
 def test_a_list_of_teams_may_have_a_row_per_person_or_a_row_per_team(client, ideathon, make_event, upload):

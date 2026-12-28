@@ -253,23 +253,18 @@ def test_a_student_creates_a_team_and_leads_it(client, hack):
     me, mate, other = student(hack, 1, "Me Example"), student(hack, 2, "Mate Example"), student(hack, 3, "Other Example")
     student(hack, 4, "Spare Example")
     client.force_login(me.person)
-    page = client.get(reverse("my_hackathon", args=[hack.slug])).content.decode()
-    assert "Create your team" in page and 'name="mate_1"' in page and 'name="mate_2"' in page and 'name="mate_3"' not in page
-    url = reverse("my_team", args=[hack.slug])
-    alone = client.post(url, {"action": "create", "name": "Solo Try"}, follow=True).content.decode()
-    assert "Teams here have 2 to 3 members, including you. This team would have 1." in alone
-    unknown = client.post(url, {"action": "create", "name": "Our Team", "mate_1": "2300009999"}, follow=True).content.decode()
-    assert "Nobody with 2300009999 has a place at this event yet." in unknown
-    assert 'value="Our Team"' in unknown  # what they typed is kept
-    client.post(url, {"action": "create", "name": "Our Team", "mate_1": " 2300000002 "})
+    assert "Start my team" in client.get(reverse("own_team", args=[hack.slug])).content.decode()
+    start = lambda *team: client.post(reverse("own_team_start", args=[hack.slug]), new_team(*team), follow=True).content.decode()  # noqa: E731
+    assert "Teams here have 2 to 3 members, including you. This team would have 1." in start("Solo Try")
+    unknown = start("Our Team", "2300009999")
+    assert "2300009999 is new here, so give their name too." in unknown and 'value="Our Team"' in unknown  # what they typed is kept
+    start("Our Team", " 2300000002 ")
     team = Team.objects.get(event=hack, name="Our Team")
     assert team.members.get(registration=me).is_leader and team.members.filter(registration=mate).exists()
     # A teammate already in a team can't be taken.
     client.force_login(other.person)
-    taken = client.post(url, {"action": "create", "name": "Other Team", "mate_1": "2300000002"}, follow=True).content.decode()
-    assert "2300000002 is already in a team." in taken
-    dup = client.post(url, {"action": "create", "name": " our  TEAM ", "mate_1": "2300000004"}, follow=True).content.decode()
-    assert "Another team already has the name" in dup and Team.objects.filter(event=hack).count() == 1
+    assert "2300000002 is already in a team." in start("Other Team", "2300000002")
+    assert "Another team already has the name" in start(" our  TEAM ", "2300000004") and Team.objects.filter(event=hack).count() == 1
 
 
 def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, admin_user):
@@ -277,12 +272,12 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     lead = student(hack, 1, "Lead Example", team=team, leader=True)
     mate = student(hack, 2, "Mate Example", team=team)
     extra = student(hack, 3, "Extra Example")
-    url = reverse("my_team", args=[hack.slug])
+    url, add = reverse("own_team_change", args=[hack.slug]), reverse("own_team_add", args=[hack.slug])
     client.force_login(mate.person)
-    refused = client.post(url, {"action": "add", "student_id": "2300000003"}, follow=True).content.decode()
+    refused = client.post(add, {"mate-who": "2300000003"}, follow=True).content.decode()
     assert "Only your team&#x27;s leader can change its members." in refused or "Only your team's leader" in refused
     client.force_login(lead.person)
-    client.post(url, {"action": "add", "student_id": "2300000003"})
+    client.post(add, {"mate-who": "2300000003"})
     assert team.members.count() == 3
     member = team.members.get(registration=extra)
     client.post(url, {"action": "remove", "member": member.pk})
@@ -297,7 +292,7 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     hack.refresh_from_db()
     assert not rules_of(hack).people_make_teams
     client.force_login(lead.person)
-    locked = client.post(url, {"action": "add", "student_id": "2300000003"}, follow=True).content.decode()
+    locked = client.post(add, {"mate-who": "2300000003"}, follow=True).content.decode()
     assert "The organisers have locked teams." in locked and team.members.count() == 2
     assert 'data-testid="add-teammate"' not in locked
 
@@ -310,8 +305,8 @@ def test_teams_lock_by_themselves_once_the_judges_have_theirs(client, hack, admi
     allocate(hack, team)
     assert "the judges know which ones they mark" in locked_reason(hack)
     client.force_login(loner.person)
-    page = client.get(reverse("my_hackathon", args=[hack.slug])).content.decode()
-    assert 'data-testid="no-team-locked"' in page and "Create your team" not in page
+    page = client.get(reverse("own_team", args=[hack.slug])).content.decode()
+    assert 'data-testid="no-team-locked"' in page and "Start my team" not in page
     # Only an admin says whether people make their own teams at a hackathon.
     give_job(hack, organiser, "organiser")
     url = reverse("team_rules", args=[hack.slug])

@@ -19,18 +19,13 @@ from results.services import forget as forget_results
 from teams.services import delete_all_teams
 
 
-def _who_goes(event):
-    """Everyone who has a place, or had one. A faculty member with a place at a hackathon keeps it."""
-    return event.registrations.filter(person__kind=Person.Kind.STUDENT) if event.is_hackathon else event.registrations.all()
-
-
 def _sheets(event):
     return Assignment.objects.filter(round__event=event)
 
 
 def what_goes(event) -> dict[str, int]:
     """How much of everything goes, for the page that asks first."""
-    places, sheets = _who_goes(event), _sheets(event)
+    places, sheets = event.registrations.all(), _sheets(event)
     return {
         "people": places.count(), "teams": event.teams.count(), "marks": Score.objects.filter(assignment__in=sheets).count(),
         "allocations": sheets.count(), "attendance": Presence.objects.filter(registration__in=places).count(),
@@ -42,7 +37,7 @@ def what_goes(event) -> dict[str, int]:
 def remove_everyone(event) -> dict[str, int]:
     """Take out everyone who takes part, and every team. Whoever has a job at the event keeps it, and the rooms, the rounds and
     the mark sheets stay. A student who is nowhere else on the website goes completely. Returns how much of everything went."""
-    gone, places = what_goes(event), _who_goes(event)
+    gone, places = what_goes(event), event.registrations.all()
     people = list(places.values_list("person", flat=True))
     take_away(_sheets(event), with_marks=True)
     forget_attendance(places)

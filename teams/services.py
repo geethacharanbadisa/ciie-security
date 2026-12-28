@@ -73,8 +73,8 @@ def new_team(event, name) -> Team:
 
 
 @transaction.atomic
-def join(registration, team, *, may_lead=True, extra=None) -> Team | None:
-    """Put someone who has a place at the event in this team, and say which team they left for it, if any.
+def join(registration, team, *, extra=None) -> Team | None:
+    """Put someone who has a place at the event in this team, and say which team they left for it, if any. The first one leads it.
 
     extra: columns of an Excel sheet that the website has no place for, kept with them."""
     member = membership_of(registration)
@@ -84,7 +84,7 @@ def join(registration, team, *, may_lead=True, extra=None) -> Team | None:
             member.save(update_fields=["extra"])
         return None
     left = _take_out(member) if member else None
-    leads = may_lead and not team.members.filter(is_leader=True).exists()
+    leads = not team.members.filter(is_leader=True).exists()
     try:
         with transaction.atomic():
             TeamMember.objects.create(team=team, registration=registration, is_leader=leads,

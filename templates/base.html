@@ -60,7 +60,7 @@
         <li><a href="{% url 'home' %}#faq">FAQ</a></li>
         {% endif %}
         {% if user.is_authenticated %}
-          <li><a href="{% url 'my_events' %}" {% if page|is_one_of:"my_events pass my_hackathon own_team my_answers own_certificate say_how_it_was judge_teams judge_sheet hackathon_volunteer_today hackathon_mentor_event attendance_take" %}aria-current="page"{% endif %}>My events</a></li>
+          <li><a href="{% url 'my_events' %}" {% if page|is_one_of:"my_events pass own_team my_answers own_certificate say_how_it_was judge_teams judge_sheet hackathon_volunteer_today mentor_teams attendance_take" %}aria-current="page"{% endif %}>My events</a></li>
           {% if work.runs_events %}
             <li><a href="{% url 'manage' %}" {% if runs and not admins or runs and not work.is_admin %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
           {% endif %}
@@ -148,7 +148,7 @@
   {% block footer %}
   <footer class="site-footer">
     <div class="container">
-      <div class="row gx-4 gy-5 gx-lg-5">
+      <div class="row gx-4 gy-5">
         <div class="col-lg-5">
           <img class="footer-logo logo-light" src="{% static 'img/logo-full-light.webp' %}" alt="{{ CLUB_NAME }}, KL University's Center for Innovation, Incubation and Entrepreneurship" width="242" height="52" loading="lazy">
           <img class="footer-logo logo-dark" src="{% static 'img/logo-full-dark.webp' %}" alt="{{ CLUB_NAME }}, KL University's Center for Innovation, Incubation and Entrepreneurship" width="230" height="52" loading="lazy">

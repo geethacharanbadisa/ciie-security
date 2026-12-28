@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
 they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
-teammate; work: what the team can still do about its problem and its idea.{% endcomment %}
+teammate; work: what the team can still do about its problem and its idea; about_you: what the organisers noted about them.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -25,6 +25,16 @@ teammate; work: what the team can still do about its problem and its idea.{% end
   {% if team %}
   {% include "times/_own.html" with time=next_time %}
   {% include "teams/_to_do.html" %}
+  {% if team.number or team.room or team.mentor_display or "rooms" in event.blocks %}
+  <section class="panel mb-4" aria-labelledby="about">
+    <h2 class="panel-title" id="about">{% include "ui/icon.html" with name="info" %}About your team</h2>
+    <dl class="detail-list mb-0">
+      {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
+      {% if team.room or "rooms" in event.blocks %}<div><dt>Room</dt><dd>{% if team.room %}{{ team.room.name }}{% else %}The organisers still have to choose it.{% endif %}</dd></div>{% endif %}
+      {% if team.mentor_display %}<div><dt>Mentor</dt><dd>{{ team.mentor_display }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  {% endif %}
   {% include "teams/_work.html" %}
   <section class="panel mb-4" aria-labelledby="people">
     <h2 class="panel-title" id="people">{% include "ui/icon.html" with name="users" %}{{ people|length }} {{ people|length|pluralize:"person,people" }}</h2>
@@ -61,15 +71,6 @@ teammate; work: what the team can still do about its problem and its idea.{% end
     <form class="mt-4" method="post" action="{% url 'own_team_change' event.slug %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit" name="action" value="leave" onclick="return confirm('Leave {{ team.name|escapejs }}? You keep your place at the event.');">Leave this team</button></form>
     {% endif %}
   </section>
-  {% if team.number or team.room %}
-  <section class="panel mb-4" aria-labelledby="about">
-    <h2 class="panel-title" id="about">{% include "ui/icon.html" with name="info" %}About your team</h2>
-    <dl class="detail-list mb-0">
-      {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
-      {% if team.room %}<div><dt>Room</dt><dd>{{ team.room.name }}</dd></div>{% endif %}
-    </dl>
-  </section>
-  {% endif %}
   {% elif start %}
   <form class="form-card mb-4" method="post" action="{% url 'own_team_start' event.slug %}" novalidate data-validate data-testid="start-team">
     {% csrf_token %}
@@ -86,8 +87,17 @@ teammate; work: what the team can still do about its problem and its idea.{% end
 
   {% if "judges" in event.blocks %}{% include "judging/_my_rounds.html" %}{% endif %}
 
+  {% if about_you %}
+  <section class="panel mt-5" aria-labelledby="about-you">
+    <h2 class="panel-title" id="about-you">{% include "ui/icon.html" with name="user" %}What the organisers noted about you</h2>
+    <dl class="detail-list mb-2">{% for label, value in about_you %}<div><dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd></div>{% endfor %}</dl>
+    <p class="form-text mb-0">Only you and the organisers see this. Tell them if something is wrong.</p>
+  </section>
+  {% endif %}
+
   <div class="link-row mt-5">
     <a href="{{ event.get_absolute_url }}">About this event</a>
+    <a href="{% url 'profile' %}">Your name and details</a>
     {% if questions %}<a href="{% url 'my_answers' event.slug %}">Your answers from sign-up</a>{% endif %}
   </div>
   {% if can_cancel %}

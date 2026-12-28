@@ -1,7 +1,5 @@
-"""What somebody who takes part does with their own team: who is in it, the problem it picks and the idea it sends in.
-
-A hackathon has a page of its own for the team, My hackathon (hackathon/own_views.py). Picking and sending in are the same there.
-"""
+"""What somebody who takes part does with their own team: who is in it, the problem it picks and the idea it sends in. And what
+mentors see of the teams that they guide."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,23 +8,17 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from details.fields import details_of
 from judging.selectors import rounds_for_students
 from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
-from times.selectors import next_time, times_of
+from times.selectors import next_time, times_of, times_of_each
 
 from . import ideas, services
 from .forms import IdeaForm, NewTeamForm, TeammateForm
-from .selectors import locked_reason, membership_of, own_place, problems_of, size_limits, work_of
+from .selectors import locked_reason, membership_of, own_place, problems_of, size_limits, teams_to_mentor, work_of
 from .services import TeamError
 from .signup import bring_teammate, create_team
-
-
-def _own_place(request, slug):
-    place = own_place(request.user, slug)
-    if place.event.is_hackathon:
-        raise Http404
-    return place
 
 
 def _team_page(request, place, *, start=None, mate=None):
@@ -37,14 +29,18 @@ def _team_page(request, place, *, start=None, mate=None):
     people = list(team.members.select_related("registration__person").order_by("-is_leader", "pk")) if team else []
     low, high = size_limits(event)
     leads = bool(member and member.is_leader and not locked)
+    can_add = leads and len(people) < high
+    if mate and not can_add:  # there is no box any more that could say what is wrong
+        for wrong in mate.errors.values():
+            messages.error(request, " ".join(wrong))
     questions, times = list(event.questions_asked()), times_of(team) if team else {}
     return render(request, "teams/own_team.html", {
         "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
-        "mate": mate or TeammateForm(prefix="mate", event=event) if leads and len(people) < high else None,
+        "mate": mate or TeammateForm(prefix="mate", event=event) if can_add else None,
         "work": work_of(event), "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
-        "questions": questions, "unanswered": unanswered(place, questions),
+        "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place),
     })
 
@@ -52,7 +48,7 @@ def _team_page(request, place, *, start=None, mate=None):
 @never_cache
 @login_required
 def own_team(request, slug):
-    return _team_page(request, _own_place(request, slug))
+    return _team_page(request, own_place(request.user, slug))
 
 
 @never_cache
@@ -60,7 +56,7 @@ def own_team(request, slug):
 @require_POST
 def start_own_team(request, slug):
     """Someone without a team starts one and leads it. While people can sign up, teammates who have no place yet get one too."""
-    place = _own_place(request, slug)
+    place = own_place(request.user, slug)
     form = NewTeamForm(request.POST, event=place.event)
     if form.is_valid():
         try:
@@ -78,7 +74,7 @@ def start_own_team(request, slug):
 @require_POST
 def add_own_teammate(request, slug):
     """The leader of a team brings one more person into it."""
-    place = _own_place(request, slug)
+    place = own_place(request.user, slug)
     form = TeammateForm(request.POST, prefix="mate", event=place.event)
     if form.is_valid():
         try:
@@ -96,7 +92,7 @@ def add_own_teammate(request, slug):
 def change_own_team(request, slug):
     """What takes one tap or one word. The leader can take someone out, hand over the lead, or name a team that only has a
     number; and everybody can leave."""
-    place, action, chosen = _own_place(request, slug), request.POST.get("action"), request.POST.get("member")
+    place, action, chosen = own_place(request.user, slug), request.POST.get("action"), request.POST.get("member")
     try:
         if action == "remove":
             done = f"{services.remove_teammate(place, chosen).person.display_name} is not in your team any more."
@@ -170,4 +166,20 @@ def own_idea(request, slug):
     return render(request, "teams/own_idea.html", {
         "form": form, "team": team, "until": work.until, "heading": f"Your {place.event.idea_word}",
         "title": place.event.title, "button": "Save" if team.idea_at else "Send it in", "back_url": place.get_home_url(), "back_name": team.name,
+    })
+
+
+# --- Mentors ------------------------------------------------------------------------------------
+
+
+@never_cache
+@login_required
+def mentor_teams(request, slug):
+    """The teams that someone mentors, and when the rounds are. Nothing on this page comes from the marks."""
+    job = get_object_or_404(request.user.jobs.mentors().active().select_related("event"), event__slug=slug)
+    teams = teams_to_mentor(job, "members__registration__person")
+    times = times_of_each(job.event, teams)
+    return render(request, "teams/mentor.html", {
+        "event": job.event, "rounds": job.event.rounds.all(),
+        "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk]) for team in teams],
     })

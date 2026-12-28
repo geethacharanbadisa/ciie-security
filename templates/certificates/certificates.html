@@ -30,7 +30,7 @@ what it is for)].{% endcomment %}
 <section class="panel mb-4" aria-labelledby="names" data-testid="nameless">
   <h2 class="panel-title" id="names">{% include "ui/icon.html" with name="warning" %}{{ nameless|length }} {{ nameless|length|pluralize:"name needs,names need" }} a look</h2>
   <p class="text-secondary">Without a name in English letters there is no certificate. They can write it themselves too, when they open theirs.</p>
-  <ul class="reg-list">{% for person, why, place in nameless %}<li class="reg-row"><span><strong>{{ person.display_name }}</strong><br><span class="caption-2 text-secondary">{{ why }}</span></span>{% if place and can.edit_teams and not event.is_hackathon %}<a class="btn btn-quiet btn-sm" href="{% url 'participant_details' event.slug place %}">Write the name</a>{% endif %}</li>{% endfor %}</ul>
+  <ul class="reg-list">{% for person, why, place in nameless %}<li class="reg-row"><span><strong>{{ person.display_name }}</strong><br><span class="caption-2 text-secondary">{{ why }}</span></span>{% if place and can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'participant_details' event.slug place %}">Write the name</a>{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 

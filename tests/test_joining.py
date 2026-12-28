@@ -166,17 +166,15 @@ def test_where_everybody_comes_alone_each_one_names_their_team(client, make_even
     assert names(Team.objects.get(name="Solo Act")) == ["Asha Rao"]
 
 
-@pytest.mark.parametrize(("kind", "what_next"), [
-    ("ideathon", "You can cancel until they put you in a team."),
-    ("hackathon", "Your team shows on My events once they put you in one."),
-])
-def test_once_teams_are_locked_people_sign_up_on_their_own(client, make_event, make_person, kind, what_next):
+@pytest.mark.parametrize("kind", ["ideathon", "hackathon"])
+def test_once_teams_are_locked_people_sign_up_on_their_own(client, make_event, make_person, kind):
     event = make_event(kind=kind, kl_only=False)
     set_rules(event, people_make_teams=False)
     client.force_login(make_person())
     url = reverse("register", args=[event.slug])
     page = main_words(client.get(url))
-    assert "The organisers have locked teams. You sign up on your own, and they put you in a team." in page and what_next in page
+    assert "The organisers have locked teams. You sign up on your own, and they put you in a team." in page
+    assert "You can cancel until they put you in a team." in page
     client.post(url, boxes("Rockets"))
     assert Registration.objects.get().is_confirmed and not Team.objects.exists()
 
@@ -238,22 +236,22 @@ def on_the_people_page(client, event, place, team):
     client.post(reverse("participants_ticked", args=[event.slug]), {"ids": [place.pk], "do": "team", "sure": 1, "team": team.pk})
 
 
-def by_their_page(client, event, place, team):
-    url = reverse("hackathon_manage_student_edit", args=[event.slug, place.pk])
-    fields = client.get(url).context["forms"][0].fields.items()
-    client.post(url, {**{f"d-{name}": field.initial or "" for name, field in fields}, "t-team": team.pk})
-
-
-def by_ticking(client, event, place, team):
-    client.post(reverse("hackathon_manage_students_bulk", args=[event.slug]), {"ids": [place.pk], "do": "team", "team": team.pk})
+def on_the_page_of_the_team(client, event, place, team):
+    page, member = lambda which: reverse("event_team_people", args=[event.slug, which.pk]), membership_of(place)
+    client.post(page(member.team), {"action": "remove", "chosen": member.pk})
+    client.post(page(team), {"action": "add", "chosen": place.pk})
 
 
 def by_a_sheet(client, event, place, team):
-    report = bring_in(event, "students", xlsx([["Name", "Email", "Team"], [place.person.full_name, place.person.email, team.name]]))
+    person = place.person
+    person.student_id = "2300000901"  # a sheet for a hackathon has to say it
+    person.save()
+    report = bring_in(event, "students", xlsx([["Name", "KL ID", "Team"], [person.full_name, person.student_id, team.name]]))
     assert report.problems == []
 
 
-@pytest.mark.parametrize(("kind", "move"), [("ideathon", on_the_people_page), ("ideathon", by_a_sheet), ("hackathon", by_their_page), ("hackathon", by_ticking)])
+@pytest.mark.parametrize("kind", ["ideathon", "hackathon"])
+@pytest.mark.parametrize("move", [on_the_people_page, on_the_page_of_the_team, by_a_sheet])
 def test_when_a_leader_moves_the_lead_stays_behind(client, make_event, admin_user, team_at, kind, move):
     event = make_event(kind=kind, teams=(1, 4))
     old, rockets = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar", "Meera Iyer")
@@ -271,23 +269,15 @@ def from_the_people_page(client, event, place):
     return client.post(reverse("participants_ticked", args=[event.slug]), {"ids": [place.pk], "do": "remove", "sure": 1}, follow=True)
 
 
-def by_the_remove_button(client, event, place):
-    return client.post(reverse("hackathon_manage_student_remove", args=[event.slug, place.pk]), follow=True)
-
-
-def by_ticking_them(client, event, place):
-    return client.post(reverse("hackathon_manage_students_bulk", args=[event.slug]), {"ids": [place.pk], "do": "remove"}, follow=True)
-
-
-@pytest.mark.parametrize(("kind", "remove"), [("ideathon", from_the_people_page), ("hackathon", by_the_remove_button), ("hackathon", by_ticking_them)])
-def test_whoever_was_here_keeps_their_place_and_their_team(client, make_event, admin_user, team_at, kind, remove):
+@pytest.mark.parametrize("kind", ["ideathon", "hackathon"])
+def test_whoever_was_here_keeps_their_place_and_their_team(client, make_event, admin_user, team_at, kind):
     event = make_event(kind=kind, teams=(1, 4))
     places, team = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar")
     tick_here(places["Ravi Kumar"], by=admin_user)
     client.force_login(admin_user)
-    said = " ".join(messages_after(remove(client, event, places["Ravi Kumar"])))
+    said = " ".join(messages_after(from_the_people_page(client, event, places["Ravi Kumar"])))
     assert "Ravi Kumar was marked as here, so they keep their place." in said
-    remove(client, event, places["Asha Rao"])
+    from_the_people_page(client, event, places["Asha Rao"])
     assert names(team) == ["Ravi Kumar"] and leader(team) == "Ravi Kumar"
     assert list(event.registrations.filter(status="confirmed")) == [places["Ravi Kumar"]]
 

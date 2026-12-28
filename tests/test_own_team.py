@@ -157,11 +157,11 @@ def test_the_page_is_for_people_with_a_place(client, ideathon, rockets, make_eve
     assert client.get(url).status_code == 404 and client.post(reverse("own_team_change", args=[ideathon.slug]), {"action": "leave"}).status_code == 404
     client.force_login(asha.person)
     assert client.post(reverse("own_team_change", args=[ideathon.slug]), {"action": "fly"}).status_code == 404
-    # A hackathon keeps its own page, and an old link to that one leads here.
+    # A hackathon had a page of its own for this, and emails that went out still lead to its address.
     hack = make_event(kind="hackathon", title="Hack")
     add_person(hack, asha.person, source=Source.IMPORT, by=None)
-    assert client.get(reverse("own_team", args=[hack.slug])).status_code == 404
-    assert client.get(reverse("my_hackathon", args=[ideathon.slug]))["Location"] == url
+    assert client.get(f"/me/hackathon/{hack.slug}/")["Location"] == reverse("own_team", args=[hack.slug])
+    assert "Hack" in client.get(reverse("own_team", args=[hack.slug])).content.decode()
     Event.objects.filter(pk=ideathon.pk).update(status="draft")
     assert client.get(url).status_code == 404
 

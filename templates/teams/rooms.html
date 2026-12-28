@@ -15,7 +15,7 @@ how many teams have none.{% endcomment %}
   <div class="tool-actions">
     {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=rooms">Upload an Excel sheet</a>{% endif %}
     {% if rooms %}<a class="btn btn-quiet" href="{% url 'event_who_goes_where' event.slug %}">Who goes where</a>{% endif %}
-    {% if rooms and can.see_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">Rooms by floor</a>{% endif %}
+    {% if rooms and can.see_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">Room by room</a>{% endif %}
   </div>
 </header>
 

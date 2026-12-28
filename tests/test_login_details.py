@@ -46,7 +46,7 @@ def sent_password(capture, client, *args, **kwargs):
 
 
 def test_send_to_everyone_then_only_the_remaining(client, hack, admin_user, django_capture_on_commit_callbacks):
-    a, b = faculty(hack, "A"), faculty(hack, "B")
+    a, _ = faculty(hack, "A"), faculty(hack, "B")
     client.force_login(admin_user)
     page = client.get(reverse("event_people", args=[hack.slug])).content.decode()
     assert url(hack, "faculty") in page and page.count("Email login</button>") == 2 and page.count("Login details: Not sent") == 2
@@ -133,7 +133,7 @@ def test_students_get_login_details_and_only_admins_send_them(client, hack, orga
     assert len(passwords) == 2
     from django.core import mail
 
-    assert "my_hackathon" not in mail.outbox[-1].body and f"/me/hackathon/{hack.slug}/" in mail.outbox[-1].body
+    assert reverse("own_team", args=[hack.slug]) in mail.outbox[-1].body
     assert client.get(url(hack, "students")).content.decode().count("Sent ") >= 2
 
 

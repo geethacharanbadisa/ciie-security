@@ -1,17 +1,29 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>By floor · {{ event.title }}</title>
-<style>body{font-family:system-ui,sans-serif;font-size:12px;margin:16px} h1{font-size:18px} h2{font-size:15px;margin-top:18px} table{width:100%;border-collapse:collapse;margin-bottom:10px} th,td{border:1px solid #999;padding:4px;text-align:left;vertical-align:top} @media print{.no-print{display:none}}</style></head>
-<body>
-<p class="no-print"><button onclick="window.print()">Print</button></p>
-<h1>{{ event.title }} · By floor{% if round %} · {{ round.name }}{% endif %}</h1>
-{% for key, rooms in floors %}
-  <h2>Floor {{ key.1 }} (block {{ key.0 }})</h2>
-  {% for r in rooms %}
-  <table>
-    <tr><th colspan="{% if can_progress %}5{% else %}4{% endif %}">{{ r.room.name }} · faculty: {% for f in r.faculty %}{{ f.faculty }}{% if f.attendance %} ({{ f.attendance.present|yesno:"present,absent" }}){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</th></tr>
-    <tr><th>Team</th><th>Members</th><th>Project</th><th>Attendance</th>{% if can_progress %}<th>Marking</th>{% endif %}</tr>
-    {% for t in r.teams %}<tr><td>{{ t.team.name }}</td><td>{{ t.members|join:", " }}</td><td>{{ t.team.project_title }}</td><td>{% if t.came %}{{ t.came.name }}: {{ t.came.here }} of {{ t.came.total }}{% else %}☐{% endif %}</td>{% if can_progress %}<td>{% for f, done in t.progress %}{{ f }}: {{ done|yesno:"done,pending" }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>{% endif %}</tr>{% endfor %}
-  </table>
-  {% endfor %}
+{% extends "base.html" %}
+{% comment %}The page Room by room (floors.html) on paper, with a box to tick for each team.{% endcomment %}
+{% block title %}Room by room · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center d-print-none mb-4">
+  <a class="back-link" href="{% querystring print=None %}">{% include "ui/icon.html" with name="arrow-left" %}Room by room</a>
+  <button class="btn btn-primary" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>
+</div>
+<span class="eyebrow d-block mb-1">Room by room{% if round %} · {{ round.name }}{% endif %}</span>
+<h1 class="heading-4 mb-1">{{ event.title }}</h1>
+<p class="caption-2 text-secondary">Printed {{ printed_at|date:"j M Y, g:i A" }}</p>
+{% for name, rooms in floors %}
+<h2 class="heading-5 mt-4">{{ name }}</h2>
+{% for seen in rooms %}
+<table class="table table-sm table-bordered door-list">
+  <caption class="caption-top"><strong>{{ seen.room.name }}</strong>{% if seen.judges %} · Judges: {% for judge, noted in seen.judges %}{{ judge }}{% if noted %} ({{ noted.present|yesno:"here,not here" }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</caption>
+  <thead><tr><th style="width:2rem">In</th><th>Team</th><th>People</th><th>{{ event.idea_word|capfirst }}</th><th>Attendance</th>{% if can_progress %}<th>Marks missing from</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for one in seen.teams %}
+    <tr><td></td><td>{% if one.team.number and not one.team.has_number_name %}{{ one.team.number }}. {% endif %}{{ one.team.name }}</td><td>{{ one.members|join:", " }}</td><td>{{ one.team.project_title }}</td><td>{% if one.came %}{{ one.came.name }}: {{ one.came.here }} of {{ one.came.total }}{% endif %}</td>{% if can_progress %}<td>{{ one.missing|join:", " }}</td>{% endif %}</tr>
+  {% empty %}<tr><td></td><td colspan="{% if can_progress %}5{% else %}4{% endif %}">No team sits here.</td></tr>{% endfor %}
+  </tbody>
+</table>
 {% endfor %}
-</body></html>
+{% endfor %}
+{% endblock %}

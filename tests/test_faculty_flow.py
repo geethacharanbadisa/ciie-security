@@ -76,23 +76,23 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
         ["Name", "Email", "Employee ID", "Department", "Phone"],
         ["Dr. Asha Judge", "asha.judge@kluniversity.in", "KLF1001", "CSE", "9000001001"],
     ]))
-    client.post(reverse("hackathon_manage_faculty_add", args=[event.slug]), {
-        "d-f_name": "Dr. Bala Judge", "d-f_email": "bala.judge@kluniversity.in", "d-f_employee_id": "KLF1002", "a-is_active": "on",
+    client.post(reverse("event_people_add", args=[event.slug]), {
+        "job": "judge", "kind": "faculty", "name": "Dr. Bala Judge", "email": "bala.judge@kluniversity.in", "id_number": "KLF1002",
     })
     asha, bala = (event.jobs.judges().get(person__email=e) for e in ("asha.judge@kluniversity.in", "bala.judge@kluniversity.in"))
     assert asha.person.employee_id == "KLF1001" and bala.person.employee_id == "KLF1002"
     page = client.post(reverse("rubric_import", args=[event.slug]),
                        {"action": "preview", "file": SAMPLE.open("rb")}).content.decode()
-    assert "Import the rubric" in page
+    assert "Bring it in" in page and "Sample round one" in page
     client.post(reverse("rubric_import", args=[event.slug]),
                 {"action": "import", "content": SAMPLE.read_text(), "confirm": "1"})
     round1, round2, round3 = Round.objects.filter(event=event)
     assert round1.name == "Sample round one" and not round1.is_open()
-    client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "open"]))
+    client.post(reverse("event_round_do", args=[event.slug, round1.pk, "open"]))
     round1.refresh_from_db()
     assert round1.is_open() and not round2.is_open()
 
-    # 2. Teams by team number, with rooms; faculty allocated to rooms (and so to teams).
+    # 2. Teams by team number, with rooms; each judge gets a team.
     run_import(client, event, "students", xlsx([
         ["Id", "Name", "Team No", "Name of the Team", "Title of the Project", "Category", "Room"],
         [2500040001.0, "Student One", 1, "Rockets", "Sample bins", "Green", "L502"],
@@ -102,9 +102,8 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     ]))
     rockets, team2 = Team.objects.get(event=event, number="1"), Team.objects.get(event=event, number="2")
     assert rockets.name == "Rockets" and team2.name == "Team 2" and rockets.room.name == "L502"
-    l502, l503 = Room.objects.get(event=event, name="L502"), Room.objects.get(event=event, name="L503")
-    for faculty, room in ((asha, l502), (bala, l503)):
-        client.post(reverse("hackathon_allocate", args=[event.slug]), {"round": round1.pk, "faculty": faculty.pk, "room": room.pk})
+    for judge, team in ((asha, rockets), (bala, team2)):
+        client.post(reverse("event_judge", args=[event.slug, judge.pk]) + f"?round={round1.pk}", {"teams": [team.pk]})
     assert list(asha.assignments.values_list("team__name", flat=True)) == ["Rockets"]
     assert list(bala.assignments.values_list("team__name", flat=True)) == ["Team 2"]
 
@@ -124,7 +123,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     url = reverse("judge_sheet", args=[assignment.pk])
     sheet = client.get(url).content.decode()
     for text in ("Sample guidance for judges", "Sample strong A", "Sample weak B", "Sample focus one", "Sample question one?",
-                 *PROMPTS, "Sample flag one.", "Student self-score (out of 20)", "Sample meaning for the top band", "data-band"):
+                 *PROMPTS, "Sample flag one.", "The marks that the team would give itself (out of 20)", "Sample meaning for the top band", "data-band"):
         assert text in sheet, text
     assert '<script id="bands" type="application/json">[{' in sheet.split("</title>", 1)[1] and "js/stars.js" in sheet
     assert "Sample: keep going" not in sheet  # recommendations are only for the final round
@@ -152,14 +151,14 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
 
     # 5. The admin sees the marks, advances teams and downloads the final Excel with the marks in it.
     client.force_login(admin_user)
-    marks_page = client.get(reverse("hackathon_marks", args=[event.slug])).content.decode()
+    marks_page = client.get(reverse("event_marks", args=[event.slug]), {"round": round1.pk}).content.decode()
     assert "Dr. Asha Judge" in marks_page and "Rockets" in marks_page
     assert not rubric.eliminating(event)  # by default every team goes through; this hackathon eliminates
     RubricSettings.objects.update_or_create(event=event, defaults={"eliminate_teams": True})
-    advance_url = reverse("hackathon_advance", args=[event.slug, round1.pk])
+    advance_url = reverse("event_who_goes_on", args=[event.slug, round1.pk])
     advance_page = client.get(advance_url).content.decode()
     assert "Rockets" in advance_page and "Team 2" in advance_page
-    client.post(advance_url, {"confirm": "1", "advance": [rockets.pk]})
+    client.post(advance_url, {"advance": [rockets.pk]})
     assert RoundOutcome.objects.get(round=round1, team=rockets).advanced
     assert not RoundOutcome.objects.get(round=round1, team=team2).advanced
     response = client.get(reverse("event_export", args=[event.slug, "marks"]))
@@ -167,8 +166,8 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     final = rows_of(response.content, "Final")
     header = final[0]
     by_team = {r[header.index("Team")]: r for r in final[1:]}
-    assert by_team["Rockets"][header.index("Round 1 (out of 100)")] == 80
-    assert by_team["Team 2"][header.index("Round 1 (out of 100)")] == 48
+    assert by_team["Rockets"][header.index("Sample round one (out of 100)")] == 80
+    assert by_team["Team 2"][header.index("Sample round one (out of 100)")] == 48
     assert by_team["Rockets"][header.index("Rank")] == 1 and by_team["Rockets"][header.index("Team no")] == "1"
     assert by_team["Rockets"][header.index("Red flags")] == 0  # the draft's flag was unticked before submitting
 
@@ -230,8 +229,8 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
     response = first_sign_in(client, "2500059999@kluniversity.in", password)
     assert response["Location"] == reverse("my_events")
     home = client.get(reverse("my_events")).content.decode()
-    assert reverse("judge_teams", args=[event.slug]) in home and reverse("my_hackathon", args=[event.slug]) in home
-    assert client.get(reverse("my_hackathon", args=[event.slug])).status_code == 200
+    assert reverse("judge_teams", args=[event.slug]) in home and reverse("own_team", args=[event.slug]) in home
+    assert client.get(reverse("own_team", args=[event.slug])).status_code == 200
     judge_page = client.get(reverse("judge_teams", args=[event.slug])).content.decode()
     assert "Team 1" in judge_page and "Team 2" not in judge_page
     assignment = role.assignments.get()
@@ -248,10 +247,10 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     give_room(round1, b, ready["rooms"][1])
     client.force_login(a.person)
     slug = event.slug
-    for name, args in (("hackathon_dashboard", [slug]), ("hackathon_marks", [slug]), ("hackathon_manage_teams", [slug]),
-                       ("hackathon_manage_faculty", [slug]), ("rubric_settings", [slug]),
+    for name, args in (("event_home", [slug]), ("event_marks", [slug]), ("event_teams", [slug]),
+                       ("event_people", [slug]), ("rubric_settings", [slug]),
                        ("rubric_download", [slug]), ("upload_start", [slug]),
-                       ("hackathon_advance", [slug, round1.pk]), ("event_export", [slug, "marks"]),
+                       ("event_who_goes_on", [slug, round1.pk]), ("event_export", [slug, "marks"]),
                        ("event_login_details", [slug, "faculty"]), ("faculty_requests", [])):
         assert client.get(reverse(name, args=args)).status_code == 403, name
     assert client.get("/admin/").status_code in (302, 403)

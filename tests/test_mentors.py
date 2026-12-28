@@ -12,13 +12,12 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import give_job
 from events.models import Event
-from hackathon import services
 from home.cards import cards_for
 from judging.models import Assignment, Criterion, Round, Score
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from teams.services import set_mentor
-from tests.excel import bring_in, xlsx
+from tests.excel import bring_in, rows_of, xlsx
 from tests.test_people_page import Page, refused
 
 Job = EventJob.Job
@@ -51,9 +50,8 @@ def mentors(event) -> set:
 
 
 def team_form(client, team, **changes):
-    fields = {"name": team.name, "number": team.number, "project_title": "", "project_description": "", "category": "", "room": "",
-              "mentor": "", "mentor_name": "", **changes}
-    return client.post(reverse("hackathon_manage_team_edit", args=[team.event.slug, team.pk]), fields)
+    fields = {"name": team.name, "number": team.number, "room": "", "mentor": "", "mentor_name": "", **changes}
+    return client.post(reverse("event_team_details", args=[team.event.slug, team.pk]), fields)
 
 
 # --- Naming a team's mentor -----------------------------------------------------------------------
@@ -65,7 +63,7 @@ def test_choosing_a_teams_mentor_gives_them_the_job(client, page, hack, teacher,
     for person in (bala, asha):
         give_job(hack, person, Job.JUDGE)
     team = Team.objects.create(event=hack, name="Rocket")
-    form = client.get(reverse("hackathon_manage_team_edit", args=[hack.slug, team.pk])).context["forms"][0]
+    form = client.get(reverse("event_team_details", args=[hack.slug, team.pk])).context["form"]
     assert [person.full_name for person in form.fields["mentor"].queryset] == ["Dr. Asha", "Dr. Bala"]  # judges and mentors, each once
     assert refused(team_form(client, team, mentor=stranger.pk), "Select a valid choice.")
 
@@ -136,9 +134,9 @@ def test_only_faculty_members_mentor_and_only_at_a_hackathon(client, page, hack,
     assert not student.is_faculty and not hack.jobs.exists()
     page.add(kind="faculty", name="Dr. New", id_number="EMP601", job="mentor")
     assert mentors(hack) == {"Dr. New"} and "No teams yet" in page.html()
-    # There are no switches or rooms to choose.
-    row = hack.jobs.mentors().get()
-    assert client.get(page.url("event_job", row.pk)).status_code == 404 and f'href="{page.url("event_job", row.pk)}"' not in page.html()
+    # There are no switches or rooms to choose: their page only says who they are.
+    theirs = client.get(page.url("event_job", hack.jobs.mentors().get().pk))
+    assert not theirs.context["form"].fields and ("Employee ID", "EMP601") in theirs.context["details"]
     talk = Page(client, make_event(title="Talk"))
     assert "Mentor" not in talk.html(q="EMP201") and talk.give(asha, "mentor").status_code == 403
 
@@ -150,11 +148,11 @@ def test_organisers_who_add_faculty_make_mentors(client, page, hack, make_person
     assert "Make mentor" not in page.html(q="EMP201") and page.give(asha, "mentor").status_code == 403
     row.parts = ["add_judges"]
     row.save()
-    assert ">Who does what</a>" in client.get(reverse("hackathon_dashboard", args=[hack.slug])).content.decode()
+    assert page.url("event_people") in client.get(reverse("event_home", args=[hack.slug])).content.decode()
     html = page.html(q="EMP201")
     assert "Make mentor" in html and "Make volunteer" not in html
     form = client.get(page.url("event_people_add")).context["form"]
-    assert "job" not in form.fields and form["kind"].value() == "faculty"  # it can only be a mentor, so only faculty
+    assert [value for value, _ in form.fields["job"].choices] == ["judge", "mentor"] and form["kind"].value() == "faculty"
     page.give(asha, "mentor")
     assert hack.jobs.mentors().get().given_by == organiser
 
@@ -188,11 +186,11 @@ def test_mentors_get_login_details_like_everyone_else_with_a_job(client, page, h
     asha, bala = teacher("Dr. Asha", "EMP201"), teacher("Dr. Bala", "EMP202")
     for person, job in ((asha, Job.JUDGE), (asha, Job.MENTOR), (bala, Job.MENTOR)):
         give_job(hack, person, job)
-    assert page.html().count(">Email login</button>") == 2
-    details = client.get(page.url("event_login_details", "people")).content.decode()
+    assert page.html().count(">Email login</button>") == 3  # next to each job
+    details = client.get(page.url("event_login_details", "faculty")).content.decode()
     assert "Dr. Asha" in details and "Dr. Bala" in details
-    issued = services.issue_credentials(hack, timezone.now() + datetime.timedelta(days=1), by=admin_user)
-    assert [(person.full_name, jobs) for person, jobs, _ in issued] == [("Dr. Asha", "Faculty, Mentor"), ("Dr. Bala", "Mentor")]
+    file = client.post(page.url("event_login_details", "faculty"), {"file": "all"})
+    assert [row[0] for row in rows_of(file.content, "Logins")[1:]] == ["Dr. Asha", "Dr. Bala"]  # each once, whatever they do here
 
 
 # --- What a mentor sees ---------------------------------------------------------------------------
@@ -219,7 +217,7 @@ def judged(hack, make_person, teacher):
 
 
 def test_a_mentor_sees_their_own_teams_and_never_marks(client, hack, judged, make_person):
-    url = reverse("hackathon_mentor_event", args=[hack.slug])
+    url = reverse("mentor_teams", args=[hack.slug])
     assert "/signin/" in client.get(url)["Location"]
     client.force_login(judged["Rocket"])
     html = client.get(url).content.decode()
@@ -232,7 +230,7 @@ def test_a_mentor_sees_their_own_teams_and_never_marks(client, hack, judged, mak
         client.force_login(person)
         assert client.get(url).status_code == 404
     client.force_login(judged["Rocket"])
-    for name in ("hackathon_dashboard", "hackathon_manage_teams", "hackathon_marks", "event_people"):
+    for name in ("event_home", "event_teams", "event_marks", "event_people"):
         assert client.get(reverse(name, args=[hack.slug])).status_code == 403
 
 
@@ -249,7 +247,7 @@ def test_my_events_has_a_card_for_a_mentors_teams(client, hack, judged, teacher)
     give_job(hack, waiting, Job.MENTOR)
     assert cards_for(waiting)[0].note == "The organisers still have to give you teams."
     client.force_login(waiting)
-    assert "No teams yet" in client.get(reverse("hackathon_mentor_event", args=[hack.slug])).content.decode()
+    assert "No teams yet" in client.get(reverse("mentor_teams", args=[hack.slug])).content.decode()
     # Afterwards the teams are something to look back at, when there were any.
     Event.objects.filter(pk=hack.pk).update(starts_at=timezone.now() - datetime.timedelta(days=2), ends_at=timezone.now() - datetime.timedelta(days=1))
     assert cards_for(mentor)[0].over and cards_for(waiting) == []

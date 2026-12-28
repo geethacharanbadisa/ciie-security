@@ -1,23 +1,21 @@
-"""The pages that only a hackathon has: its rooms floor by floor, and what its students and mentors see of their own. The rest are
-the pages of every event, and the addresses that a hackathon had for them before lead there."""
+"""The rooms of a hackathon, floor by floor. The rest are the pages of every event, and the addresses that a hackathon had for them
+before lead there."""
 
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import floor_views, own_views
+from . import floor_views
 
 urlpatterns = [
-    # The rooms on the day
     path("manage/<slug:slug>/hackathon/floors/", floor_views.by_floor, name="hackathon_floors"),
     path("manage/<slug:slug>/hackathon/floors/excel/", floor_views.by_floor_export, name="hackathon_floors_export"),
     path("manage/<slug:slug>/hackathon/attendance/mark/", floor_views.attendance_mark, name="hackathon_attendance_mark"),
     path("manage/<slug:slug>/hackathon/attendance/<int:pk>/undo/", floor_views.attendance_undo, name="hackathon_attendance_undo"),
     path("manage/<slug:slug>/hackathon/attendance/excel/", floor_views.attendance_export, name="hackathon_attendance_export"),
     path("volunteer/<slug:slug>/", floor_views.volunteer_today, name="hackathon_volunteer_today"),
-    # What someone sees of their own
-    path("me/hackathon/<slug:slug>/", own_views.my_hackathon, name="my_hackathon"),
-    path("me/hackathon/<slug:slug>/team/", own_views.my_team, name="my_team"),
-    path("mentor/<slug:slug>/", own_views.mentor_event, name="hackathon_mentor_event"),
+    # The page of someone's own team, as emails that went out call it.
+    path("me/hackathon/<slug:slug>/", RedirectView.as_view(pattern_name="own_team")),
+    path("me/hackathon/<slug:slug>/team/", RedirectView.as_view(pattern_name="own_team")),
 ]
 
 MOVED = {  # {an address that a page had before: the page that every event has now}

@@ -319,7 +319,7 @@ def test_a_classroom_goes_with_its_links_unless_attendance_was_taken_there(clien
         make(hack, admin_user, room)
     services.note(AttendanceList.objects.get(room=l502), regs["Asha"], True, by=admin_user, how=How.LINK)
     client.force_login(admin_user)
-    remove = lambda room: client.post(reverse("hackathon_manage_room_delete", args=[event.slug, room.pk]))  # noqa: E731
+    remove = lambda room: client.post(reverse("event_room_delete", args=[event.slug, room.pk]))  # noqa: E731
     assert "Attendance was taken in L502, so the room stays." in said(remove(l502))
     assert Room.objects.filter(pk=l502.pk).exists() and AttendanceList.objects.filter(room=l502).exists()
     remove(l503)
@@ -402,18 +402,13 @@ def test_the_addresses_from_before_lead_to_these_pages(client, hack, admin_user,
         assert response.redirect_chain == [(new, 302)] and response.status_code == 200
 
 
-def test_the_overview_shows_every_section_and_the_attendance_button(client, hack, admin_user, organiser):
-    event = hack["event"]
+def test_the_page_of_a_hackathon_leads_to_the_attendance_of_its_classrooms(client, hack, admin_user, organiser):
+    home, url = reverse("event_home", args=[hack["event"].slug]), reverse("classroom_lists", args=[hack["event"].slug])
     client.force_login(admin_user)
-    page = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    url = reverse("classroom_lists", args=[event.slug])
-    assert 'data-testid="attendance-button"' in page and f'href="{url}">Attendance</a>' in page
-    for name in ("hackathon_manage_students", "hackathon_manage_teams", "hackathon_manage_allocations"):
-        assert reverse(name, args=[event.slug]) in page
-    give_job(event, organiser, "organiser")
+    assert f'href="{url}">Attendance</a>' in client.get(home).content.decode()
+    give_job(hack["event"], organiser, "organiser")
     client.force_login(organiser)
-    page = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    assert url not in page  # admins only
+    assert url not in client.get(home).content.decode()  # admins only
 
 
 def test_a_volunteer_with_no_rooms_can_use_any_link_given_to_them(client, hack, admin_user):

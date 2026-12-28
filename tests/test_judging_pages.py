@@ -701,7 +701,7 @@ def test_a_team_sees_its_marks_when_they_are_shown(client, ideathon, judge_at, m
     client.force_login(student)
     my_team = lambda: client.get(reverse("own_team", args=[ideathon.slug])).content.decode()  # noqa: E731
     page = my_team()
-    assert "<title>My team" in page and "My hackathon" not in page and "Room" not in page and "Mentor" not in page
+    assert "<title>My team" in page and "Room" not in page and "Mentor" not in page
     assert "The judges have marked your team." in page and "round-marks" not in page and "Prof. Secret" not in page
     show_marks(round_)
     page = my_team()

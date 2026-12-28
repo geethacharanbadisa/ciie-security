@@ -175,7 +175,7 @@ class Ideas(Letter):
         """What this team still has to do, and can do now."""
         left = ["pick a problem"] if self.work.can_pick and not team.problem_id else []
         if self.work.can_send and not team.has_idea:
-            left.append("send in a project" if self.event.is_hackathon else "send in an idea")
+            left.append(f"send in {self.event.an_idea}")
         return left
 
     def is_for_now(self):
@@ -191,7 +191,7 @@ class Ideas(Letter):
         return f"{counted(n, 'team still has', 'teams still have')} to {' or '.join(words)}."
 
     def subject(self, to):
-        what = "to pick a problem" if self.left_for(to.about) == ["pick a problem"] else "your project" if self.event.is_hackathon else "your idea"
+        what = "to pick a problem" if self.left_for(to.about) == ["pick a problem"] else f"your {self.event.idea_word}"
         return f"Don't forget {what}: {self.event.title}"
 
     def parts(self, to):
@@ -291,7 +291,7 @@ class DayBefore(Letter):
         first, facts = f"{self.event.title} is on {day(self.event.starts_at)}.", when_and_where(self.event)
         if to.place is None:
             return [f"{first} Thank you for helping!", Facts(facts + to.about), Button("My events", way_in(to.person, reverse("my_events")))]
-        can_leave = not self.event.is_hackathon and not why_they_stay(to.place)
+        can_leave = not why_they_stay(to.place)
         return [f"{first} See you there!", Facts(facts + self._team(to.place) + to.about), *their_questions(to.place), *own_page(to.place),
                 f"Can't come? Then please {'give your place back on the website' if can_leave else 'tell the organisers'}."]
 

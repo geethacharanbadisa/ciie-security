@@ -26,4 +26,5 @@ urlpatterns = [
     path("e/<slug:slug>/my-team/change/", views.change_own_team, name="own_team_change"),
     path("e/<slug:slug>/my-team/problem/", views.own_problem, name="own_problem"),
     path("e/<slug:slug>/my-team/idea/", views.own_idea, name="own_idea"),
+    path("mentor/<slug:slug>/", views.mentor_teams, name="mentor_teams"),
 ]

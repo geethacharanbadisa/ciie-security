@@ -1,30 +1,96 @@
 {% extends "base.html" %}
-{% block title %}By floor · {{ event.title }}{% endblock %}
+{% load ui %}{% comment %}What happens in the rooms of an event, floor by floor, or for a volunteer in theirs. floors, without_a_room: from hackathon/by_floor.py;
+every_floor: [(its name, its block, its floor, whether only this one shows)]; open_links: where they can take attendance now.{% endcomment %}
+{% block title %}{% if mine %}Your rooms{% else %}Room by room{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-{% if is_organiser %}{% include "home/_back.html" %}{% endif %}
+<div class="page-mid">
+{% if is_organiser %}{% include "home/_back.html" %}{% else %}<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>{% endif %}
 <header class="tool-head">
-  <div><span class="eyebrow">{{ event.title }}{% if mine %} · Volunteering{% endif %}</span><h1 class="heading-3">{% if mine %}Your rooms{% else %}By floor{% endif %}</h1>
-  <p>{% if mine %}The rooms you look after, round by round: their teams and members, the faculty judging there{% else %}Rooms floor by floor: their faculty, teams{% endif %}{% if can_faculty_att %}, attendance{% endif %}{% if can_progress %} and which marks are submitted (done or pending){% endif %}.{% if mine %} You never see marks or other rooms.{% endif %}</p></div>
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">{% if mine %}Your rooms{% else %}Room by room{% endif %}</h1>
+    <p>Who is in {% if mine %}the rooms that you look after{% else %}each room{% endif %}{% if can_progress %}, and whose marks are in. The marks themselves never show here{% endif %}.</p>
+  </div>
+  {% if floors %}
+  <div class="tool-actions">
+    <a class="btn btn-quiet" href="{% querystring print=1 %}" target="_blank">{% include "ui/icon.html" with name="printer" %}Print</a>
+    {% if can_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors_export' event.slug %}{% querystring %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+  </div>
+  {% endif %}
 </header>
 {% if open_links %}
-<section class="panel mb-4" data-testid="open-sessions">
-  <h2 class="panel-title">{% include "ui/icon.html" with name="clock" %}Take attendance now</h2>
-  <div class="d-flex flex-wrap gap-2">{% for on in open_links %}<a class="btn btn-primary" href="{{ on.get_absolute_url }}">{{ on.room.name }} · {{ on.name }} <span class="caption-2">until {{ on.closes_at|date:"g:i A" }}</span></a>{% endfor %}</div>
+<section class="next-step mb-4" data-testid="open-sessions">
+  <div><h2 class="heading-5">Take attendance now</h2><p>Tap a room and tick who is there.</p></div>
+  <div class="d-flex flex-wrap gap-2">{% for on in open_links %}<a class="btn btn-primary" href="{{ on.get_absolute_url }}">{{ on.room.name }}: {{ on.name }}, until {{ on.closes_at|date:"g:i A" }}</a>{% endfor %}</div>
 </section>
 {% endif %}
-{% if not has_rooms %}
-<div class="empty-state" data-testid="no-rooms"><h2 class="heading-5">No rooms assigned to you yet</h2><p>The organisers assign each volunteer their rooms. Check back soon.</p></div>
-{% else %}
-<form method="get" class="d-flex flex-wrap gap-2 mb-4">
-  {% if not mine %}<select name="floor" class="form-select form-select-lg" style="max-width:12rem" aria-label="Floor" onchange="this.form.submit()"><option value="">All floors</option>{% for f in floor_choices %}<option value="{{ f }}"{% if f == floor %} selected{% endif %}>Floor {{ f }}</option>{% endfor %}</select>
-  <select name="block" class="form-select form-select-lg" style="max-width:12rem" aria-label="Block" onchange="this.form.submit()"><option value="">All blocks</option>{% for b in blocks %}<option value="{{ b }}"{% if b == block %} selected{% endif %}>Block {{ b }}</option>{% endfor %}</select>{% endif %}
-  <select name="round" class="form-select form-select-lg" style="max-width:16rem" aria-label="Round" onchange="this.form.submit()">{% for r in rounds %}<option value="{{ r.pk }}"{% if r.pk == round.pk %} selected{% endif %}>{{ r.name }}</option>{% endfor %}</select>
-  <a class="btn btn-quiet btn-lg" href="?{{ request.GET.urlencode }}&print=1" target="_blank">{% include "ui/icon.html" with name="printer" %}Print</a>
-  {% if can_floors %}<a class="btn btn-quiet btn-lg" href="{% url 'hackathon_floors_export' event.slug %}?{{ request.GET.urlencode }}">{% include "ui/icon.html" with name="download" %}Excel</a>{% endif %}
-  {% if can_faculty_att %}<a class="btn btn-quiet btn-lg" href="{% url 'hackathon_attendance_export' event.slug %}">{% include "ui/icon.html" with name="download" %}Faculty attendance (Excel)</a>{% endif %}
-</form>
-{% include "hackathon/_floor_rooms.html" %}
-{% if unroomed and not floor and not block %}<section class="panel"><h2 class="panel-title">Teams without a room</h2><p class="mb-0">{% for t in unroomed %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></section>{% endif %}
+{% if floors %}
+{% include "judging/_round_tabs.html" %}
+{% if every_floor|length > 1 %}
+<nav class="list-tabs" aria-label="Which floor"><a class="btn btn-sm {% if chosen %}btn-quiet{% else %}btn-ink{% endif %}" href="{% querystring block=None floor=None %}"{% if not chosen %} aria-current="page"{% endif %}>All floors</a>{% for name, block, floor, is_shown in every_floor %}<a class="btn btn-sm {% if is_shown %}btn-ink{% else %}btn-quiet{% endif %}" href="{% querystring block=block floor=floor %}"{% if is_shown %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}</nav>
 {% endif %}
+{% for name, rooms in floors %}
+<section class="mb-5">
+  <h2 class="heading-5 mb-3">{{ name }}</h2>
+  {% for seen in rooms %}
+  <section class="panel mb-3" data-testid="room">
+    <div class="side-by-side mb-2">
+      <h3 class="heading-6 mb-0">{{ seen.room.name }} <span class="caption-2 text-secondary">{{ seen.teams|length }}{% if seen.room.capacity %} of {{ seen.room.capacity }}{% endif %} team{{ seen.teams|length|pluralize }}</span></h3>
+      {% if can_progress and seen.sheets %}<span class="tag{% if not seen.missing %} tag-green{% endif %}">{% if seen.missing %}{{ seen.missing }} of {{ seen.sheets }} marks missing{% else %}All marks are in{% endif %}</span>{% endif %}
+    </div>
+    {% if seen.judges %}
+    <ul class="reg-list mb-3" aria-label="Judges">
+      {% for judge, noted in seen.judges %}
+      <li class="reg-row" data-testid="judge">
+        <div class="person"><span class="r-title">{{ judge }}</span> <span class="tag{% if noted.present %} tag-green{% elif noted %} tag-red{% endif %}">{% if noted.present %}Here{% elif noted %}Not here{% else %}Judge{% endif %}</span></div>
+        {% if can_note_judges %}
+        <div class="person-actions">
+          <form method="post" action="{% url 'hackathon_attendance_mark' event.slug %}">{% csrf_token %}<input type="hidden" name="round" value="{{ round.pk }}"><input type="hidden" name="faculty" value="{{ judge.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+            {% if not noted.present %}<button class="btn btn-quiet btn-sm" type="submit" name="present" value="1" aria-label="{{ judge }} is here">Here</button>{% endif %}
+            {% if not noted or noted.present %}<button class="btn btn-quiet btn-sm" type="submit" name="present" value="0" aria-label="{{ judge }} is not here">Not here</button>{% endif %}
+          </form>
+          {% if noted %}
+          <details><summary class="btn btn-link btn-sm p-0">Undo</summary>
+            <form class="box-and-button" method="post" action="{% url 'hackathon_attendance_undo' event.slug noted.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input class="form-control form-control-sm" name="reason" placeholder="Why?" aria-label="Why undo it" required><button class="btn btn-quiet btn-sm" type="submit">Undo</button></form>
+          </details>
+          {% endif %}
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <ul class="reg-list" aria-label="Teams">
+      {% for one in seen.teams %}
+      <li class="reg-row" data-testid="team">
+        <div class="person">
+          <span class="r-title">{% if one.team.number and not one.team.has_number_name %}{{ one.team.number }}. {% endif %}{{ one.team.name }}</span>
+          <div class="caption-2 text-secondary">{{ one.members|join:", "|default:"Nobody is in it yet" }}</div>
+          {% if can_progress and one.missing %}<div class="caption-2">Marks missing from {{ one.missing|join:", " }}</div>{% endif %}
+        </div>
+        {% if one.came or can_progress and one.sheets and not one.missing %}
+        <div class="d-flex flex-wrap gap-1">
+          {% if one.came %}<span class="tag{% if one.came.here == one.came.total %} tag-green{% elif one.came.here %} tag-amber{% else %} tag-red{% endif %}">{{ one.came.name }}: {{ one.came.here }} of {{ one.came.total }} here</span>{% endif %}
+          {% if can_progress and one.sheets and not one.missing %}<span class="tag tag-green">Marks are in</span>{% endif %}
+        </div>
+        {% endif %}
+      </li>
+      {% empty %}<li class="text-secondary">No team sits here{% if rounds|length > 1 %} in this round{% endif %}.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</section>
+{% endfor %}
+{% if without_a_room %}<section class="panel mb-4"><h2 class="panel-title">Teams without a room</h2><p class="mb-0">{% for team in without_a_room %}{{ team.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p></section>{% endif %}
+{% if can_note_judges %}<div class="link-row"><a href="{% url 'hackathon_attendance_export' event.slug %}">Which judges were here (Excel)</a></div>{% endif %}
+{% else %}
+<div class="empty-state"{% if mine %} data-testid="no-rooms"{% endif %}>
+  <div class="empty-icon">{% include "ui/icon.html" with name="door" %}</div>
+  <h2 class="heading-5">{% if mine %}You have no rooms yet{% else %}No rooms yet{% endif %}</h2>
+  <p>{% if mine %}The organisers still have to give you the rooms that you look after. They show up here as soon as that is done.{% else %}They show up here once you have made them.{% endif %}</p>
+  {% if is_organiser %}<a class="btn btn-primary" href="{% url 'event_rooms' event.slug %}">Make the rooms</a>{% endif %}
+</div>
+{% endif %}
+</div>
 {% endblock %}

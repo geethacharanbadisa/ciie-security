@@ -54,7 +54,7 @@ def test_nobody_to_send_a_letter_to(make_person):
 
 @pytest.mark.parametrize(("kind", "says"), [
     ("session", None), ("ideathon", None), ("pitching", None),
-    ("hackathon", ["/me/hackathon/rust-and-go/", "your team, your room", "There's no pass"]), ("normal", ["/pass/", "Your pass code: "]),
+    ("hackathon", ["/e/rust-and-go/my-team/", "your team, your room", "There's no pass"]), ("normal", ["/pass/", "Your pass code: "]),
 ])
 def test_signing_up_is_only_emailed_where_there_is_something_to_keep(make_event, make_person, kind, says):
     """A pass, or the page that shows the room later. Everywhere else the website says it right away."""

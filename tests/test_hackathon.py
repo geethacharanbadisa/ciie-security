@@ -525,7 +525,7 @@ def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
     assert not who_changes_floors(event) and not_theirs_any_more(event) == []
 
 
-# --- Students: My hackathon --------------------------------------------------------
+# --- Students: the page of their own team ------------------------------------------
 
 
 def _student(team):
@@ -541,31 +541,31 @@ def test_student_page_shows_own_team_and_nothing_of_other_teams(client, setup):
     alpha.mentor_name = "Prof. Outside"
     alpha.save()
     client.force_login(_student(alpha))
-    page = client.get(reverse("my_hackathon", args=[event.slug]))
+    page = client.get(reverse("own_team", args=[event.slug]))
     assert page.status_code == 200
     body = page.content
     assert b"Alpha project" in body and b"Alpha student" in body and b"R1" in body
-    assert b"Prof. Outside" not in body  # the mentor isn't shown to students
+    assert b"Prof. Outside" in body  # they know who guides them, but not who judges them
     assert b"Round 1" in body and b"Round 2" in body
     for other in (b"Beta", b"Gamma", b"Gamma secret plan", b"Beta student"):
         assert other not in body
     # It's linked from My events.
-    assert reverse("my_hackathon", args=[event.slug]).encode() in client.get(reverse("my_events")).content
+    assert reverse("own_team", args=[event.slug]).encode() in client.get(reverse("my_events")).content
 
 
 def test_student_page_needs_your_own_confirmed_hackathon_registration(client, setup, event, make_person):
     hack = setup["event"]
     outsider = make_person()
     client.force_login(outsider)
-    assert client.get(reverse("my_hackathon", args=[hack.slug])).status_code == 404
-    register(event=event, person=outsider)  # a normal event: no hackathon page
-    assert client.get(reverse("my_hackathon", args=[event.slug])).status_code == 404
+    assert client.get(reverse("own_team", args=[hack.slug])).status_code == 404
+    register(event=event, person=outsider)  # an event without teams has no such page
+    assert client.get(reverse("own_team", args=[event.slug])).status_code == 404
     reg, _ = register(event=hack, person=outsider)
-    page = client.get(reverse("my_hackathon", args=[hack.slug]))
+    page = client.get(reverse("own_team", args=[hack.slug]))
     assert b"You're not in a team yet" in page.content
     reg.status = Registration.Status.CANCELLED
     reg.save()
-    assert client.get(reverse("my_hackathon", args=[hack.slug])).status_code == 404
+    assert client.get(reverse("own_team", args=[hack.slug])).status_code == 404
 
 
 def test_students_never_see_their_jury_or_any_faculty_name(client, setup):
@@ -576,7 +576,7 @@ def test_students_never_see_their_jury_or_any_faculty_name(client, setup):
     give_room(round1, a, r1)
     give_room(round1, b, r2)
     client.force_login(_student(setup["teams"]["Alpha"]))
-    body = client.get(reverse("my_hackathon", args=[event.slug])).content
+    body = client.get(reverse("own_team", args=[event.slug])).content
     assert b"Round 1" in body and b"Dr. A" not in body and b"Dr. B" not in body
 
 
@@ -595,20 +595,20 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     gamma = Assignment.objects.get(team__name="Gamma")
     typed_marks(gamma, {idea: 3.25, demo: 4.75}, "", submit=True)
     client.force_login(_student(setup["teams"]["Alpha"]))
-    url = reverse("my_hackathon", args=[event.slug])
+    url = reverse("own_team", args=[event.slug])
     hidden = client.get(url).content
-    assert b'data-testid="round-marks"' not in hidden and b"20.5" not in hidden and b"release them" in hidden
+    assert b'data-testid="round-marks"' not in hidden and b"20.5" not in hidden and b"once the organisers show them" in hidden
 
     client.force_login(admin_user)
     client.post(reverse("event_round_do", args=[event.slug, round1.pk, "publish"]))
     client.force_login(_student(setup["teams"]["Alpha"]))
     response = client.get(url)
     body = response.content
-    assert b"Your marks" in body and b"20.5 / 30" in body and b"7 / 10" in body and b"Average of 2 judges" in body
+    assert b"Together" in body and b"20.5 / 30" in body and b"7 / 10" in body and b"the average of 2 judges" in body
     # Only Alpha's own marks: the context holds Alpha's averages, and the marks blocks show nothing of Beta's or Gamma's.
     marks = [r["marks"] for r in response.context["rounds"] if r["marks"]]
     assert len(marks) == 1 and marks[0]["total"] == Decimal("20.5") and marks[0]["judges"] == 2
-    blocks = " ".join(re.findall(r'data-testid="round-marks".*?</table>', body.decode(), re.S))
+    blocks = " ".join(re.findall(r'data-testid="round-marks".*?</ul>', body.decode(), re.S))
     assert blocks
     for other in ("9.75", "19.25", "29", "3.25", "4.75"):
         assert other not in blocks  # Beta's (29) and Gamma's (8) marks never show
@@ -619,7 +619,7 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     open_round_now(round1)
     typed_marks(b_beta, {idea: 1, demo: 1}, "", submit=False)
     beta = client.get(url).content
-    assert b"29 / 30" in beta and b"Average of" not in beta
+    assert b"29 / 30" in beta and b"the average of" not in beta
 
 
 def test_only_admins_publish_results(client, setup, organiser):
@@ -635,23 +635,23 @@ def test_only_admins_publish_results(client, setup, organiser):
 # --- Hackathons have no passes and no door ------------------------------------------
 
 
-def test_hackathon_registration_goes_to_my_hackathon_not_a_pass(client, hack, make_person):
+def test_signing_up_for_a_hackathon_goes_to_the_own_team_not_a_pass(client, hack, make_person):
     from mailer.models import OutboxEmail
 
     student = make_person(email="reg@example.com")
     client.force_login(student)
     response = client.post(reverse("register", args=[hack.slug]), {"q_track": "Open", "team-lead": "no"})
-    assert response["Location"] == reverse("my_hackathon", args=[hack.slug])
+    assert response["Location"] == reverse("own_team", args=[hack.slug])
     reg = Registration.objects.get(event=hack, person=student)
-    # The pass page and its QR send them to My hackathon instead.
-    assert client.get(reverse("pass", args=[reg.pass_code]))["Location"] == reverse("my_hackathon", args=[hack.slug])
-    for url in (reverse("my_hackathon", args=[hack.slug]), reverse("my_events"), reverse("event_detail", args=[hack.slug])):
+    # The pass page and its QR send them to their team instead.
+    assert client.get(reverse("pass", args=[reg.pass_code]))["Location"] == reverse("own_team", args=[hack.slug])
+    for url in (reverse("own_team", args=[hack.slug]), reverse("my_events"), reverse("event_detail", args=[hack.slug])):
         body = client.get(url).content
-        assert reg.pass_code_display.encode() not in body and reg.get_pass_url().encode() not in body, url
+        assert reg.pass_code_display.encode() not in body and f'"{reg.get_pass_url()}"'.encode() not in body, url
         assert b"Show my pass" not in body and b"My pass<" not in body, url
     mail = OutboxEmail.objects.filter(to_email="reg@example.com").latest("pk")
     assert reg.pass_code_display not in mail.text_body and "/pass/" not in mail.text_body
-    assert reverse("my_hackathon", args=[hack.slug]) in mail.text_body
+    assert reverse("own_team", args=[hack.slug]) in mail.text_body
     # Someone else's hackathon registration code is still a 404.
     client.force_login(make_person())
     assert client.get(reverse("pass", args=[reg.pass_code])).status_code == 404

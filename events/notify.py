@@ -65,14 +65,13 @@ def changed(was, event, by, note="", moved=()) -> int:
         new["place"] = "a new place" if was.venue else "a place now"
     if not new or event.is_over:
         return 0
-    can_give_back = "" if event.is_hackathon else "give your place back on the website, or "
     return _tell(
         everyone_to_tell(event, by), event, f"changed-{timezone.localtime():%y%m%d%H%M%S}", f"New {get_text_list(list(new), 'and')}",
         f"{event.title} has {get_text_list(list(new.values()), 'and')}.",
         Facts([("When", event.when), ("Where", event.venue or "We tell you later")]),
         f"Before, it was: {was.when}{f', {was.venue}' if was.venue else ''}.",
         "The times of the teams moved along with it." if "the times of the teams" in moved else "",
-        Words(note), _page("See the event", "event_detail", event), f"Can't come any more? Then {can_give_back}tell the organisers.",
+        Words(note), _page("See the event", "event_detail", event), "Can't come any more? Then give your place back on the website, or tell the organisers.",
     )
 
 

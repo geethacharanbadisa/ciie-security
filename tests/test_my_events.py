@@ -50,7 +50,7 @@ def test_registration_switch_toggles_from_the_pages(client, make_event, admin_us
     client.post(reverse("event_toggle_registration", args=[hack.slug]), {"open": "0", "next": "/manage/"})
     hack.refresh_from_db()
     assert not hack.registration_enabled
-    assert b"Open registration" in client.get(reverse("hackathon_dashboard", args=[hack.slug])).content
+    assert b">Open sign-up</button>" in client.get(reverse("event_home", args=[hack.slug])).content
     client.force_login(make_person())
     assert client.post(reverse("event_toggle_registration", args=[hack.slug]), {"open": "1"}).status_code == 403
 
@@ -69,7 +69,7 @@ def test_my_events_lists_registered_and_imported_events(client, make_event, make
     page = client.get(reverse("my_events")).content.decode()
     assert "<h1 class=\"heading-2\">My events</h1>" in page
     assert page.index("Soon Talk") < page.index("Later Hack") < page.index("Old Talk") and "Not Mine" not in page
-    assert "C Block" in page and reverse("my_hackathon", args=[later_hack.slug]) in page
+    assert "C Block" in page and reverse("own_team", args=[later_hack.slug]) in page
     for event in (soon, gone):
         assert Registration.objects.get(event=event, person=student).get_pass_url() in page
     for old in ("/me/events/", "/faculty/"):  # the addresses of the pages that became this one
@@ -97,17 +97,18 @@ def test_student_hackathon_page_shows_rounds_status_team_and_room_only(client, m
     a = Assignment.objects.create(round=round1, faculty=judge, team=mine)
     b = Assignment.objects.create(round=round1, faculty=judge, team=theirs)
     client.force_login(me)
-    url = reverse("my_hackathon", args=[hack.slug])
+    url = reverse("own_team", args=[hack.slug])
     page = client.get(url).content.decode()
-    assert "Round 1" in page and "Pending" in page and "Rocket" in page and "Mate Student" in page and "L502" in page
-    for hidden in ("Prof. Mentor", "Dr. Judge", "Comet", "Other Team Student"):
+    for shown in ("Round 1", "Rocket", "Mate Student", "L502", "Prof. Mentor"):
+        assert shown in page, shown
+    for hidden in ("Dr. Judge", "Comet", "Other Team Student", "The judges have marked your team."):
         assert hidden not in page, hidden
     for assignment, mark in ((a, "6.25"), (b, "9.75")):
         Score.objects.create(assignment=assignment, criterion=idea, marks=Decimal(mark))
         assignment.submitted_at = now
         assignment.save()
     page = client.get(url).content.decode()
-    assert "Marking done" in page and "6.25" not in page and "9.75" not in page
+    assert "The judges have marked your team." in page and "6.25" not in page and "9.75" not in page
     round1.release_marks_at = now - timedelta(minutes=1)
     round1.save()
     page = client.get(url).content.decode()

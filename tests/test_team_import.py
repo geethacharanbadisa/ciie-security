@@ -178,15 +178,15 @@ def test_a_leader_registers_the_whole_team(client, hack, make_person, django_cap
     assert not Registration.objects.filter(event=hack).exists()  # all of them get a place, or nobody does
     with django_capture_on_commit_callbacks(execute=True):
         response = client.post(url, new_team("Rocket", "known@example.com", ("fresh@example.com", "Fresh")))
-    assert response["Location"] == reverse("my_hackathon", args=[hack.slug])
+    assert response["Location"] == reverse("own_team", args=[hack.slug])
     team = Team.objects.get(event=hack, name="Rocket")
     assert {(m.registration.person.email, m.is_leader) for m in team.members.all()} == {
         ("lead@example.com", True), ("known@example.com", False), ("fresh@example.com", False)}
     assert Person.objects.get(email="fresh@example.com").kind == "student"
     assert {e.to_email for e in OutboxEmail.objects.all()} >= {"lead@example.com", "known@example.com", "fresh@example.com"}
-    # Everyone sees the team on their My hackathon page.
+    # Everyone sees the team on their own page.
     client.force_login(known)
-    assert b"Rocket" in client.get(reverse("my_hackathon", args=[hack.slug])).content
+    assert b"Rocket" in client.get(reverse("own_team", args=[hack.slug])).content
     # A second team can't take someone already in one.
     other = make_person(email="other@example.com")
     client.force_login(other)

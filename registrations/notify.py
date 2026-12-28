@@ -96,7 +96,7 @@ def added_letter(registration, note="") -> tuple[str, list]:
     """(the subject, the parts) of the email to someone who was added to an event. note: a line from the organisers."""
     person, event, by = registration.person, registration.event, registration.created_by
     by_leader = registration.source == Registration.Source.ONLINE and by not in (None, person)
-    can_leave = not event.is_hackathon and not why_they_stay(registration)
+    can_leave = not why_they_stay(registration)
     return f"You've been added to {event.title}", [
         f"{by.display_name} added you to their team at {event.title}." if by_leader else f"You've been added to {event.title}.",
         Words(note),

@@ -10,7 +10,7 @@ from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
 from teams.ideas import fill_in_work, read_work
 from teams.models import Team, clean_team_name
-from teams.selectors import find_team, membership_of, named_after
+from teams.selectors import find_team, named_after
 from teams.services import TeamError, drop_if_empty, join, leave, move_to_room, room_called, set_mentor
 
 from .grouping import BY_NAME, plan_teams
@@ -130,18 +130,11 @@ def _go_to(team, place, mode, row, extra, report) -> None:
             report.warn(row, f"{person.display_name} has no {'team name' if mode == BY_NAME else 'team number'}, so they leave {left.name} and "
                              "are listed under Not in a team.")
     else:
-        # By number, the first row of a team is its leader. By name, the sheet of a hackathon doesn't say who leads.
-        may_lead = mode != BY_NAME or not place.event.is_hackathon or _leads(place)
-        left = join(place, team, may_lead=may_lead, extra=extra)
+        left = join(place, team, extra=extra)  # the first row of a team is its leader
         if left:
             report.warn(row, f"{person.display_name} goes from {left.name} to {team.name}.")
     if left and named_after(left, person) and drop_if_empty(left):
         report.warn(row, f"the team \"{left.name}\" goes away, because it was made for {person.display_name} alone.")
-
-
-def _leads(place) -> bool:
-    member = membership_of(place)
-    return bool(member and member.is_leader)
 
 
 # --- What a row says about a team ------------------------------------------------------------------------

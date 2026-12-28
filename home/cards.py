@@ -130,7 +130,7 @@ def _mentor_teams(job) -> list[Card]:
     if event.is_over and not teams:
         return []
     note = ", ".join(teams) if len(teams) <= TEAMS_NAMED else f"{len(teams)} teams"
-    return [Card("Mentor my teams", event, "users", reverse("hackathon_mentor_event", args=[event.slug]), "Open my teams",
+    return [Card("Mentor my teams", event, "users", reverse("mentor_teams", args=[event.slug]), "Open my teams",
                  moment(event.starts_at), note=note or NO_TEAMS, over=event.is_over)]
 
 

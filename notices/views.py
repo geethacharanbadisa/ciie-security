@@ -165,7 +165,7 @@ def one_letter(request, slug, about):
             messages.success(request, f"{services.stop(event, about)} of them will not go out.")
         return redirect("event_letter", slug, about)
     emails, places = list(theirs.select_related("person").order_by("person__full_name", "created_at")), {}
-    if Rights(request.user, event).can("edit_teams") and not event.is_hackathon:
+    if Rights(request.user, event).can("edit_teams"):
         places = dict(event.registrations.with_a_place().values_list("person", "pk"))
     for email in emails:
         email.place = places.get(email.person_id)  # whoever has one has a page, where their address can be corrected

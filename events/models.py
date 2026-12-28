@@ -331,6 +331,10 @@ class Event(models.Model):
         """What a team works on, in one word."""
         return "project" if self.is_hackathon else "idea"
 
+    @property
+    def an_idea(self) -> str:
+        return f"{'an' if self.idea_word[0] in 'aeiou' else 'a'} {self.idea_word}"
+
 
 @pghistory.track()
 class Question(models.Model):

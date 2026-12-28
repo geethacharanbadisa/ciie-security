@@ -351,7 +351,7 @@ def rounds_for_students(event, team, times=None) -> list[dict]:
     rounds = []
     for round_ in event.rounds.prefetch_related("criteria"):
         still_in = rubric.eligible_team_ids(round_)
-        if team and still_in is not None and team.pk not in still_in and not event.is_hackathon:
+        if team and still_in is not None and team.pk not in still_in:
             break  # their team didn't go on to this round
         sheets = list(Assignment.objects.filter(round=round_, team=team)) if team else []
         released = round_.marks_released()
