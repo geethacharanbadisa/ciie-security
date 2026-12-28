@@ -1,4 +1,5 @@
-{% comment %}What a team still has to do about its problem and its idea, on its own page. team, event; work: teams.selectors.work_of.{% endcomment %}
+{% comment %}What a team still has to do about its problem and its idea, on its own page. team, event; work: teams.selectors.work_of; missing: the
+links that it still has to give, in words.{% endcomment %}
 {% if work.problems_from and not team.problem %}
 <section class="next-step is-quiet mb-4" data-testid="problems-come">
   <div><h2 class="heading-5">The problems come on {{ work.problems_from|date:"D j M, g:i A" }}</h2><p>Then your team picks one here.</p></div>
@@ -11,7 +12,16 @@
 {% endif %}
 {% if work.can_send and not team.has_idea %}
 <section class="next-step{% if work.can_pick and not team.problem %} is-quiet{% endif %} mb-4" data-testid="send-an-idea">
-  <div><h2 class="heading-5">Send in your {{ event.idea_word }}</h2><p>A name, a few words and a link to your slides. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p></div>
+  <div><h2 class="heading-5">Send in your {{ event.idea_word }}</h2><p>A name, a few words and {% if work.links|length > 1 %}links{% else %}a link{% endif %} to {{ work.links_in_words }}. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p></div>
   <a class="btn {% if work.can_pick and not team.problem %}btn-quiet{% else %}btn-primary{% endif %}" href="{% url 'own_idea' event.slug %}">Write it down</a>
+</section>
+{% elif work.can_send and missing %}
+<section class="next-step mb-4" data-testid="missing-links">
+  <div><h2 class="heading-5">Still missing: {{ missing }}</h2><p>The judges look at {% if ' and ' in missing %}them. You can add them{% else %}it. You can add it{% endif %} until {{ work.until|date:"D j M, g:i A" }}.</p></div>
+  <a class="btn btn-primary" href="{% url 'own_idea' event.slug %}">Add {% if ' and ' in missing %}them{% else %}it{% endif %}</a>
+</section>
+{% elif work.ideas_from %}
+<section class="next-step is-quiet mb-4" data-testid="ideas-come">
+  <div><h2 class="heading-5">You hand in your {{ event.idea_word }} here</h2><p>From {{ work.ideas_from|date:"D j M, g:i A" }} until {{ work.until|date:"D j M, g:i A" }}: its name, a few words and {% if work.links|length > 1 %}links{% else %}a link{% endif %} to {{ work.links_in_words }}.</p></div>
 </section>
 {% endif %}

@@ -7,11 +7,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import change_job, give_job
+from events.models import Event
 from teams import ideas
 from teams.forms import ProblemsForm
 from teams.models import Problem, Team
 from teams.selectors import problems_of, rules_of
 from teams.services import TeamError, join, set_rules
+from tests.marking import give, make_round
 
 
 @pytest.fixture
@@ -182,30 +184,89 @@ def test_nothing_changes_after_the_last_moment(ideathon, organiser, team_of, pag
     page = page_of(asha.person, "own_team", ideathon.slug)
     assert "The last moment for this was" in page and "Ask the organisers if something has to change." in page
     assert "Pick another problem" not in page and "Send in your idea" not in page
-    for change in (lambda: ideas.pick(asha, waste), lambda: ideas.send_idea(asha, title="Bins", words="", link="")):
+    for change in (lambda: ideas.pick(asha, waste), lambda: ideas.send_idea(asha, title="Bins", words="", links={})):
         with pytest.raises(TeamError, match="The last moment for this was"):
             change()
-    ideas.change_work(team, organiser, problem=None, category="", title="Bins", words="", link="")  # the organisers still can
+    ideas.change_work(team, organiser, problem=None, category="", title="Bins", words="", links={})  # the organisers still can
     assert Team.objects.with_an_idea().get() == team
 
 
-def test_a_hackathon_asks_once_its_organisers_want_it_to(make_event, organiser, team_of, page_of):
-    """Its pages stay as they are until there is a list of problems, or a last moment for the projects."""
-    hackathon = make_event(kind="hackathon", title="Build Day", teams=(1, 3))
-    give_job(hackathon, organiser, "organiser")
+@pytest.fixture
+def hackathon(make_event, organiser):
+    """It starts in three days and goes on for 24 hours."""
+    morning = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=3)
+    event = make_event(kind="hackathon", title="Build Day", teams=(1, 3), starts_at=morning, ends_at=morning + timedelta(days=1))
+    give_job(event, organiser, "organiser")
+    return event
+
+
+def begin(event) -> Event:
+    """The same event, one hour after it has started."""
+    longer = event.ends_at - event.starts_at
+    Event.objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(hours=1), ends_at=timezone.now() - timedelta(hours=1) + longer)
+    return Event.objects.get(pk=event.pk)
+
+
+def test_a_hackathon_takes_projects_from_its_start_on(hackathon, organiser, team_of, page_of):
     team, asha = team_of(hackathon, "Asha Rao", "Rockets")
-    slug = hackathon.slug
+    slug, project = hackathon.slug, {"project_title": "Bins that call", "code_link": "https://example.com/code"}
     page = page_of(asha.person, "own_team", slug)
-    assert "Pick a problem" not in page and "Send in your project" not in page and "What you work on" not in page
-    assert "Teams can't send in anything yet." in page_of(organiser, "event_ideas", slug)
+    assert "You hand in your project here" in page and "a few words and links to your slides, your code and a short video." in page
+    assert "Send in your project" not in page and "Pick a problem" not in page
+    assert "Everyone in a team can send its project in from " in page_of(organiser, "event_ideas", slug)
+    assert "Teams send in their project from " in page_of(organiser, "event_home", slug)
+    assert "You hand in your project here" in page_of(asha.person, "own_idea", slug, send=project)
+    with pytest.raises(TeamError, match="You can send this in from "):
+        ideas.send_idea(asha, title="Bins that call", words="", links={})
     ideas.add_problems(hackathon, [("Waste bins", "")])
-    page = page_of(asha.person, "own_team", slug)
-    assert "Pick a problem" in page and "Send in your project" not in page
-    set_rules(hackathon, ideas_until=timezone.now() + timedelta(days=1))
-    page = page_of(asha.person, "own_idea", slug, send={"project_title": "Bins that call"})
+    assert "See the problems" in page_of(asha.person, "own_team", slug)  # they can choose before the day
+
+    begin(hackathon)
+    assert "Send in your project" in page_of(asha.person, "own_team", slug)
+    page = page_of(asha.person, "own_idea", slug, send=project)
     assert "What you work on" in page and "Bins that call" in page and "Change your project" in page
+    assert "Still missing: the link to a short video" in page
+    assert "Still missing: the link to a short video" in page_of(organiser, "event_ideas", slug)
+    page = page_of(asha.person, "own_idea", slug, send={**project, "video_link": "https://example.com/video"})
+    assert "Still missing" not in page and 'href="https://example.com/video"' in page  # slides are welcome, but nobody is asked for them again
     team.refresh_from_db()
-    assert team.project_title == "Bins that call"
+    assert team.links == {"Code": "https://example.com/code", "Video": "https://example.com/video"}
+
+
+def test_a_hackathon_can_ask_for_projects_before_its_start(hackathon, team_of, page_of):
+    _, asha = team_of(hackathon, "Asha Rao", "Rockets")
+    set_rules(hackathon, ideas_until=hackathon.starts_at - timedelta(days=1))
+    page = page_of(asha.person, "own_team", hackathon.slug)
+    assert "Send in your project" in page and "You hand in your project here" not in page
+
+
+def test_every_event_says_which_links_it_wants(ideathon, organiser, team_of, judge_at, page_of):
+    team, asha = team_of(ideathon, "Asha Rao", "Rockets")
+    slug, idea = ideathon.slug, {"project_title": "Bins that call", "code_link": "https://example.com/code", "video_link": "https://example.com/video"}
+    form = {"smallest": 1, "largest": 3, "people_make_teams": "on", "people_can_ask": "on", "problems_from": "", "ideas_until": ""}
+    page = page_of(asha.person, "own_idea", slug)
+    assert "Link to your slides" in page and "Link to your code" not in page and "Link to a short video" not in page
+    page_of(asha.person, "own_idea", slug, send=idea)
+    team.refresh_from_db()
+    assert team.links == {}
+
+    assert "They give a link to their code" in page_of(organiser, "team_rules", slug)
+    page_of(organiser, "team_rules", slug, send={**form, "asks_for_code": "on"})
+    page = page_of(asha.person, "own_idea", slug)
+    assert "Link to your code" in page and "Link to a short video" not in page
+    page_of(asha.person, "own_idea", slug, send=idea)
+    team.refresh_from_db()
+    assert team.links == {"Code": "https://example.com/code"}
+
+    first = make_round(ideathon, "First look", opens_at=timezone.now() - timedelta(hours=1))
+    judge = judge_at(ideathon)
+    [sheet] = give(judge, first, team)
+    assert 'href="https://example.com/code"' in page_of(judge.person, "judge_sheet", sheet.pk)
+
+    page_of(organiser, "team_rules", slug, send=form)  # not asked for any more: what a team gave stays
+    page_of(asha.person, "own_idea", slug, send={"project_title": "Bins that sing"})
+    team.refresh_from_db()
+    assert team.project_title == "Bins that sing" and team.links == {"Code": "https://example.com/code"}
 
 
 # --- How teams work here ---------------------------------------------------------------------------
@@ -240,6 +301,6 @@ def test_where_it_stands_on_the_event_page(ideathon, organiser, team_of, page_of
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
     team_of(ideathon, "Ravi Kumar", "Comets")
     ideas.pick(asha, ideathon.problems.first())
-    ideas.send_idea(asha, title="Bins that call", words="", link="")
+    ideas.send_idea(asha, title="Bins that call", words="", links={})
     page = page_of(organiser, "event_home", slug)
     assert "2 problems. 1 of 2 teams have picked one." in page and "1 of 2 teams have sent in their idea. They can until" in page

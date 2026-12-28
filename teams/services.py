@@ -19,7 +19,7 @@ from registrations.models import Registration
 from spreadsheets.reading import plain
 
 from .models import Room, Team, TeamMember, TeamRules, clean_room_code, clean_team_name, parse_room_code
-from .selectors import find_team, is_used, locked_reason, membership_of, rules_of, size_limits, why_not_there
+from .selectors import find_team, is_used, locked_reason, membership_of, rules_of, size_limits, usual_rules, why_not_there
 
 
 class TeamError(Exception):
@@ -34,7 +34,7 @@ class TeamError(Exception):
 @transaction.atomic
 def set_rules(event, **values) -> TeamRules:
     """Change how teams work at this event: any of the values of TeamRules."""
-    rules, _ = TeamRules.objects.select_for_update().get_or_create(event=event)
+    rules, _ = TeamRules.objects.select_for_update().get_or_create(event=event, defaults=usual_rules(event))
     for name, value in values.items():
         setattr(rules, name, value)
     rules.save()
@@ -49,7 +49,8 @@ def set_up_like(event, old, how_far) -> None:
     if old.has("teams"):
         rules = rules_of(old)
         moments = {name: at + how_far(at) for name in ("problems_from", "ideas_until") if (at := getattr(rules, name))}
-        set_rules(event, smallest=rules.smallest, largest=rules.largest, **moments)
+        same = {name: getattr(rules, name) for name in ("smallest", "largest", "asks_for_code", "asks_for_video", "people_can_ask")}
+        set_rules(event, **same, **moments)
 
 
 def move_moments(event, by) -> bool:

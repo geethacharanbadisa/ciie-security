@@ -12,6 +12,7 @@ from access.models import EventJob
 from access.parts import jobs_at
 from people.finder import kl_email_for
 from spreadsheets.writing import Book
+from teams.models import LINKS
 from teams.selectors import size_limits
 
 from . import headings
@@ -26,7 +27,8 @@ JUDGE = {"name": "Dr. A. Example", "employee_id": "1201", "email": "a.example@ex
 MENTOR = {"name": "Dr. B. Example", "employee_id": "1202", "email": "b.example@example.com"}
 ORGANISER = {"name": "C. Example", "employee_id": "1203", "email": "c.example@example.com"}
 PROJECT = {"project_title": "Smart attendance", "project_description": "A camera at the door ticks who is here.", "category": "Campus",
-           "link": "https://example.com/our-slides", "room": "L502", "mentor": MENTOR["email"]}
+           "link": "https://example.com/our-slides", "code_link": "https://example.com/our-code", "video_link": "https://example.com/our-video",
+           "room": "L502", "mentor": MENTOR["email"]}
 
 
 def _student(n) -> dict:
@@ -67,12 +69,12 @@ NOTES = {  # by sheet and column, where the label alone doesn't say it
         "team": "The same name on each row makes a team. Empty: not in a team.",
         "team_number": "The same number on each row makes a team, and its first row is the leader.",
         "project_title": ONCE_A_TEAM, "project_description": ONCE_A_TEAM, "category": ONCE_A_TEAM,
-        "problem": f"{PROBLEM} {ONCE_A_TEAM}", "link": f"{LINK} {ONCE_A_TEAM}", "room": f"Like L502. {ONCE_A_TEAM}",
+        "problem": f"{PROBLEM} {ONCE_A_TEAM}", **dict.fromkeys(LINKS, f"{LINK} {ONCE_A_TEAM}"), "room": f"Like L502. {ONCE_A_TEAM}",
         "mentor": f"Their email, employee ID or name. {ONCE_A_TEAM}",
     },
     TEAMS: {
         "m1_name": "Member 1 leads the team. Each member needs an email or a KL ID.",
-        "problem": PROBLEM, "link": LINK, "room": "Like L502", "mentor": "Their email, employee ID or name",
+        "problem": PROBLEM, **dict.fromkeys(LINKS, LINK), "room": "Like L502", "mentor": "Their email, employee ID or name",
     },
     JOBS: {"employee_id": "For teachers and staff. Each row needs an employee ID or a KL ID.", "student_id": "For students"},
     ROOMS: {"capacity": "How many teams fit. Can stay empty."},
@@ -132,8 +134,9 @@ def sample_file(event, kind) -> tuple[str, bytes]:
     """(its name, the file). The first sheet is empty but for its headings, and that is the one an upload reads."""
     columns = sorted(targets(event, kind), key=lambda target: not target.required)
     names = _headings(columns)
-    # What few sheets need is only listed on the last sheet: every switch of a job, and teams made by number.
-    extra = set(headings.switches()) if kind == JOBS else set() if event.is_hackathon else {"team_number"}
+    # What few sheets need is only listed on the last sheet: every switch of a job, teams made by number, and at a hackathon the links,
+    # which its teams give on the day.
+    extra = set(headings.switches()) if kind == JOBS else {*LINKS} if event.is_hackathon else {"team_number"}
     shown = [i for i, target in enumerate(columns) if target.key not in extra]
     to_fill_in = [names[i] for i in shown]
     example = [[_example(columns[i], row) for i in shown] for row in _example_rows(event, kind)]

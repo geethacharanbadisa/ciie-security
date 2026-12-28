@@ -162,7 +162,7 @@ class NoTeam(Letter):
 
 
 class Ideas(Letter):
-    """One for each team that still has to pick a problem or send in its idea, to whoever leads it."""
+    """One for each team that still has to pick a problem, to send in its idea or to add a link to it, to whoever leads it."""
 
     key, name, rule = "ideas", "Don't forget your idea", "last_moment"
     to_whom = "the leader of each team that still has to send one in"
@@ -171,11 +171,13 @@ class Ideas(Letter):
     def work(self):
         return work_of(self.event)
 
-    def left_for(self, team) -> list[str]:
+    def left_for(self, team, whose="its") -> list[str]:
         """What this team still has to do, and can do now."""
         left = ["pick a problem"] if self.work.can_pick and not team.problem_id else []
         if self.work.can_send and not team.has_idea:
             left.append(f"send in {self.event.an_idea}")
+        elif self.work.can_send and (missing := self.work.missing_links(team, whose)):
+            left.append(f"add {missing}")
         return left
 
     def is_for_now(self):
@@ -187,7 +189,7 @@ class Ideas(Letter):
         return [Addressee(one.registration.person, one.registration, late[one.team_id], today(), one.registration.created_at) for one in speakers]
 
     def says(self, n):
-        words = dict.fromkeys(words for to in self.everyone() for words in self.left_for(to.about))
+        words = dict.fromkeys("add a link" if words.startswith("add ") else words for to in self.everyone() for words in self.left_for(to.about))
         return f"{counted(n, 'team still has', 'teams still have')} to {' or '.join(words)}."
 
     def subject(self, to):
@@ -283,7 +285,7 @@ class DayBefore(Letter):
         team, facts = place.team, about_the_team(place)
         if own := next_time(self.times[team.pk]):
             facts.append(("Your team is on", f"{in_words(own.starts_at)}{f', {own.where}' if own.where else ''}"))
-        if left := self.ideas.left_for(team):
+        if left := self.ideas.left_for(team, "your"):
             facts.append(("Still to do", f"{capfirst(' and '.join(left))}, until {in_words(self.ideas.work.until)}"))
         return facts
 

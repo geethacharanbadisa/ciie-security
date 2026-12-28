@@ -1,5 +1,5 @@
 {% comment %}What somebody's own team works on, and what they can still change about it. team, event; work: teams.selectors.work_of.{% endcomment %}
-{% if team.problem or team.project_title or team.project_description or team.category or team.link or work.closed %}
+{% if team.problem or team.project_title or team.project_description or team.category or team.links or work.closed %}
 <section class="panel mb-4" aria-labelledby="work" data-testid="work">
   <h2 class="panel-title" id="work">{% include "ui/icon.html" with name="lightbulb" %}What you work on</h2>
   <dl class="detail-list mb-0">{% include "teams/_idea.html" %}</dl>

@@ -33,13 +33,13 @@ def _team_page(request, place, *, start=None, mate=None):
     if mate and not can_add:  # there is no box any more that could say what is wrong
         for wrong in mate.errors.values():
             messages.error(request, " ".join(wrong))
-    questions, times = list(event.questions_asked()), times_of(team) if team else {}
+    questions, times, work = list(event.questions_asked()), times_of(team) if team else {}, work_of(event)
     return render(request, "teams/own_team.html", {
         "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if can_add else None,
-        "work": work_of(event), "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
+        "work": work, "missing": work.missing_links(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place),
     })

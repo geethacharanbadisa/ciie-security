@@ -9,6 +9,7 @@ from datetime import datetime
 from django.db.models import Count, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.text import get_text_list
 
 from events.models import Event
 from ops.moments import in_words
@@ -16,15 +17,21 @@ from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order, walking_order
+from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order, walking_order
 
 
 # --- The rules of an event ----------------------------------------------------------------------
 
 
+def usual_rules(event) -> dict:
+    """What an event starts with, where that is not the same for every kind: only at a hackathon do teams make something that has
+    code, and show it in a video."""
+    return {"asks_for_code": event.is_hackathon, "asks_for_video": event.is_hackathon}
+
+
 def rules_of(event) -> TeamRules:
-    """The event's own rules for its teams, or the defaults."""
-    return getattr(event, "team_rules", None) or TeamRules(event=event)
+    """The event's own rules for its teams, or the usual ones."""
+    return getattr(event, "team_rules", None) or TeamRules(event=event, **usual_rules(event))
 
 
 def size_limits(event) -> tuple[int, int]:
@@ -179,22 +186,47 @@ class Work:
     can_send: bool  # an idea, or a change to it
     until: datetime  # the last moment for both
     problems_from: datetime | None  # when the problems come, while nobody sees them yet
+    ideas_from: datetime | None  # when they can send something in, while they can't yet
+    links: list[str]  # which web addresses they give, as teams.models.LINKS calls the fields
     closed: str  # why a team can't change either of them, if it could before; not said after the event
 
     @property
     def is_asked(self) -> bool:
         return self.has_problems or self.has_ideas
 
+    @property
+    def links_in_words(self) -> str:
+        """In a sentence, like: your slides, your code and a short video."""
+        return self._in_words(self.links, "your")
+
+    @staticmethod
+    def _in_words(links, whose) -> str:
+        words = {"link": f"{whose} slides", "code_link": f"{whose} code", "video_link": "a short video"}
+        return get_text_list([words[name] for name in links], "and")
+
+    def missing_links(self, team, whose="your") -> str:
+        """What a team that sent in its project still has to give, like: the links to your code and a short video. Slides can stay away."""
+        missing = [name for name in self.links if name != "link" and not getattr(team, name)] if team.has_idea else []
+        return f"the link{'s' if len(missing) > 1 else ''} to {self._in_words(missing, whose)}" if missing else ""
+
+
+def links_asked(event) -> list[str]:
+    """Which web addresses the teams of an event give with their idea."""
+    rules = rules_of(event)
+    asked = {"link": True, "code_link": rules.asks_for_code, "video_link": rules.asks_for_video}
+    return [name for name in LINKS if asked[name]]
+
 
 def work_of(event) -> Work:
-    has_problems = event.has("problems") and event.problems.exists()
-    # A hackathon asks for ideas once its organisers chose a last moment for them.
-    has_ideas = event.has("ideas") and bool(rules_of(event).ideas_until or not event.is_hackathon)
-    are_out, closed = problems_are_out(event), ideas_closed(event)
+    has_problems, has_ideas = event.has("problems") and event.problems.exists(), event.has("ideas")
+    are_out, closed, until = problems_are_out(event), ideas_closed(event), last_moment(event)
+    # A hackathon is where the teams make what they send in, so they do that from its start on, unless it has to be there before.
+    too_early = has_ideas and not closed and event.is_hackathon and timezone.now() < event.starts_at < until
     return Work(
         has_problems=has_problems, has_ideas=has_ideas,
-        can_pick=has_problems and are_out and not closed, can_send=has_ideas and not closed, until=last_moment(event),
+        can_pick=has_problems and are_out and not closed, can_send=has_ideas and not closed and not too_early, until=until,
         problems_from=None if are_out or closed or not has_problems else rules_of(event).problems_from,
+        ideas_from=event.starts_at if too_early else None, links=links_asked(event) if has_ideas else [],
         closed=closed if (has_problems or has_ideas) and not event.is_over else "",
     )
 

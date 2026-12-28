@@ -125,7 +125,7 @@ def test_the_evening_before_the_last_moment(pitching, team_of, at):
     _, ravi = team_of(pitching, "Ravi Kumar", "Lotus")
     last = pitching.starts_at - timedelta(days=1)
     set_rules(pitching, ideas_until=last)
-    ideas.send_idea(ravi, title="Clean water", words="A filter", link="")
+    ideas.send_idea(ravi, title="Clean water", words="A filter", links={})
     assert at(last, days=-1, hour=16) == 0
     assert at(last, days=-1, hour=17) == 1 and OutboxEmail.objects.get().about == "ideas"
     assert "Rocket still has to send in an idea" in OutboxEmail.objects.get().text_body

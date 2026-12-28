@@ -17,7 +17,7 @@ MODES = {
     NAMED_NUMBERS: "Team number, named from the team-name column where one is given",
 }
 SAID_ABOUT_A_TEAM = {"problem": "problem", "project_title": "project title", "project_description": "project description",
-                     "category": "category", "link": "link"}
+                     "category": "category", "link": "link", "code_link": "link to the code", "video_link": "link to the video"}
 
 
 @dataclass

@@ -9,7 +9,7 @@ from access.parts import PARTS, jobs_at, parts_of
 from details.fields import fields_of
 from details.models import FieldDefinition
 from spreadsheets.reading import plain
-from teams.models import Room, Team
+from teams.models import LINKS, Room, Team
 from teams.selectors import size_limits, work_of
 
 from . import headings, kinds
@@ -19,7 +19,8 @@ NEEDS = {"team": "teams", "team_number": "teams", "project_title": "teams", "pro
          "room": "rooms", "rooms": "rooms", "mentor": "mentors"}
 # What a sheet can say about a team, and the words that a hackathon has for some of it.
 TEAM_WORDS = {"team": "Team name", "team_number": "Team number", "problem": "Problem (its title or its number)", "project_title": "Idea",
-              "project_description": "About the idea", "category": "Category", "link": "Link to the slides", "room": "Room", "mentor": "Mentor"}
+              "project_description": "About the idea", "category": "Category", "link": "Link to the slides",
+              "code_link": "Link to the code", "video_link": "Link to the video", "room": "Room", "mentor": "Mentor"}
 HACKATHON_WORDS = {
     kinds.STUDENTS: {"project_title": "Project title", "project_description": "Project description (problem statement)"},
     kinds.TEAMS: {"project_title": "Problem statement / project title", "project_description": "Project description", "mentor": "Mentor (faculty email)"},
@@ -82,9 +83,9 @@ def _tells_apart(event, one, key, spellings) -> Target:
 
 
 def _about_teams(event, kind, ways):
-    """What the teams of this event are asked for: a problem only where there is a list to pick from, a link only for ideas."""
+    """What the teams of this event are asked for: a problem only where there is a list to pick from, and only the links that they give."""
     words, work = {**TEAM_WORDS, **(HACKATHON_WORDS[kind] if event.is_hackathon else {})}, work_of(event)
-    not_asked = {key for key, asked in (("problem", work.has_problems), ("link", work.has_ideas)) if not asked}
+    not_asked = {*LINKS} - {*work.links} | ({"problem"} if not work.has_problems else set())
     for key, label in words.items():
         if key in ways and key not in not_asked:
             model, column = KEPT_IN.get(key, (None, ""))

@@ -20,6 +20,8 @@ WORK = {
                 "ps no", "ps id", "problem statement number", "problem statement no", "problem statement id"],
     "category": ["category", "theme", "domain", "project category"],
     "link": ["link", "slides", "link to the slides", "link to your slides", "slides link", "ppt", "ppt link", "presentation", "presentation link"],
+    "code_link": ["code", "link to the code", "link to your code", "code link", "github", "github link", "repository", "repo", "source code"],
+    "video_link": ["video", "link to the video", "link to a short video", "video link", "demo", "demo video", "demo link", "youtube", "youtube link"],
 }
 STUDENTS = {
     **{key: PERSON[key] for key in ("name", "email", "phone", "branch", "year", "institution")},

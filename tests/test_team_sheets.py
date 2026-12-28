@@ -162,8 +162,9 @@ def test_the_samples_have_a_column_for_what_is_asked(make_event, ideathon, clien
         example, explained = sample(ideathon, kind)
         assert example["Problem"] == "Waste bins" and example["Link to the slides"].startswith("https://") and example["Idea"]
         assert explained["Problem"].startswith("Its title or its number on the list.")
-        example, _ = sample(make_event(kind="hackathon", teams=(1, 3)), kind)
-        assert not {"Problem", "Link to the slides", "Idea"} & set(example)
+        example, explained = sample(make_event(kind="hackathon", teams=(1, 3)), kind)
+        assert not {"Problem", "Link to the slides", "Link to the code", "Idea"} & set(example)
+        assert explained["Link to the code"].startswith("A web address")  # its teams give the links on the day, but a sheet may have them
 
 
 # --- On the way out -------------------------------------------------------------------------------
@@ -171,7 +172,7 @@ def test_the_samples_have_a_column_for_what_is_asked(make_event, ideathon, clien
 
 def test_a_download_can_be_uploaded_again(ideathon, make_event, team_of, bring, admin_user):
     rockets, _ = team_of(ideathon, "Asha Rao", "Rockets")
-    ideas.change_work(rockets, admin_user, problem=ideathon.problems.first(), category="", title="Smart bins", words="They call.", link="https://example.com/slides")
+    ideas.change_work(rockets, admin_user, problem=ideathon.problems.first(), category="", title="Smart bins", words="They call.", links={"link": "https://example.com/slides"})
     team_of(ideathon, "Neha Joshi", "Comets")
     content = build_export(ideathon, "teams", admin_user)[1]
     headings, *rows = rows_of(content, "Teams")
@@ -188,13 +189,35 @@ def test_a_download_can_be_uploaded_again(ideathon, make_event, team_of, bring, 
     assert work(second.teams.get(name="Rockets")) == ("Waste bins", "Smart bins", "They call.", "https://example.com/slides")
 
 
+def test_the_links_of_a_hackathon_go_out_and_come_back(make_event, team_of, bring, admin_user):
+    first, second = make_event(kind="hackathon", teams=(1, 2)), make_event(kind="hackathon", teams=(1, 2))
+    team, asha = team_of(first, "Asha Rao", "Rockets")
+    asha.person.student_id = "2300000101"
+    asha.person.save()
+    given = {"code_link": "https://example.com/code", "video_link": "https://example.com/video"}
+    ideas.change_work(team, admin_user, problem=None, category="", title="Smart bins", words="", links=given)
+    headings, *rows = rows_of(build_export(first, "teams", admin_user)[1], "Teams")
+    assert headings[2:7] == ("Project title", "Project description", "Category", "Link to the code", "Link to the video")
+    checked, _ = bring(second, "teams", [headings, *rows])
+    assert checked.context["skipped"] == checked.context["notes"] == []
+    copy = second.teams.get(name="Rockets")
+    assert copy.links == {"Code": given["code_link"], "Video": given["video_link"]}
+
+    # A sheet that names only one of them leaves the other as it is, and what isn't an address is left out and said.
+    checked, _ = bring(second, "students", [["Name", "KL ID", "GitHub", "Demo video"],
+                                            ["Asha Rao", "2300000101", "github.com/rockets/bins", "on my phone"]])
+    assert checked.context["notes"] == ['Row 2: "on my phone" is left out, because it isn\'t a web address.']
+    copy.refresh_from_db()
+    assert copy.links == {"Code": "https://github.com/rockets/bins", "Video": given["video_link"]}
+
+
 def test_the_files_of_a_hackathon_keep_their_columns(make_event, team_of, admin_user):
     event = make_event(kind="hackathon", teams=(1, 2))
     team, _ = team_of(event, "Asha Rao", "Rockets")
     headings = rows_of(build_export(event, "teams", admin_user)[1], "Teams")[0]
     assert headings[:8] == ("Team no", "Team", "Project title", "Project description", "Category", "Room", "Mentor", "Size")
     ideas.add_problems(event, [("Waste bins", "")])
-    ideas.change_work(team, admin_user, problem=event.problems.get(), category="", title="", words="", link="")
+    ideas.change_work(team, admin_user, problem=event.problems.get(), category="", title="", words="", links={})
     assert rows_of(build_export(event, "teams", admin_user)[1], "Teams")[0][:4] == ("Team no", "Team", "Problem", "Project title")
     assert rows_of(build_export(event, "marks", admin_user)[1], "Final")[1][:3] == (None, "Rockets", "Waste bins")
 

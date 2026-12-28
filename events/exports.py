@@ -22,7 +22,7 @@ def id_label(event) -> str:
 
 def only_if_filled(event) -> set[str]:
     """What not every event has. Most of it is always in the sheets of a hackathon, so that they all look the same."""
-    seldom = {"Problem", "Link"}
+    seldom = {"Problem", "Link", "Link to the code", "Link to the video"}
     return seldom if event.is_hackathon else seldom | {
         "Gate", "Team", "Team no", "Block", "Floor", "Room", "Mentor", "Idea", "About the idea", "Category", "Members' KL IDs",
         "Self-score", "Self-score gap (faculty % minus self-score %)", "Red flags", "Recommendation", "Recommends advancing anyway",

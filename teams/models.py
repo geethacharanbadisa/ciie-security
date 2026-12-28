@@ -16,6 +16,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Func, Q, Value
 from django.db.models.functions import Lower, Trim
+from django.utils import timezone
 
 
 def clean_team_name(name) -> str:
@@ -77,6 +78,12 @@ class TeamRules(models.Model):
     problems_from = models.DateTimeField("teams see the problems from", null=True, blank=True, help_text="Empty: right away.")
     ideas_until = models.DateTimeField(
         "teams can pick a problem and send in their idea until", null=True, blank=True, help_text="Empty: until the event is over."
+    )
+    asks_for_code = models.BooleanField("teams give a link to their code", default=False, db_default=False)
+    asks_for_video = models.BooleanField("teams give a link to a short video", default=False, db_default=False)
+    people_can_ask = models.BooleanField(
+        "people can ask to join a team", default=True, db_default=True,
+        help_text="Whoever has no team sees the ones that have room and asks to join. The leader of the team says yes or no.",
     )
 
     class Meta:
@@ -166,9 +173,12 @@ def walking_order(team) -> tuple:
     return (team.room is None, room_order(team.room) if team.room else (), team_number_order(team))
 
 
+LINKS = {"link": "Slides", "code_link": "Code", "video_link": "Video"}  # what a team gives a web address of: {the field: what it is}
+
+
 class TeamQuerySet(models.QuerySet):
     def with_an_idea(self):
-        return self.exclude(project_title="", link="")
+        return self.exclude(project_title="", **dict.fromkeys(LINKS, ""))
 
 
 @pghistory.track(meta={"db_table": "hackathon_teamevent"})
@@ -182,6 +192,8 @@ class Team(models.Model):
     project_title = models.CharField(max_length=200, blank=True)
     project_description = models.TextField("project description / problem statement", blank=True)
     link = models.URLField("link to its slides", max_length=500, blank=True, db_default="")
+    code_link = models.URLField("link to its code", max_length=500, blank=True, db_default="")
+    video_link = models.URLField("link to its video", max_length=500, blank=True, db_default="")
     idea_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="+",
         help_text="Who in the team sent the idea in, or changed it last.",
@@ -198,6 +210,10 @@ class Team(models.Model):
     mentor_name = models.CharField(
         max_length=150, blank=True, help_text="For a mentor who has no account, as written in the upload."
     )
+    takes_people = models.BooleanField(
+        "people can ask to join", default=True, db_default=True, help_text="Off: its leader wants nobody to ask. The leader can still add people."
+    )
+    looks_for = models.CharField("who it looks for", max_length=200, blank=True, db_default="", help_text="For example: somebody who can design.")
     extra = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -234,7 +250,12 @@ class Team(models.Model):
 
     @property
     def has_idea(self) -> bool:
-        return bool(self.project_title or self.link)
+        return bool(self.project_title or self.links)
+
+    @property
+    def links(self) -> dict[str, str]:
+        """The web addresses that it gave: {"Slides": "https://…"}."""
+        return {what: address for field, what in LINKS.items() if (address := getattr(self, field))}
 
     @property
     def mentor_display(self) -> str:
@@ -265,3 +286,21 @@ class TeamMember(models.Model):
     def clean(self):
         if self.team_id and self.registration_id and self.team.event_id != self.registration.event_id:
             raise ValidationError("The team and the registration belong to different events.")
+
+
+class JoinRequest(models.Model):
+    """Somebody who is in no team asks one that has room whether they can join it. The rules for that are in looking.py."""
+
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="join_requests")
+    registration = models.ForeignKey("registrations.Registration", on_delete=models.CASCADE, related_name="join_requests")
+    words = models.CharField("what they say about themselves", max_length=300, blank=True)
+    asked_at = models.DateTimeField(default=timezone.now)
+    said_yes = models.BooleanField("the answer", null=True, blank=True, help_text="Empty until the leader of the team has answered.")
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["asked_at", "pk"]
+        constraints = [models.UniqueConstraint(fields=["team", "registration"], name="ask_a_team_only_once")]
+
+    def __str__(self):
+        return f"{self.registration.person} asks {self.team}"

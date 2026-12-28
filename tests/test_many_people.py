@@ -86,7 +86,7 @@ class BigEvent:
             ideas.save_problem(Problem(event=self.event, title=f"Problem {number}"))
             ideas.pick(place, self.event.problems.last())
         if self.event.has("ideas"):
-            ideas.send_idea(place, title=f"Idea {number}", words="In a few words", link="")
+            ideas.send_idea(place, title=f"Idea {number}", words="In a few words", links={})
         team.refresh_from_db()
         if self.event.has("rooms"):
             team.room = Room.objects.create(event=self.event, name=f"R1{number:02}")

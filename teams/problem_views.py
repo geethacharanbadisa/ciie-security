@@ -18,7 +18,7 @@ from people.navigation import next_page
 from . import ideas
 from .forms import ProblemForm, ProblemsForm, TeamRulesForm
 from .models import Problem
-from .selectors import ideas_of, last_moment, problems_are_out, problems_of, rules_of
+from .selectors import ideas_of, last_moment, problems_are_out, problems_of, rules_of, work_of
 from .services import set_rules
 
 
@@ -111,8 +111,10 @@ def problem_delete(request, slug, pk):
 def event_ideas(request, slug):
     """What every team has sent in, and who still has to."""
     event = event_for(request.user, slug, block="ideas")
-    sent, missing = ideas_of(event)
+    (sent, missing), work = ideas_of(event), work_of(event)
+    for team in sent:
+        team.missing = work.missing_links(team)
     return render(request, "teams/ideas.html", {
         "event": event, "can": Rights(request.user, event), "sent": sent, "missing": missing, "teams": len(sent) + len(missing),
-        "until": last_moment(event), "rules": rules_of(event),
+        "until": work.until, "rules": rules_of(event), "work": work,
     })

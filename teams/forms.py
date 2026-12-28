@@ -11,8 +11,8 @@ from ops.words import counted
 from people.finder import id_or_email
 from people.models import Person
 
-from .models import Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter
-from .selectors import find_team, rules_of, teams_in_order
+from .models import LINKS, Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter
+from .selectors import find_team, links_asked, rules_of, teams_in_order
 
 LARGEST_TEAM = 20
 
@@ -145,23 +145,27 @@ class IdeaForm(forms.ModelForm):
 
     class Meta:
         model = Team
-        fields = ["project_title", "project_description", "link"]
-        labels = {"link": "Link to your slides"}
+        fields = ["project_title", "project_description", *LINKS]
+        labels = {"link": "Link to your slides", "code_link": "Link to your code", "video_link": "Link to a short video"}
         help_texts = {
             "link": "Put them on Google Drive or another website. Share them with “Anyone with the link”, or the judges can't open them.",
+            "code_link": "On GitHub or somewhere like it. It has to be open to everyone, or the judges can't see it.",
+            "video_link": "On YouTube or Google Drive. Two minutes that show how it works are enough.",
         }
-        widgets = {"link": forms.URLInput(attrs={"placeholder": "https://"})}
+        widgets = dict.fromkeys(LINKS, forms.URLInput(attrs={"placeholder": "https://"}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         title = self.fields["project_title"]
         title.label, title.required = f"Name of your {self.instance.event.idea_word}", True
+        for name in {*LINKS} - {*links_asked(self.instance.event)}:
+            del self.fields[name]
 
     @property
     def idea(self) -> dict:
         """The answers, as teams.ideas takes them."""
         given = self.cleaned_data
-        return {"title": given["project_title"], "words": given["project_description"], "link": given["link"]}
+        return {"title": given["project_title"], "words": given["project_description"], "links": {name: given[name] for name in LINKS if name in given}}
 
 
 # --- For the organisers -------------------------------------------------------------------------
@@ -215,8 +219,8 @@ class TeamWorkForm(IdeaForm):
 
     class Meta(IdeaForm.Meta):
         fields = ["problem", *IdeaForm.Meta.fields, "category"]
-        labels = {"link": "Link to the slides"}
-        help_texts = {"problem": "", "link": "", "category": "If you sort the teams into groups, like Health or Farming."}
+        labels = {"link": "Link to the slides", "code_link": "Link to the code", "video_link": "Link to the video"}
+        help_texts = {"problem": "", "category": "If you sort the teams into groups, like Health or Farming."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -298,10 +302,15 @@ class TeamRulesForm(TeamSizeForm):
     """Everything about how teams work at an event. What doesn't mean anything there isn't asked."""
 
     class Meta(TeamSizeForm.Meta):
-        fields = ["smallest", "largest", "people_make_teams", "problems_from", "ideas_until"]
-        labels = {"people_make_teams": "People make their own teams", "problems_from": "Teams see the problems from"}
+        fields = ["smallest", "largest", "people_make_teams", "people_can_ask", "problems_from", "ideas_until", "asks_for_code", "asks_for_video"]
+        labels = {
+            "people_make_teams": "People make their own teams", "people_can_ask": "People without a team can ask to join one",
+            "problems_from": "Teams see the problems from", "asks_for_code": "They give a link to their code",
+            "asks_for_video": "They give a link to a short video",
+        }
         help_texts = {
             "people_make_teams": "Off: only the organisers put people in teams. Teams also lock by themselves once the judges have theirs.",
+            "people_can_ask": "They see the teams that have room, and the leader says yes or no.",
             "problems_from": "Empty: right away. Until then only the organisers see them.",
         }
         widgets = {"problems_from": MomentInput, "ideas_until": MomentInput}
@@ -319,6 +328,8 @@ class TeamRulesForm(TeamSizeForm):
             self.fields["ideas_until"].help_text = "Empty: until the event is over. After that only the organisers can change it."
         else:
             del self.fields["ideas_until"]
+        if not event.has("ideas"):
+            del self.fields["asks_for_code"], self.fields["asks_for_video"]
 
     def clean(self):
         starts, ends = self.cleaned_data.get("problems_from"), self.cleaned_data.get("ideas_until")

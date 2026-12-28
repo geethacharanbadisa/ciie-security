@@ -26,7 +26,7 @@ from ops.words import counted
 from registrations.answers import unanswered
 from reports.selectors import report_of, what_is_left
 from results.selectors import prizes
-from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of
+from teams.selectors import problems_are_out, rules_of, work_of
 from times.selectors import round_to_plan, times_in, without_a_time
 
 from .words import is_on, moment
@@ -159,10 +159,11 @@ def _ideas(event, rights) -> Stop | None:
     one, title = event.idea_word, f"{event.idea_word.capitalize()}s"
     teams, sent = event.teams.count(), event.teams.with_an_idea().count()
     says = f"{sent} of {counted(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
-    if event.is_hackathon and not rules_of(event).ideas_until:
-        says = f"Teams can send in their {one} once you choose a last moment for it."
-    elif not ideas_closed(event):
-        says += f" They can until {moment(last_moment(event))}."
+    work = work_of(event)
+    if work.ideas_from:
+        says = f"Teams send in their {one} from {moment(work.ideas_from)} until {moment(work.until)}."
+    elif not work.closed and not event.is_over:
+        says += f" They can until {moment(work.until)}."
     return Stop(title, "note", says, _to("event_ideas", event), f"See the {title.lower()}")
 
 

@@ -66,7 +66,7 @@ def test_every_team_with_what_it_still_lacks(ideathon, organiser, team_of, page_
     Team.objects.filter(name="Left behind").update(number="7")
     ideas.save_problem(Problem(event=ideathon, title="Waste bins"))
     ideas.pick(asha, ideathon.problems.get())
-    ideas.send_idea(asha, title="Sensors", words="", link="")
+    ideas.send_idea(asha, title="Sensors", words="", links={})
     page = page_of(organiser, "event_teams", ideathon.slug)
     assert "Teams (3)" in page and tabs(page) == ["All 3", "Too small 2", "No problem yet 2", "No idea yet 2"]
     assert rows(page, "team") == ["7. Left behind Nobody is in it Too small No problem yet No idea yet",
@@ -294,7 +294,7 @@ def test_the_pages_speak_of_people(ideathon, organiser, team_of, page_of):
 
 def test_a_sheet_of_teams_has_what_they_work_on(ideathon, organiser, team_of, client):
     rockets, asha = team_of(ideathon, "Asha Rao", "Rockets")
-    ideas.send_idea(asha, title="Sensors", words="In each bin", link="")
+    ideas.send_idea(asha, title="Sensors", words="In each bin", links={})
     client.force_login(organiser)
     header, *lines = rows_of(client.get(reverse("event_export", args=[ideathon.slug, "teams"])).content)
     assert "Sensors" in lines[0] and "Rockets" in lines[0], header

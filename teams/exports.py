@@ -4,8 +4,10 @@ from details.fields import added_columns
 from events.exports import PERSON_HEADERS, only_if_filled, person_columns
 from registrations.answers import answers_of
 
-from .models import Team, TeamMember, team_number_order
+from .models import LINKS, Team, TeamMember, team_number_order
 from .selectors import size_limits
+
+LINK_HEADINGS = ["Link", "Link to the code", "Link to the video"]  # over the columns of LINKS
 
 
 def idea_headings(event) -> tuple[str, str]:
@@ -40,18 +42,18 @@ def teams_workbook(event, book) -> None:
     )
     teams = sorted(Team.objects.filter(event=event).select_related("problem", "room", "mentor").prefetch_related("members__registration__person"),
                    key=team_number_order)
-    headings = ["Team no", "Team", "Problem", idea, about, "Category", "Link", "Room", "Mentor", "Size"]
+    headings = ["Team no", "Team", "Problem", idea, about, "Category", *LINK_HEADINGS, "Room", "Mentor", "Size"]
     for n in range(1, max([size_limits(event)[1], *[len(team.members.all()) for team in teams]]) + 1):
         headings += [f"Member {n} name{' (leader)' if n == 1 else ''}", f"Member {n} email", f"Member {n} KL ID"]
     rows = []
     for team in teams:
         number, name, problem, title, category, room, mentor = _about(team)
-        row = [number, name, problem, title, team.project_description, category, team.link, room, mentor, len(team.members.all())]
+        row = [number, name, problem, title, team.project_description, category, *(getattr(team, name) for name in LINKS), room, mentor, len(team.members.all())]
         for member in sorted(team.members.all(), key=lambda member: (not member.is_leader, member.registration.person.display_name)):
             person = member.registration.person
             row += [person.display_name, person.email or "", person.student_id]
         rows.append(row)
-    book.add("Teams", headings, rows, text_columns=["Team no"], links=["Link"], if_filled=only_if_filled(event))
+    book.add("Teams", headings, rows, text_columns=["Team no"], links=LINK_HEADINGS, if_filled=only_if_filled(event))
 
 
 def _about(team) -> list[str]:

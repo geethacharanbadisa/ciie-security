@@ -196,7 +196,7 @@ def test_which_teams_still_have_something_to_send_in(pitching, team_of, place_of
     water = Problem.objects.create(event=pitching, title="Water", position=1)
     assert says(pitching, "ideas") == "2 teams still have to pick a problem or send in an idea."
     ideas.pick(asha, water)
-    ideas.send_idea(ravi, title="Clean water", words="A filter", link="")
+    ideas.send_idea(ravi, title="Clean water", words="A filter", links={})
     set_rules(pitching, ideas_until=pitching.starts_at - timedelta(days=1))
     assert send(pitching, "ideas") == 2
     assert "Don't forget your idea: Pitch Night\n" in read_by(asha.person) and "Rocket still has to send in an idea for Pitch Night." in read_by(asha.person)
@@ -207,14 +207,18 @@ def test_which_teams_still_have_something_to_send_in(pitching, team_of, place_of
     assert not LETTERS["ideas"](pitching).is_for_now()
 
 
-def test_a_hackathon_asks_for_projects_once_it_has_a_last_moment(make_event, team_of):
+def test_a_hackathon_asks_for_projects_and_links_once_it_has_started(make_event, team_of):
     hackathon = make_event(kind="hackathon", title="Hack Week")
-    _, asha = team_of(hackathon, "Asha Rao", "Rocket")
+    (_, asha), (_, ravi) = team_of(hackathon, "Asha Rao", "Rocket"), team_of(hackathon, "Ravi Kumar", "Lotus")
     assert waiting(hackathon, "ideas") == []
-    set_rules(hackathon, ideas_until=hackathon.ends_at)
-    assert says(hackathon, "ideas") == "1 team still has to send in a project."
+    hackathon = move(hackathon, starts_at=timezone.now() - timedelta(hours=2), ends_at=timezone.now() + timedelta(hours=22))
+    assert says(hackathon, "ideas") == "2 teams still have to send in a project."
+    ravi.refresh_from_db()
+    ideas.send_idea(ravi, title="Clean water", words="", links={"code_link": "https://example.com/code"})
+    assert says(hackathon, "ideas") == "2 teams still have to send in a project or add a link."
     send(hackathon, "ideas")
-    assert "Don't forget your project: Hack Week" in read_by(asha.person)
+    assert "Don't forget your project: Hack Week" in read_by(asha.person) and "Rocket still has to send in a project for Hack Week." in read_by(asha.person)
+    assert "Lotus still has to add the link to a short video for Hack Week." in read_by(ravi.person)
 
 
 def test_when_a_team_is_on_and_again_when_that_changes(pitching, team_of, place_of):
