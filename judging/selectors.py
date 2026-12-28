@@ -351,6 +351,38 @@ def _marks_of(team, round_) -> dict | None:
     return {"rows": rows, "total": (sum(totals, Decimal("0")) / len(totals)).quantize(Decimal("0.01")), "judges": len(submitted)}
 
 
+@dataclass
+class Answer:
+    """Whether a team goes on, as it was decided last."""
+
+    round: Round
+    goes_on: bool
+    next: Round  # the one after it
+
+    @property
+    def says(self) -> str:
+        return f"Your team goes on to {self.next}" if self.goes_on else "Your team doesn't go on"
+
+
+def answers_for(person, events) -> dict[int, Answer]:
+    """{the number of an event: whether this person's team goes on there}"""
+    decided = RoundOutcome.objects.filter(round__event__in=[event.pk for event in events if not event.is_over], team__members__registration__person=person)
+    return {outcome.round.event_id: answer for outcome, answer in _as_decided_last(decided)}
+
+
+def answers_of(teams) -> dict[int, Answer]:
+    """{the number of a team: whether it goes on}"""
+    return {outcome.team_id: answer for outcome, answer in _as_decided_last(RoundOutcome.objects.filter(team__in=teams))}
+
+
+def _as_decided_last(decided) -> list[tuple[RoundOutcome, Answer]]:
+    """The answer to each team that has one. It is news until the round that comes after it is over."""
+    newest = {outcome.team_id: outcome for outcome in decided.select_related("round__event").order_by("round__position")}
+    following = {round_: rubric.next_round(round_) for round_ in {outcome.round for outcome in newest.values()} if rubric.eliminating(round_.event)}
+    return [(outcome, Answer(outcome.round, outcome.advanced, after)) for outcome in newest.values()
+            if (after := following.get(outcome.round)) and after.state != "closed"]
+
+
 def rounds_for_students(event, team, times=None) -> list[dict]:
     """The rounds as the people of this team see them, or as someone without a team does: when each one is, whether the judges
     have marked the team, whether it goes on, and its marks once they are shown. times: when the team is on, by round."""

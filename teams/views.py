@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from details.fields import details_of
 from helpdesk.selectors import can_call, open_call_of, open_calls_for
-from judging.selectors import rounds_for_students
+from judging.selectors import answers_for, answers_of, rounds_for_students
 from ops.words import in_whatsapp
 from programme.selectors import today_at
 from registrations.answers import unanswered
@@ -52,7 +52,7 @@ def _team_page(request, place, *, start=None, mate=None):
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place), "call": open_call_of(team) if team else None, "can_call": can_call(event),
         "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if is_leader else [],
-        "way_in": in_whatsapp(how_to_sign_in(place)),
+        "way_in": in_whatsapp(how_to_sign_in(place)), "answer": answers_for(request.user, [event]).get(event.pk),
     })
 
 
@@ -186,12 +186,13 @@ def own_idea(request, slug):
 @never_cache
 @login_required
 def mentor_teams(request, slug):
-    """The teams that someone mentors, and when the rounds are. Nothing on this page comes from the marks."""
+    """The teams that someone mentors, and when the rounds are. Nothing on this page comes from the marks, except whether a team goes on:
+    the team reads that too."""
     job = get_object_or_404(request.user.jobs.mentors().active().select_related("event"), event__slug=slug)
     teams = teams_to_mentor(job, "members__registration__person")
-    times = times_of_each(job.event, teams)
+    times, answers = times_of_each(job.event, teams), answers_of(teams)
     return render(request, "teams/mentor.html", {
         "event": job.event, "today": today_at(job.event, only_news=True), "rounds": job.event.rounds.all(),
         "calls": open_calls_for(job), "can_call": can_call(job.event),
-        "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk]) for team in teams],
+        "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk], answers.get(team.pk)) for team in teams],
     })

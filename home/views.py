@@ -14,6 +14,7 @@ from access.selectors import event_for
 from events.models import Event
 from events.selectors import places
 from events.services import needs_a_yes
+from judging.selectors import answers_for
 from notices.selectors import newest_for
 from ops.confirm import typed_the_phrase
 from ops.words import counted
@@ -38,12 +39,12 @@ def my_events(request):
         place.team_time = next_time_of(place)
     after = after_the_event(request.user, with_certificate)
     lines = behind([card for card in all_cards if card.over], takes_part.pop("past"), with_certificate)
-    # The newest message of the organisers and the newest news stand once, with the first thing that shows here about the event.
+    # What is new at an event stands once, with the first thing that shows here about it.
     everything = [*cards, *coming, *after, *lines]
     events = [one.event for one in everything]
-    newest, news = newest_for(request.user, events), newest_news(events)
+    newest, news, answers = newest_for(request.user, events), newest_news(events), answers_for(request.user, events)
     for one in everything:
-        one.notice, one.news = newest.pop(one.event.pk, None), news.pop(one.event.pk, None)
+        one.notice, one.news, one.answer = (new.pop(one.event.pk, None) for new in (newest, news, answers))
     return render(request, "home/my_events.html", {"cards": cards, "after": after, "behind": lines, **takes_part})
 
 

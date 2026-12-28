@@ -20,7 +20,7 @@ from judging.selectors import groups_in
 from judging.services import hide_marks, save_ratings, set_up_rounds, show_marks
 from registrations.services import register
 from teams.models import Room, TeamMember
-from teams.services import move_to_room
+from teams.services import move_to_room, set_mentor
 from tests.marking import give, give_marks, make_round, make_teams, score_of
 from tests.reading import main_words, words
 from times.models import TeamTime
@@ -859,6 +859,34 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
         mine[name] = words(client.get(reverse("own_team", args=[two_rounds.slug])).content.decode())
     assert "Your team goes on to Final." in mine["Lotus"] and "Final Time to be announced" in mine["Lotus"]
     assert "Your team doesn't go on." in mine["Rocket"] and "Final" not in mine["Rocket"]
+
+
+def test_a_team_reads_the_answer_first_until_the_next_round_is_over(client, two_rounds, admin_user, make_person):
+    """And so does its mentor, who sees no marks."""
+    first, final = two_rounds.rounds.all()
+    lotus, nova = (two_rounds.teams.get(name=name) for name in ("Lotus", "Nova"))
+    asha, ravi, mentor = make_person(full_name="Asha"), make_person(full_name="Ravi"), make_person(full_name="Dr. Meena")
+    for team, person in ((lotus, asha), (nova, ravi)):
+        TeamMember.objects.create(team=team, registration=register(event=two_rounds, person=person)[0], is_leader=True)
+        set_mentor(team, mentor)
+
+    def said(person, name="own_team") -> str:
+        client.force_login(person)
+        return main_words(client.get(reverse(name, args=[] if name == "my_events" else [two_rounds.slug])))
+
+    assert "goes on" not in said(asha) + said(asha, "my_events") + said(mentor, "mentor_teams").lower()
+    rubric.decide(first, [lotus, nova], [lotus], by=admin_user)
+    page = said(asha)
+    assert page.index("Your team goes on to Final Time to be announced") < page.index("Rounds First look")
+    assert "Your team goes on to Final" in said(asha, "my_events")
+    page = said(ravi)
+    assert page.index("Your team doesn't go on First look was its last round.") < page.index("Rounds First look") and "Your team doesn't go on" in said(ravi, "my_events")
+    page = said(mentor, "mentor_teams")
+    assert "Lotus Goes on to Final" in page and "Nova Doesn't go on" in page
+    final.opens_at, final.closes_at = timezone.now() - timedelta(hours=1), timezone.now()
+    final.save()
+    assert "goes on to Final" not in said(asha, "my_events") and "Goes on" not in said(mentor, "mentor_teams")
+    assert said(asha).count("Your team goes on to Final") == 1  # with the round, where it stays
 
 
 def test_a_team_that_is_out_stays_out_of_every_later_round(two_rounds, admin_user):

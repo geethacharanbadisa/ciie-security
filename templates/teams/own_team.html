@@ -3,7 +3,7 @@
 they lead it; locked: why it can't change any more, closed: why nobody can join one any more; may_add: people can still sign up; start, mate:
 the forms for a new team and for one more teammate; work: what the team can still do about its problem and its idea; can_look: others can ask its leader to join, while it has places;
 never_in: for whoever leads it, those who have never signed in, and way_in: what opens WhatsApp with the way in for them;
-about_you: what the organisers noted about them. What teams/_find.html, teams/_who_asks.html and
+about_you: what the organisers noted about them; answer: judging.selectors.Answer. What teams/_find.html, teams/_who_asks.html and
 helpdesk/_own.html need comes along.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -19,6 +19,11 @@ helpdesk/_own.html need comes along.{% endcomment %}
   </header>
 
   {% include "programme/_today.html" %}
+  {% if answer %}
+  <section class="next-step{% if not answer.goes_on %} is-quiet{% endif %} mb-4" data-testid="answer">
+    <div><h2 class="heading-5">{{ answer.says }}</h2>{% if answer.goes_on %}<p class="meta"><span>{% include "judging/_round_time.html" with round=answer.next %}</span></p>{% else %}<p>{{ answer.round }} was its last round. Thank you for taking part.</p>{% endif %}</div>
+  </section>
+  {% endif %}
   {% if unanswered %}
   <section class="next-step mb-4" data-testid="unanswered">
     <div><h2 class="heading-5">{{ unanswered|length }} question{{ unanswered|length|pluralize }} for you</h2><p>The organisers ask everyone at this event. It takes a minute.</p></div>
