@@ -322,10 +322,21 @@ class DayBefore(Letter):
     def fits(self):
         return not self.event.is_over
 
+    @cached_property
+    def people(self) -> int:
+        return everyone_to_tell(self.event).count()
+
+    @property
+    def days(self) -> int:
+        """How many days it takes until everyone has it."""
+        return max(1, ceil(self.people / for_many_a_day()))
+
     def goes_out(self):
         """The evening before, or some days earlier where so many people come that they don't fit into the emails of a day."""
-        days = max(1, ceil(everyone_to_tell(self.event).count() / for_many_a_day()))
-        return at(timezone.localdate(self.event.starts_at) - timedelta(days=days), EVENING), self.event.starts_at
+        return at(timezone.localdate(self.event.starts_at) - timedelta(days=self.days), EVENING), self.event.starts_at
+
+    def why_then(self):
+        return f"So early because it takes {self.days} days until all {self.people} people have it." if self.days > 1 else ""
 
     def example(self, organiser):
         return super().example(organiser) or Addressee(organiser, about=[])

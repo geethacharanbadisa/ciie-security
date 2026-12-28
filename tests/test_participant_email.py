@@ -122,7 +122,7 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     assert client.get(url).status_code == 403
     change_job(row, switches={"email_people": True})
     page = client.get(url).content.decode()
-    assert "3 people without a team." in page and "No judge has a team yet." in page and "Send it to all 3" in page
+    assert "3 people without a team." in page and "No round has a time yet." in page and "judge" not in page.split("What they would find now")[1].split("</section>")[0] and "Send it to all 3" in page
     assert client.post(url, {"action": "send_new"}).status_code == 302
     assert not OutboxEmail.objects.filter(dedupe_key__startswith="invite-").exists()  # no confirm tick
     client.post(url, {"action": "send_new", "confirm": "1"})

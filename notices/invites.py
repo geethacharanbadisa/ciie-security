@@ -1,7 +1,6 @@
 """The email that tells everyone who has a place how to sign in: who had it, who gets it now, and what is still missing at the
 event before it goes out. The email itself is in registrations/notify.py."""
 
-from judging.models import Assignment
 from mailer.models import OutboxEmail
 from registrations.notify import for_the_others, send_invite
 
@@ -41,7 +40,6 @@ class Invites:
             "no_team": members.count(None),
             "no_room": sum(team.room_id is None for team in teams),
             "no_mentor": sum(not (team.mentor_id or team.mentor_name) for team in teams),
-            "no_judges": not Assignment.objects.filter(round__event=self.event).exists(),
             "no_times": not self.event.rounds.exclude(opens_at=None).exists(),
         }
 

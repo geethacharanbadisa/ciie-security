@@ -104,13 +104,14 @@ def test_an_event_that_moves_says_it_again(pitching, place_of, at):
     assert at(pitching.starts_at, days=1, hour=17) == 1
 
 
-def test_a_big_event_starts_some_days_earlier(pitching, place_of, at, monkeypatch):
+def test_a_big_event_starts_some_days_earlier(pitching, place_of, at, admin_user, page_of, monkeypatch):
     """So many people don't fit into the emails of one day. Whoever signs up after that is reminded a day later."""
     monkeypatch.setattr("notices.before.for_many_a_day", lambda: 2)
     pitching = move(pitching, starts_at=pitching.starts_at + timedelta(days=3), ends_at=pitching.ends_at + timedelta(days=3))
     for n in range(4):
         place_of(pitching, f"Person {n}")
     late = place_of(pitching, "Asha Rao")
+    assert "So early because it takes 3 days until all 5 people have it." in words(page_of(admin_user, "event_emails", "pitch-night"))
     Registration.objects.filter(pk=late.pk).update(created_at=pitching.starts_at - timedelta(days=2))  # at 10 AM
     assert at(pitching.starts_at, days=-3, hour=16) == 0 and at(pitching.starts_at, days=-3, hour=17) == 4
     assert at(pitching.starts_at, days=-1, hour=9) == 0 and at(pitching.starts_at, days=-1, hour=10) == 1

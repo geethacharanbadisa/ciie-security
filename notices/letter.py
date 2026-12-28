@@ -81,6 +81,10 @@ class Letter:
         """From when on, and until when."""
         raise NotImplementedError
 
+    def why_then(self) -> str:
+        """A sentence about that time, where it is a surprise."""
+        return ""
+
     def example(self, organiser) -> Addressee | None:
         """Somebody to show it for while nobody waits for it, if there is something to show."""
         return next(iter(self.everyone()), None)

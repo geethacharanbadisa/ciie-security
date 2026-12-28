@@ -31,8 +31,7 @@ outlook: how long the emails take that nobody has had yet.{% endcomment %}
     {% if "teams" in event.blocks and not hears.only_leaders %}<li>{% if missing.no_team %}<span class="text-danger">{{ missing.no_team }} {{ missing.no_team|pluralize:"person,people" }} without a team.</span>{% else %}Everyone is in a team.{% endif %}</li>{% endif %}
     {% if "rooms" in event.blocks %}<li>{% if missing.no_room %}<span class="text-danger">{{ missing.no_room }} {{ missing.no_room|pluralize:"is,are" }} in a team without a room.</span>{% else %}Every team has a room.{% endif %}</li>{% endif %}
     {% if "mentors" in event.blocks %}<li>{% if missing.no_mentor %}{{ missing.no_mentor }} {{ missing.no_mentor|pluralize:"is,are" }} in a team without a mentor.{% else %}Every team has a mentor.{% endif %}</li>{% endif %}
-    {% if "judges" in event.blocks %}<li>{% if missing.no_judges %}<span class="text-danger">No judge has a team yet.</span>{% else %}The judges have their teams.{% endif %}</li>
-    <li>{% if missing.no_times %}<span class="text-danger">No round has a time yet.</span>{% else %}The rounds have their times.{% endif %}</li>{% endif %}
+    {% if "judges" in event.blocks %}<li>{% if missing.no_times %}<span class="text-danger">No round has a time yet.</span>{% else %}The rounds have their times.{% endif %}</li>{% endif %}
     {% if missing.no_email %}<li class="text-danger">{{ missing.no_email }} {{ missing.no_email|pluralize:"has,have" }} no email, so nothing goes to them.</li>{% endif %}
   </ul>
   <p class="caption-2 text-secondary mb-0">You can send it anyway. What comes later is on their page as soon as it is there.</p>
