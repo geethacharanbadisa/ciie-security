@@ -78,7 +78,7 @@ def event_detail(request, slug):
     open_now, closed_reason = signup_state(event)
     registration = None
     if request.user.is_authenticated:
-        registration = Registration.objects.filter(event=event, person=request.user, status=Registration.Status.CONFIRMED).first()
+        registration = event.registrations.filter(person=request.user, status=Registration.Status.CONFIRMED).prefetch_related("presences").first()
     questions = list(event.questions_asked()) if registration else []
     return render(
         request,
