@@ -40,7 +40,7 @@ class Rights:
         """jobs: the ones they have at this event now, when they are known already."""
         if jobs is None:
             jobs = event.jobs.current().filter(person=person) if person.is_authenticated else []
-        self.is_admin = is_admin(person)
+        self.person, self.is_admin = person, is_admin(person)
         self.jobs = {row.job: row for row in jobs}
 
     def can(self, action: str) -> bool:

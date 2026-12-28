@@ -410,9 +410,16 @@ def _winners(event, rights) -> Stop | None:
         return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
                     missing=event.is_over and event.has("judges"), urgent=2 if marking_is_over(event) and not event.is_over else 0,
                     on_the_day=8 if marking_is_over(event) else 0)
-    is_shown = all(prize.is_shown for prize in chosen)
-    says = f"{counted(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
-    return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown, on_the_day=8)
+    stop = Stop("Winners", "trophy", f"{counted(len(chosen), 'prize')}, on the event's page.", _to("event_winners", event), "See the winners", on_the_day=8)
+    if all(prize.is_shown for prize in chosen):
+        return stop
+    stop.missing, chosen_by = event.is_over, {result.drafted_by for prize in chosen for result in prize.results if result.status == result.Status.DRAFT}
+    if rights.person in chosen_by:
+        stop.says = f"{counted(len(chosen), 'prize')}, not on the event's page yet. Someone else looks at them first."
+    else:
+        stop.says = f"{chosen[0].results[0].drafted_by.display_name} chose them. Are they right? Then everyone can see them."
+        stop.button, stop.urgent = "Look at them", 0 if event.is_over else 2
+    return stop
 
 
 def _certificates(event, rights) -> Stop | None:

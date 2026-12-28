@@ -1,5 +1,7 @@
-{% comment %}The newest from the organisers of an event, in a line each: whether their team goes on, news for everyone, and a message to whoever looks at the page. one: a card, a
-place or a line of My events; look: how the lines look, if they aren't small.{% endcomment %}
-{% if one.answer %}<span class="d-block {{ look|default:'small' }}" data-testid="newest-answer">{% if one.answer.goes_on %}{% include "ui/icon.html" with name="trophy" %}{% else %}{% include "ui/icon.html" with name="info" %}{% endif %} <a href="{% url 'own_team' one.event.slug %}">{{ one.answer.says }}</a></span>{% endif %}
+{% comment %}The newest from the organisers of an event, in a line each: that the winners are chosen or, before that, whether their team goes on,
+news for everyone, and a message to whoever looks at the page. one: a card, a place or a line of My events; look: how the lines look, if they aren't
+small.{% endcomment %}
+{% if one.ending %}<span class="d-block {{ look|default:'small' }}" data-testid="newest-ending">{% include "ui/icon.html" with name="trophy" %} <a href="{{ one.event.get_absolute_url }}">{{ one.ending.says }}</a></span>
+{% elif one.answer %}<span class="d-block {{ look|default:'small' }}" data-testid="newest-answer">{% if one.answer.goes_on %}{% include "ui/icon.html" with name="trophy" %}{% else %}{% include "ui/icon.html" with name="info" %}{% endif %} <a href="{% url 'own_team' one.event.slug %}">{{ one.answer.says }}</a></span>{% endif %}
 {% if one.news %}<span class="d-block {{ look|default:'small' }}" data-testid="newest-news">{% include "ui/icon.html" with name="megaphone" %} News: <a href="{{ one.event.get_absolute_url }}">{{ one.news.words }}</a></span>{% endif %}
 {% if one.notice %}<span class="d-block {{ look|default:'small' }}" data-testid="newest">{% include "ui/icon.html" with name="mail" %} The organisers wrote: <a href="{{ one.event.get_absolute_url }}#messages">{{ one.notice.subject }}</a></span>{% endif %}

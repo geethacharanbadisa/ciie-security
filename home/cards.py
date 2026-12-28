@@ -16,6 +16,7 @@ from judging.selectors import round_to_mark, rounds_to_judge
 from ops.words import counted
 from registrations.selectors import with_counts
 from reports.selectors import report_of, what_is_left
+from results.selectors import waiting_to_be_shown
 from teams.selectors import teams_to_mentor
 from times.selectors import by_time
 
@@ -24,7 +25,7 @@ from .words import moment
 EVENTS_SHOWN = 3  # of the ones someone runs; the others are on Run events
 CLASSROOMS_SHOWN = 3  # with an attendance link that works now; when there are more, one card opens the list of them
 TEAMS_NAMED = 3  # when a mentor has more, the card only says how many
-REPORT_FOR = timedelta(days=30)  # after that, a report that was never handed in only waits on the page of its event
+SHOWN_FOR = timedelta(days=30)  # after that, a report that nobody handed in and winners that nobody looked at only wait on the page of the event
 NO_TEAMS = "The organisers still have to give you teams."
 
 
@@ -48,7 +49,7 @@ class Card:
 
 def cards_for(person) -> list[Card]:
     """What waits for them now comes first, then the rest by the day of the event."""
-    cards = _say_yes(person) + _run_events(person)
+    cards = _say_yes(person) + _look_at_winners(person) + _run_events(person)
     jobs = person.jobs.current().exclude(event__status=Event.Status.CANCELLED).select_related("event").prefetch_related("rooms")
     for job in jobs:
         if job.job == EventJob.Job.JUDGE:
@@ -155,6 +156,13 @@ def _say_yes(person) -> list[Card]:
             for event in Event.objects.waiting().select_related("asked_by")]
 
 
+def _look_at_winners(person) -> list[Card]:
+    """The events they run where somebody else chose the winners. Everyone can see them once this person has looked at them too."""
+    waiting = waiting_to_be_shown(person).filter(pk__in=events_where(person, "edit_event"), ends_at__gte=timezone.now() - SHOWN_FOR)
+    return [Card("Look at the winners", event, "trophy", reverse("event_winners", args=[event.slug]), "See the winners", moment(event.starts_at),
+                 note="They are chosen. Are they right? Then everyone can see them.", now=True) for event in waiting]
+
+
 def _run_events(person) -> list[Card]:
     """The next events they run. An admin runs all of them, without having a job there."""
     ahead = events_where(person).filter(ends_at__gte=timezone.now()).exclude(status=Event.Status.CANCELLED).order_by("starts_at")
@@ -171,7 +179,7 @@ def _write_report(job) -> list[Card]:
     if event.is_draft or event.is_practice or not (event.is_over and event.has("report") and job.allows("edit_event")):
         return []
     report = report_of(event)
-    if report.handed_in_at or event.ends_at < timezone.now() - REPORT_FOR:
+    if report.handed_in_at or event.ends_at < timezone.now() - SHOWN_FOR:
         return []
     return [Card("Write the report", event, "file-text", reverse("event_report", args=[event.slug]), "Open the report", moment(event.starts_at),
                  note=what_is_left(event, report))]

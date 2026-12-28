@@ -7,8 +7,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.models import EventJob
+from access.rules import Rights
 from access.services import change_job, give_job
 from events.models import Event
+from home.cards import cards_for
+from home.stops import stops_of
 from judging.models import Assignment, Criterion, Round
 from judging.services import save_ratings
 from registrations.services import register
@@ -16,6 +19,7 @@ from results.models import Result
 from results.selectors import entrants, prizes
 from results.services import SameEyes, choose, hide, show
 from teams.models import Team, TeamMember
+from teams.services import set_mentor
 from tests.excel import rows_of
 from tests.reading import words
 
@@ -122,6 +126,54 @@ def test_from_choosing_to_the_event_page(client, ideathon, teams, organiser, sec
 
     client.post(page(ideathon, "hide"))
     assert "Rocket" not in public() and ideathon.results.filter(status=Status.DRAFT, checked_by=None).count() == 3
+
+
+def test_whoever_looks_at_them_once_more_finds_them_first(client, ideathon, teams, organiser, second, make_person):
+    now = timezone.now()
+    Event.objects.filter(pk=ideathon.pk).update(starts_at=now - timedelta(hours=3), ends_at=now + timedelta(hours=1))
+    helper = make_person(full_name="Hanna")
+    give_job(ideathon, helper, Job.ORGANISER, switches={"edit_event": False})
+
+    def at_the_event(person) -> tuple[str, bool]:
+        stop = next((stop for stop in stops_of(ideathon, Rights(person, ideathon)) if stop.title == "Winners"), None)
+        return stop and (stop.says, stop.now)
+
+    cards = lambda person: [card.title for card in cards_for(person)]  # noqa: E731
+    ideathon.refresh_from_db()
+    choose(ideathon, [("1st place", everyone_in(teams[0]))], by=organiser)
+    assert at_the_event(organiser) == ("1 prize, not on the event's page yet. Someone else looks at them first.", False)
+    assert at_the_event(second) == ("Organiser One chose them. Are they right? Then everyone can see them.", True)
+    assert cards(second) == ["Look at the winners", "Run the event"] and cards(organiser) == ["Run the event"]
+    assert at_the_event(helper) is None and cards(helper) == ["Run the event"]  # they may not change the event
+    [card, _] = cards_for(second)
+    client.force_login(second)
+    assert "Yes, show them" in words(client.get(card.url).content.decode())
+    show(ideathon, by=second)
+    assert at_the_event(second) == at_the_event(organiser) == ("1 prize, on the event's page.", False) and cards(second) == ["Run the event"]
+
+
+def test_everyone_there_hears_that_the_winners_are_chosen(client, ideathon, teams, organiser, second, make_person):
+    """The team that won, another one, and the mentor of both. It is news for two weeks."""
+    rocket, comet, _ = teams
+    mentor = make_person(full_name="Dr. Meena")
+    for team in (rocket, comet):
+        set_mentor(team, mentor)
+    asha, meena = (team.members.first().registration.person for team in (rocket, comet))
+
+    def said(person, name) -> str:
+        client.force_login(person)
+        return words(client.get(reverse(name, args=[] if name == "my_events" else [ideathon.slug])).content.decode())
+
+    choose(ideathon, [("1st place", everyone_in(rocket)), ("Best speaker", everyone_in(rocket)[:1])], by=organiser)
+    assert "You won" not in said(asha, "my_events") + said(asha, "own_team") and "1st place" not in said(mentor, "mentor_teams")
+    show(ideathon, by=second)
+    assert "You won: 1st place and Best speaker" in said(asha, "my_events")
+    assert "You won: 1st place and Best speaker Congratulations! Everyone can see the winners" in said(asha, "own_team")
+    assert "The winners are chosen" in said(meena, "my_events") and "The winners are chosen Everyone can see the winners" in said(meena, "own_team")
+    page = said(mentor, "mentor_teams")
+    assert "Rocket 1st place" in page and "Best speaker" not in page  # that prize belongs to one of them
+    ideathon.results.update(published_at=timezone.now() - timedelta(days=15))
+    assert "You won" not in said(asha, "my_events") and "The winners are chosen" not in said(meena, "my_events")
 
 
 def test_a_change_needs_a_second_look_again(ideathon, teams, organiser, second):

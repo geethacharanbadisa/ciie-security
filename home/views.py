@@ -20,6 +20,7 @@ from ops.confirm import typed_the_phrase
 from ops.words import counted
 from programme.selectors import newest_news
 from registrations.selectors import events_of
+from results.selectors import endings_for
 from times.selectors import next_time_of
 
 from .behind import after_the_event, behind, certificates_of
@@ -42,9 +43,9 @@ def my_events(request):
     # What is new at an event stands once, with the first thing that shows here about it.
     everything = [*cards, *coming, *after, *lines]
     events = [one.event for one in everything]
-    newest, news, answers = newest_for(request.user, events), newest_news(events), answers_for(request.user, events)
+    everything_new = [newest_for(request.user, events), newest_news(events), answers_for(request.user, events), endings_for(request.user, events)]
     for one in everything:
-        one.notice, one.news, one.answer = (new.pop(one.event.pk, None) for new in (newest, news, answers))
+        one.notice, one.news, one.answer, one.ending = (new.pop(one.event.pk, None) for new in everything_new)
     return render(request, "home/my_events.html", {"cards": cards, "after": after, "behind": lines, **takes_part})
 
 
