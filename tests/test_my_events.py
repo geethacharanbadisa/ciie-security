@@ -5,7 +5,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from access.services import give_job
+from access.services import change_job, give_job
 from attendance.services import add_list, list_to_tick, make_links, untick
 from events.models import Event
 from home.cards import cards_for
@@ -13,6 +13,7 @@ from judging.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
+from reports.services import hand_in
 from teams.models import Room, Team, TeamMember
 from tests.signing_up import new_team
 from tests.excel import xlsx
@@ -223,8 +224,9 @@ def test_organisers_and_admins_see_the_next_events_they_run(client, on, make_eve
         give_job(event, organiser, "organiser")
     register(event=going_on, person=make_person())
     Event.objects.filter(pk=in_days[2].pk).update(status=Event.Status.DRAFT)
-    assert said(organiser) == [("Run the event", "Going on", True), ("Run the event", "In 2 days", False), ("Run the event", "In 3 days", False)]
-    first, draft, normal = cards_for(organiser)
+    assert said(organiser) == [("Run the event", "Going on", True), ("Write the report", "Done", False), ("Run the event", "In 2 days", False),
+                               ("Run the event", "In 3 days", False)]
+    first, _, draft, normal = cards_for(organiser)
     assert (first.url, first.note) == (reverse("event_home", args=[going_on.slug]), "1 signed up")
     assert draft.note == "Draft, not on the website yet · 0 signed up"
     client.force_login(organiser)
@@ -233,8 +235,25 @@ def test_organisers_and_admins_see_the_next_events_they_run(client, on, make_eve
     assert reverse("event_new") not in page  # only admins, and whoever is on the list, start events
     assert {title for _, title, _ in said(admin_user)} == {"Going on", others.title, "In 2 days"}  # every event, without a job there
     # A day without events still leads to the ones behind them.
-    Event.objects.update(starts_at=now - timedelta(days=3), ends_at=now - timedelta(days=2))
+    Event.objects.update(starts_at=now - timedelta(days=63), ends_at=now - timedelta(days=62))
     assert said(organiser) == [] and "All the events you run" in client.get(reverse("my_events")).content.decode()
+
+
+def test_the_report_is_the_last_thing_an_organiser_does(make_event, make_person):
+    now, organiser, helper = timezone.now(), make_person(), make_person(kind=Person.Kind.FACULTY)
+    over = make_event(title="Over", kind="session", starts_at=now - timedelta(days=3, hours=2), ends_at=now - timedelta(days=3))
+    others = [make_event(title=title, kind="session", starts_at=now - timedelta(days=3, hours=2), ends_at=now - timedelta(days=3), **more)
+              for title, more in (("Never out", {"status": Event.Status.DRAFT}), ("Practice", {"is_practice": True}), ("Called off", {"status": Event.Status.CANCELLED}))]
+    for event in (over, *others):
+        give_job(event, organiser, "organiser")
+    job, _ = give_job(over, helper, "organiser")
+    [card] = cards_for(organiser)
+    assert (card.title, card.event, card.url) == ("Write the report", over, reverse("event_report", args=[over.slug])) and "things to fill in." in card.note
+    assert [card.title for card in cards_for(helper)] == ["Write the report"]
+    change_job(job, switches={"edit_event": False})  # they help, and can't write it
+    assert cards_for(helper) == []
+    hand_in(over, organiser)
+    assert cards_for(organiser) == []
 
 
 def test_someone_with_nothing_at_all_is_shown_what_they_could_join(client, make_event, make_person):

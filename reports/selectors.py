@@ -184,3 +184,9 @@ def missing(event, report) -> list[tuple[str, str]]:
         (not winners_wait_for, f"The winners: {winners_wait_for}", "event_winners"),
     ]
     return [(what, reverse(page, args=[event.slug])) for is_there, what, page in looked_for if not is_there]
+
+
+def what_is_left(event, report) -> str:
+    """What its organisers still have to do for it, once the event is over."""
+    left = len(missing(event, report))
+    return f"{left} thing{'s' if left != 1 else ''} to fill in." if left else "Everything is filled in. Download it and hand it in."

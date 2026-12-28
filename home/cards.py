@@ -1,6 +1,7 @@
 """The cards at the top of My events: one for each thing that someone's jobs at events ask of them."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.urls import reverse
 from django.utils import timezone
@@ -12,6 +13,7 @@ from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
 from judging.selectors import round_to_mark, rounds_to_judge
 from registrations.selectors import with_counts
+from reports.selectors import report_of, what_is_left
 from teams.selectors import teams_to_mentor
 from times.selectors import by_time
 
@@ -20,6 +22,7 @@ from .words import is_on, moment
 EVENTS_SHOWN = 3  # of the ones someone runs; the others are on Run events
 CLASSROOMS_SHOWN = 3  # with an attendance link that works now; when there are more, one card opens the list of them
 TEAMS_NAMED = 3  # when a mentor has more, the card only says how many
+REPORT_FOR = timedelta(days=30)  # after that, a report that was never handed in only waits on the page of its event
 NO_TEAMS = "The organisers still have to give you teams."
 
 
@@ -52,6 +55,8 @@ def cards_for(person) -> list[Card]:
             cards += _look_after_rooms(job) if job.event.has("rooms") else _tick_names(job)
         elif job.job == EventJob.Job.MENTOR:
             cards += _mentor_teams(job)
+        elif job.job == EventJob.Job.ORGANISER:
+            cards += _write_report(job)
     return sorted(cards, key=lambda card: (not card.now, card.event.starts_at))
 
 
@@ -149,6 +154,18 @@ def _run_events(person) -> list[Card]:
     return [Card("Run the event", event, "gear", reverse("event_home", args=[event.slug]), "Open", moment(event.starts_at),
                  note=f"{_not_out_yet(event)}{_who_is_on_the_list(event)}", now=is_on(event) or bool(event.sent_back_note))
             for event in with_counts(ahead)[:EVENTS_SHOWN]]
+
+
+def _write_report(job) -> list[Card]:
+    """The last thing to do for an event: its report, until it is handed in."""
+    event = job.event
+    if event.is_draft or event.is_practice or not (event.is_over and event.has("report") and job.allows("edit_event")):
+        return []
+    report = report_of(event)
+    if report.handed_in_at or event.ends_at < timezone.now() - REPORT_FOR:
+        return []
+    return [Card("Write the report", event, "file-text", reverse("event_report", args=[event.slug]), "Open the report", moment(event.starts_at),
+                 note=what_is_left(event, report))]
 
 
 def _who_is_on_the_list(event) -> str:

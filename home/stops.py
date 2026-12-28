@@ -23,7 +23,7 @@ from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from ops.moments import in_words
 from registrations.answers import unanswered
-from reports.selectors import missing, report_of
+from reports.selectors import report_of, what_is_left
 from results.selectors import prizes
 from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of
 from times.selectors import round_to_plan, times_in, without_a_time
@@ -369,7 +369,6 @@ def _report(event, rights) -> Stop | None:
     elif not event.is_over:
         stop.says = "The website fills in most of it. You write the rest after the event."
     else:
-        left = len(missing(event, report))
-        stop.says = f"{_how_many(left, 'thing')} to fill in." if left else "Everything is filled in. Download it and hand it in."
+        stop.says = what_is_left(event, report)
     stop.missing = event.is_over and not report.handed_in_at
     return stop

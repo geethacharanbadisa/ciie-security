@@ -14,6 +14,7 @@ from events.models import Event
 from feedback.services import say
 from home.behind import after_the_event, behind, certificates_of
 from registrations.services import cancel
+from reports.services import hand_in
 from teams.models import Room
 from tests.reading import main_words, words
 from tests.ticking import tick_here
@@ -89,6 +90,7 @@ def test_whoever_helped_finds_the_certificate_too(client, session, asha, organis
     volunteer, _ = give_job(session, make_person(full_name="Vikram"), Job.VOLUNTEER)
     give_out(session, by=organiser)
     ended(session, days=1)  # nobody corrects the list any more
+    hand_in(session, organiser)  # and the report is done
     assert "Past and cancelled" not in main_words(look(client, volunteer.person))
     set_rules(session, helpers_too=True)
     for person in (volunteer.person, organiser):
