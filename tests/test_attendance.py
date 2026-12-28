@@ -15,7 +15,7 @@ from access.services import change_job, give_job
 from attendance import services
 from attendance.models import AttendanceList, ChangeRequest, Presence
 from attendance.selectors import classrooms, noted_about
-from hackathon.bulk import clear_students_and_teams
+from home.clearing import remove_everyone
 from home.exports import build_export
 from people.models import Person
 from registrations.models import Registration
@@ -332,14 +332,14 @@ def test_removing_everyone_takes_their_attendance_along(client, hack, admin_user
     client.force_login(hack["vols"]["L502"].person)
     Page(client, on).save(tick=[regs["Asha"]])
     ask(client, on, regs["Bala"])
-    assert clear_students_and_teams(event)["attendance"] == 3
+    assert remove_everyone(event)["attendance"] == 3
     assert not Presence.objects.exists() and not ChangeRequest.objects.exists() and not event.registrations.exists()
     assert AttendanceList.objects.get() == on  # the link stays, for the next list of students
     # The same at an event where names are ticked.
     talk = make_event()
     asha = register(event=talk, person=make_person())[0]
     services.note(services.list_to_tick(talk), asha, True, by=admin_user)
-    clear_students_and_teams(talk)
+    remove_everyone(talk)
     assert not Registration.objects.filter(event=talk).exists()
 
 
