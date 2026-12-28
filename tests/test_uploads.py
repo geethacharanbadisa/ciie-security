@@ -19,11 +19,11 @@ from teams.models import Room, Team
 from tests.excel import bring_in, rows_of, xlsx
 from tests.mailbag import told
 from tests.marking import make_round
-from tests.reading import words
+from tests.reading import main_words, words
 from uploads import services
 from uploads.checks import sheet_checks
 from uploads.columns import Target, guess
-from uploads.kinds import kind_of
+from uploads.kinds import kind_of, kinds_for
 from uploads.models import ImportMapping, ImportUpload
 from uploads.sheet import Sheet
 
@@ -110,7 +110,7 @@ def test_a_choice_is_kept_and_a_column_is_used_once(client, ideathon, upload):
     assert checked.context["sheet"].same == {"branch": "CSE"}  # a column says the name, and there is no field called nothing
     # The next page is asked for without the choices, and still knows them.
     done = client.post(steps, {"action": "import"}, follow=True)
-    assert "1 person added, 0 updated." in words(done.content.decode()) and Person.objects.get(student_id="2300000001").branch == "CSE"
+    assert "1 person added." in words(done.content.decode()) and Person.objects.get(student_id="2300000001").branch == "CSE"
     assert ImportMapping.objects.get(event=ideathon, kind="students").mapping == {"name": "Who", "student_id": "Number"}
 
 
@@ -135,7 +135,7 @@ def test_a_row_is_called_what_excel_calls_it(client, ideathon, upload):
     assert "3 of 4 rows have problems" in words(page.content.decode()) and "Import the 1 valid row and skip the rest" in page.content.decode()
     assert not Registration.objects.exists()
     done = client.post(steps, {"action": "import"}, follow=True).content.decode()
-    assert "1 added, 0 updated, 3 rows skipped." in done and Registration.objects.get().person.full_name == "Kiran Das"
+    assert "1 person added." in done and "3 rows skipped." in done and Registration.objects.get().person.full_name == "Kiran Das"
     skipped = client.get(reverse("upload_skipped", args=[ideathon.slug, ImportUpload.objects.get().pk])).content
     assert rows_of(skipped)[0] == ("Sheet row", "Why it was skipped", "Name", "KL ID") and [row[0] for row in rows_of(skipped)[1:]] == [4, 6, 7]
     # The corrected file can go in as it is: its two new columns are left out.
@@ -169,7 +169,7 @@ def test_two_taps_bring_the_rows_in_once(client, ideathon, upload, admin_user):
     services.finish(late, services.open_sheet(late, services.table_of(late)), by=admin_user, tell=True)
     assert not Registration.objects.exists() and late.imported_at is None and len(told()) == 2
     page = words(client.post(steps, {"action": "import"}).content.decode())  # and a page that was still open shows what became of it
-    assert "2 people added, 0 updated." in page and "2 people emailed that they've been added." in page
+    assert "2 people added." in page and "2 people got an email that says so." in page
 
 
 def test_nobody_hears_of_a_draft(client, make_event, upload):
@@ -233,6 +233,13 @@ def test_how_many_of_what(ideathon, make_event):
     assert said["ideathon", "allocations"] == ("1 team to mark", "2 teams to mark") and said["hackathon", "people"] == ("1 person", "2 people")
 
 
+def test_what_came_in_has_a_page_to_see_it_on(client, ideathon, make_event, admin_user):
+    client.force_login(admin_user)
+    for event in (ideathon, make_event(kind="pitching"), make_event(kind="hackathon")):
+        for kind in kinds_for(event, admin=True):
+            assert client.get(reverse(kind_of(event, kind).page, args=[event.slug])).status_code == 200, (event.kind_id, kind)
+
+
 def test_a_room_of_a_hackathon_stays_while_faculty_judge_there(make_event, make_person):
     """Elsewhere a judge goes from room to room, so there it can go."""
     for kind, stays in (("hackathon", True), ("ideathon", False)):
@@ -248,3 +255,27 @@ def test_a_room_of_a_hackathon_stays_while_faculty_judge_there(make_event, make_
             delete_room(room)
         team.refresh_from_db()
         assert (team.room is not None) == stays == Room.objects.filter(event=event).exists()
+
+
+def test_a_list_of_teams_may_have_a_row_per_person_or_a_row_per_team(client, ideathon, make_event, upload):
+    per_person = [["Team", "KL ID", "Student name"], ["Kites", "2300000001", "Asha Rao"], ["Kites", "2300000002", "Ravi Kumar"], ["Owls", "2300000003", "Mira Das"]]
+    per_team = [["Team name", "Leader name", "Leader KL ID", "Member 2 name", "Member 2 KL ID"], ["Larks", "Om Bose", "2300000004", "Ira Nair", "2300000005"]]
+    page = client.get(steps := upload(ideathon, "teams", per_person))
+    assert "Your file has one row per person" in main_words(page) and ImportUpload.objects.latest("pk").kind == "students"
+    client.post(steps, {"action": "import"})
+    page = client.get(steps := upload(ideathon, "students", per_team))
+    assert "Your file has one row per team" in main_words(page) and ImportUpload.objects.latest("pk").kind == "teams"
+    client.post(steps, {"action": "import"})
+    assert {team.name: team.members.count() for team in Team.objects.all()} == {"Kites": 2, "Owls": 1, "Larks": 2}
+    # Whatever says nothing about teams, or reads well the way it was chosen, stays what it was.
+    session = make_event(kind="session")
+    for event, kind, rows in ((ideathon, "students", PEOPLE), (ideathon, "teams", per_team), (ideathon, "students", per_person), (session, "students", per_person)):
+        page = client.get(upload(event, kind, rows))
+        assert ImportUpload.objects.latest("pk").kind == kind and "Your file has" not in main_words(page)
+
+
+def test_the_headings_of_another_row_tell_what_the_list_is(client, ideathon, upload):
+    steps = upload(ideathon, "teams", [["Teams of the CSE department"], ["Team", "KL ID", "Name"], ["Kites", "2300000001", "Asha Rao"]])
+    assert ImportUpload.objects.get().kind == "teams"
+    client.post(steps, {"action": "sheet", "sheet": "Sheet1", "header_row": "2"})
+    assert ImportUpload.objects.get().kind == "students"

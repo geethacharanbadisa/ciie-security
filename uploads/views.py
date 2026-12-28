@@ -92,7 +92,8 @@ def steps(request, slug, pk):
     upload = _upload(request, slug, pk)
     event, kind, action = upload.event, kinds.kind_of(upload.event, upload.kind), request.POST.get("action")
     if upload.imported_at:
-        return render(request, "uploads/done.html", {"event": event, "upload": upload, "kind": kind, "result": upload.result})
+        see = kinds.kind_of(event, kinds.TEAMS) if upload.result.get("teams") else kind
+        return render(request, "uploads/done.html", {"event": event, "upload": upload, "kind": kind, "result": upload.result, "see": see})
     if action == "sheet":
         row = request.POST.get("header_row", "")
         services.choose_sheet(upload, request.POST.get("sheet", ""), int(row) if row.isdecimal() else 0)

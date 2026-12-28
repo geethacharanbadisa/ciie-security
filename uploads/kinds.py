@@ -9,6 +9,7 @@ STUDENTS, TEAMS, FACULTY, JOBS, MARKING, ROOMS = "students", "teams", "faculty",
 class Kind:
     name: str
     holds: str  # what the upload page says is in it
+    page: str  # the page that shows what came in
     one: str = "person"  # what a row is, once it is in
     many: str = "people"
 
@@ -18,19 +19,20 @@ class Kind:
 
 
 AT_A_HACKATHON = {
-    STUDENTS: Kind("Students", "Students (one row per student)", "student", "students"),
-    TEAMS: Kind("Teams", "Teams (one row per team, with its members)", "team", "teams"),
-    FACULTY: Kind("Faculty", "Faculty (judges)", "faculty member", "faculty members"),
-    JOBS: Kind("Who does what", "Organisers, volunteers and mentors (one row per person, with a Role column)"),
-    MARKING: Kind("Allocations", "Allocations", "allocation", "allocations"),
-    ROOMS: Kind("Rooms", "Rooms", "room", "rooms"),
+    STUDENTS: Kind("Students", "Students (one row per student)", "hackathon_manage_students", "student", "students"),
+    TEAMS: Kind("Teams", "Teams (one row per team, with its members)", "hackathon_manage_teams", "team", "teams"),
+    FACULTY: Kind("Faculty", "Faculty (judges)", "hackathon_manage_faculty", "faculty member", "faculty members"),
+    JOBS: Kind("Who does what", "Organisers, volunteers and mentors (one row per person, with a Role column)", "event_people"),
+    MARKING: Kind("Allocations", "Allocations", "hackathon_manage_allocations", "allocation", "allocations"),
+    ROOMS: Kind("Rooms", "Rooms", "hackathon_manage_rooms", "room", "rooms"),
 }
 ELSEWHERE = {
-    **AT_A_HACKATHON,
-    STUDENTS: Kind("People", "People who take part (one row per person)"),
-    FACULTY: Kind("Judges", "Judges (one row per person)", "judge", "judges"),
-    JOBS: Kind("Who does what", "Organisers and volunteers (one row per person, with a Role column)"),
-    MARKING: Kind("Who marks which team", "Which judge marks which team", "team to mark", "teams to mark"),
+    STUDENTS: Kind("People", "People who take part (one row per person)", "participants"),
+    TEAMS: Kind("Teams", "Teams (one row per team, with its members)", "event_teams", "team", "teams"),
+    FACULTY: Kind("Judges", "Judges (one row per person)", "event_people", "judge", "judges"),
+    JOBS: Kind("Who does what", "Organisers and volunteers (one row per person, with a Role column)", "event_people"),
+    MARKING: Kind("Who marks which team", "Which judge marks which team", "event_judges", "team to mark", "teams to mark"),
+    ROOMS: Kind("Rooms", "Rooms", "event_rooms", "room", "rooms"),
 }
 NEEDS = {TEAMS: "teams", FACULTY: "judges", MARKING: "judges", ROOMS: "rooms"}  # the block of an event that a sheet is about
 FOR_ADMINS = (JOBS,)  # it makes organisers

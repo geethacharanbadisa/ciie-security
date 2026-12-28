@@ -6,12 +6,16 @@
 {% include "uploads/_head.html" with step=4 title="Imported" %}
 <section class="panel mb-4">
   <h2 class="panel-title">{% include "ui/icon.html" with name="check-circle" %}{{ result.summary }}</h2>
-  <p class="mb-2">{{ result.added }} added, {{ result.updated }} updated, {{ result.skipped|length }} row{{ result.skipped|length|pluralize }} skipped.{% if result.emailed %} {{ result.emailed }} {{ result.emailed|pluralize:"person,people" }} emailed that they've been added.{% endif %}</p>
+  {% if result.emailed %}<p class="mb-2">{{ result.emailed }} {{ result.emailed|pluralize:"person,people" }} got an email that says so.</p>{% endif %}
+  {% if result.skipped %}<p class="mb-2">{{ result.skipped|length }} row{{ result.skipped|length|pluralize }} skipped.</p>{% endif %}
   {% if result.skipped %}<a class="btn btn-quiet btn-sm" href="{% url 'upload_skipped' event.slug upload.pk %}">{% include "ui/icon.html" with name="download" %}Skipped rows and why (Excel)</a>{% endif %}
 </section>
 {% if result.removed %}<section class="panel mb-4" data-testid="removed"><h2 class="panel-title">{% include "ui/icon.html" with name="minus" %}Removed: not in the new sheet ({{ result.removed|length }})</h2><p class="caption-2 mb-0">{{ result.removed|join:" · " }}</p></section>{% endif %}
 {% if result.kept %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="info" %}Not in the new sheet, but kept ({{ result.kept|length }})</h2><ul class="mb-0">{% for name in result.kept %}<li>{{ name }}</li>{% endfor %}</ul></section>{% endif %}
 {% if result.warnings %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}Done, but check</h2><ul class="mb-0">{% for warning in result.warnings %}<li>{{ warning }}</li>{% endfor %}</ul></section>{% endif %}
 {% if result.skipped %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="x-circle" %}Skipped</h2><ul class="mb-0">{% for row, reasons in result.skipped.items %}{% for reason in reasons %}<li class="text-danger">{{ reason }}</li>{% endfor %}{% endfor %}</ul></section>{% endif %}
-<a class="btn btn-primary" href="{% url 'event_home' event.slug %}">Back to {{ event.title }}</a>
+<div class="d-flex flex-wrap gap-2">
+  <a class="btn btn-primary" href="{% url 'event_home' event.slug %}">Back to {{ event.title }}</a>
+  <a class="btn btn-quiet" href="{% url see.page event.slug %}">See the {{ see.many }}</a>
+</div>
 {% endblock %}

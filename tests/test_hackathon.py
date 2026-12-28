@@ -848,7 +848,7 @@ def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack,
 
     item = ImportUpload.objects.get()
     done = client.post(reverse("upload_steps", args=[hack.slug, item.pk]), {"action": "import"}, follow=True).content.decode()
-    assert "1 added, 0 updated, 6 rows skipped." in done
+    assert "1 student added." in done and "6 rows skipped." in done
     person = Person.objects.get(student_id="2300000101")
     assert person.contact_email == "good@example.com"  # they sign in with their KL email
     assert Registration.objects.filter(event=hack, person=person).exists()
@@ -870,7 +870,7 @@ def test_import_remap_and_remembered_mapping(client, hack, admin_user):
     assert (ravi.email, ravi.contact_email) == ("2300022222@kluniversity.in", "ravi@example.com")
     # The next upload with the same headers is matched the same way, without choosing again.
     second = wizard(client, hack.slug, "students", xlsx([["Participant", "Mail", "Roll"], ["Mia", "mia@example.com", "2300033333"]]), action="import")
-    assert b"1 added" in second.content and Person.objects.filter(student_id="2300033333", contact_email="mia@example.com").exists()
+    assert b"1 student added" in second.content and Person.objects.filter(student_id="2300033333", contact_email="mia@example.com").exists()
 
 
 def test_import_rejects_wrong_files_and_empty_sheets(client, hack, admin_user):

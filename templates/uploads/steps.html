@@ -7,6 +7,9 @@ choice can still be changed after the rows were checked.{% endcomment %}
 {% include "home/_back.html" %}
 {% if step == 2 %}
 {% include "uploads/_head.html" with title="What is each column?" %}
+{% if upload.options.chosen and upload.options.chosen != upload.kind %}
+<div class="alert alert-info" data-testid="read-as">Your file has one row per {{ kind.one }}, so that is how it comes in.{% if upload.kind == "students" %} The column with the team puts everybody in theirs.{% endif %}</div>
+{% endif %}
 {% include "uploads/_other_sheet.html" %}
 {% else %}
 {% include "uploads/_head.html" with title="Check the rows" %}

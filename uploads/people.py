@@ -60,6 +60,7 @@ def bring_in_people(sheet, only, by) -> Report:
             group.team = team
         if team:
             said[team.pk] = about_team
+    report.teams = sum(1 for group in plan.groups if group.team)
     return report
 
 

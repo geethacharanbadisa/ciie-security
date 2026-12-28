@@ -1,5 +1,7 @@
 """The steps of an upload: keep the file, choose what its columns are, try it out, and bring its rows in."""
 
+import re
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -22,6 +24,8 @@ from .teams import bring_in_teams
 
 HOW = {kinds.STUDENTS: bring_in_people, kinds.TEAMS: bring_in_teams, kinds.FACULTY: bring_in_judges, kinds.JOBS: bring_in_jobs,
        kinds.ROOMS: bring_in_rooms, kinds.MARKING: bring_in_marking}
+LISTS_OF_TEAMS = {kinds.STUDENTS: kinds.TEAMS, kinds.TEAMS: kinds.STUDENTS}  # one row per person, or one per team: easy to mix up
+WHO = re.compile(r"(m\d+_)?(student_id|email)")  # the columns that tell people apart, in either of them
 
 
 # --- The file and its columns --------------------------------------------------------------------------
@@ -31,13 +35,37 @@ def keep_file(event, kind, file, by) -> ImportUpload:
     """Step 1. NotExcel says that the file can't be read."""
     content = file.read()
     sheet_names(content)
-    return ImportUpload.objects.create(event=event, kind=kind, user=by, filename=file.name, content=content)
+    upload = ImportUpload(event=event, kind=kind, user=by, filename=file.name, content=content, options={"chosen": kind})
+    _see_what_it_is(upload)
+    upload.save()
+    return upload
 
 
 def choose_sheet(upload, name, heading_row) -> None:
     """Another sheet of the file, or one with its headings in another row. What its columns are is guessed again."""
     upload.sheet_name, upload.header_row, upload.mapping = name[:100], heading_row, {}
-    upload.save(update_fields=["sheet_name", "header_row", "mapping"])
+    _see_what_it_is(upload)
+    upload.save(update_fields=["sheet_name", "header_row", "mapping", "kind"])
+
+
+def _see_what_it_is(upload) -> None:
+    """A list of teams has one row per person or one row per team. Its headings tell which, whatever somebody chose."""
+    other = LISTS_OF_TEAMS.get(upload.kind) if upload.event.has("teams") else None
+    if other:
+        table = table_of(upload)
+        says_who = [_says_who_is_in_which_team(_columns_of(upload.event, kind, table)) for kind in (upload.kind, other)]
+        if says_who == [False, True]:
+            upload.kind = other
+
+
+def _says_who_is_in_which_team(columns) -> bool:
+    return any(key in columns for key in ("team", "team_number")) and any(map(WHO.fullmatch, columns))
+
+
+def _columns_of(event, kind, table) -> dict[str, int]:
+    """What the columns of a sheet probably are: the same as in the last sheet like it, or else what its headings sound like."""
+    last = ImportMapping.objects.filter(event=event, kind=kind).first()
+    return guess(table.headings, targets(event, kind), last.mapping if last else None)
 
 
 def table_of(upload) -> Table:
@@ -45,15 +73,13 @@ def table_of(upload) -> Table:
 
 
 def open_sheet(upload, table) -> Sheet:
-    """The sheet as somebody has set it up so far: with the columns they chose, or else the ones of the last sheet like it, or else
-    the ones that its headings sound like."""
+    """The sheet as somebody has set it up so far: with the columns they chose, or else the likely ones."""
     event, wanted = upload.event, targets(upload.event, upload.kind)
     if upload.mapping:
         keys = {target.key for target in wanted}
         columns = {key: i for key, i in upload.mapping.items() if key in keys and i is not None and i < len(table.headings)}
     else:
-        last = ImportMapping.objects.filter(event=event, kind=upload.kind).first()
-        columns = guess(table.headings, wanted, last.mapping if last else None)
+        columns = _columns_of(event, upload.kind, table)
     return Sheet(event, upload.kind, table, wanted, columns, upload.constants, upload.options)
 
 
@@ -96,15 +122,20 @@ def finish(upload, sheet, *, by, tell) -> None:
     report = bring_in(sheet, by)
     new = Registration.objects.filter(pk__in=report.added, added_email_at=None).select_related("person", "event")
     told = tell_all_added(list(new)) if tell and not upload.event.is_draft else 0
-    kind = kind_of(upload.event, upload.kind)
-    removed = f" {kind.count(len(report.removed))} removed (not in the new sheet)." if report.removed else ""
     upload.result = {
-        "summary": f"{kind.count(report.created)} added, {report.updated} updated.{removed}", "added": report.created, "updated": report.updated,
-        "emailed": told, "skipped": report.skipped, "warnings": report.warnings, "removed": report.removed, "kept": report.kept}
+        "summary": _in_words(kind_of(upload.event, upload.kind), report), "added": report.created, "updated": report.updated,
+        "teams": report.teams, "emailed": told, "skipped": report.skipped, "warnings": report.warnings, "removed": report.removed, "kept": report.kept}
     upload.imported_at = timezone.now()
     upload.save(update_fields=["result", "imported_at"])
     ImportMapping.objects.update_or_create(event=upload.event, kind=upload.kind, defaults={
         "mapping": {key: sheet.table.headings[i] for key, i in sheet.columns.items()}})
+
+
+def _in_words(kind, report) -> str:
+    """What it did: "36 people added. The sheet has 12 teams.\""""
+    said = f"{kind.count(report.created)} added" + (f", {report.updated} updated" if report.updated else "")
+    teams = f" The sheet has {report.teams} team{'s' if report.teams != 1 else ''}." if report.teams else ""
+    return said + "." + teams + (f" {kind.count(len(report.removed))} removed (not in the new sheet)." if report.removed else "")
 
 
 def skipped_rows(upload) -> bytes:

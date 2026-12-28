@@ -67,6 +67,7 @@ class Report:
 
     created: int = 0
     updated: int = 0
+    teams: int = 0  # how many teams the people in the sheet are in
     skipped: dict[int, list[str]] = field(default_factory=dict)  # {the number of a row that is left out: why}
     warnings: list[str] = field(default_factory=list)  # done, but someone should look
     added: list[int] = field(default_factory=list)  # registrations new to the event (for the "you've been added" email)

@@ -133,14 +133,14 @@ def test_people_without_a_kl_id_come_by_their_email(client, run, upload):
     assert client.get(steps).context["errors"] == []
     assert client.post(steps, {"action": "check"}).context["skipped"] == [(4, ["Row 4: no KL ID and no email."])]
     done = client.post(steps, {"action": "import"}, follow=True).content.decode()
-    assert "2 people added, 0 updated." in done
+    assert "2 people added. The sheet has 1 team." in done and "See the teams" in done
     neha, asha = Person.objects.get(email="neha@example.com"), Person.objects.get(student_id="2300000101")  # a KL email tells the ID
     assert (neha.institution, neha.student_id) == ("VIT-AP", "")
     assert {member.registration.person for member in event.teams.get().members.all()} == {neha, asha}
     # The same sheet again: nobody is added twice.
     steps = upload(event, "students", rows[:3])
     client.post(steps, {"action": "check"}), client.post(steps, {"action": "import"})
-    assert ImportUpload.objects.latest("pk").result["summary"] == "0 people added, 2 updated."
+    assert ImportUpload.objects.latest("pk").result["summary"] == "0 people added, 2 updated. The sheet has 1 team."
     assert event.registrations.count() == 2
 
 
