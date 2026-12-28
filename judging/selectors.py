@@ -10,6 +10,7 @@ from django.utils.text import get_text_list
 from access.models import EventJob
 from access.selectors import events_where
 from events.models import Event
+from ops.words import counted
 from people.models import Person
 from teams.models import Team, team_number_order, walking_order
 from teams.selectors import floor_name
@@ -150,8 +151,8 @@ def rounds_with_counts(event) -> list[Round]:
     rounds = list(event.rounds.prefetch_related("criteria").annotate(
         decided=Count("outcomes"), going_on=Count("outcomes", filter=Q(outcomes__advanced=True))).order_by("position"))
     for round_ in rounds:
-        counted = rubric.sheets_of(round_).aggregate(sheets=Count("pk"), handed_in=Count("submitted_at"))
-        round_.sheets, round_.handed_in = counted["sheets"], counted["handed_in"]
+        many = rubric.sheets_of(round_).aggregate(sheets=Count("pk"), handed_in=Count("submitted_at"))
+        round_.sheets, round_.handed_in = many["sheets"], many["handed_in"]
     return rounds
 
 
@@ -266,9 +267,22 @@ def deciding_rounds(event) -> list[Round]:
     return rounds if marked and rubric.settings_for(event).all_rounds_count else marked[-1:]
 
 
-def missing_sheets(rounds) -> int:
-    """How many mark sheets of these rounds are not in yet."""
-    return sum(rubric.sheets_of(round_).filter(submitted_at__isnull=True).count() for round_ in rounds)
+def what_is_missing(rounds) -> str:
+    """Why the marks of these rounds don't show everything, like "19 mark sheets of Round 1 are not in yet, so the order can still
+    change." Empty once every judge is done."""
+    says, still = [], []
+    ahead = [round_ for round_ in rounds if round_.state in ("upcoming", "not scheduled")]
+    for round_ in rounds:
+        n = 0 if round_ in ahead else rubric.sheets_of(round_).filter(submitted_at=None).count()
+        if n and round_.state == "closed":
+            says.append(f"{counted(n, 'mark sheet')} did not come in before {round_} closed. Open it again if {'that judge' if n == 1 else 'those judges'} should still give marks.")
+        elif n:
+            still.append(f"{counted(n, 'mark sheet')} of {round_} {'is' if n == 1 else 'are'} not in yet")
+    if ahead:
+        still.append(f"{get_text_list(ahead, 'and')} {'is' if len(ahead) == 1 else 'are'} still to come")
+    if still:
+        says.append(f"{', and '.join(still)}, so the order can still change.")
+    return " ".join(says)
 
 
 def judged_teams(event) -> dict[int, list[Team]]:

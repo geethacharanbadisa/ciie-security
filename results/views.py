@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from access.rules import can
 from access.selectors import event_for
 from judging.prizes import CATEGORY, PLACES, parts_of, suggestions
-from judging.selectors import deciding_rounds, missing_sheets
+from judging.selectors import deciding_rounds, what_is_missing
 
 from . import services
 from .forms import Prizes
@@ -52,7 +52,7 @@ def choose(request, slug):
         marked = suggestions(event, each, once)[:Prizes.max_num]
         given = Counter(prize.winner for prize in marked if prize.winner)
         initial = [{"name": prize.name, "winner": f"team-{prize.winner.pk}" if prize.winner else ""} for prize in marked]
-        shown = {"from_rounds": rounds, "missing": missing_sheets(rounds), "each": each, "once": once,
+        shown = {"from_rounds": rounds, "missing": what_is_missing(rounds), "each": each, "once": once,
                  "ways": [(way, len(teams)) for way, teams in parts.items()], "twice": [team for team, many in given.items() if many > 1]}
     else:
         initial = [{"name": name, "winner": ""} for name in PLACES]

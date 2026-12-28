@@ -25,7 +25,7 @@ from access.selectors import event_for
 from access.services import remove_job
 from ops.confirm import typed_the_phrase
 from ops.words import counted
-from teams.models import room_order, team_number_order
+from teams.models import room_order, team_number_order, walking_order
 from times.selectors import judges_with_two_at_once, queues
 
 from . import allocation, rubric, services
@@ -35,8 +35,8 @@ from .models import Assignment, Round, RoundOutcome
 from .prizes import say_who_is_best
 from .ready_made import lines_to_start_with, usual_lines, usual_rounds
 from .selectors import (
-    chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, many_change_floors, missing_sheets, ranking,
-    rounds_with_counts, standings, who_changes_floors,
+    chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, many_change_floors, ranking,
+    rounds_with_counts, standings, what_is_missing, who_changes_floors,
 )
 
 # --- Rounds -----------------------------------------------------------------------------------------
@@ -181,8 +181,13 @@ class JudgeRow:
     left: bool  # whether they still have teams to mark, although they are switched off
 
     @property
+    def open(self) -> list[Assignment]:
+        """The mark sheets that are not in yet, room by room."""
+        return sorted((sheet for sheet in self.sheets if not sheet.is_submitted), key=lambda sheet: walking_order(sheet.team))
+
+    @property
     def done(self) -> int:
-        return sum(sheet.is_submitted for sheet in self.sheets)
+        return len(self.sheets) - len(self.open)
 
 
 @never_cache
@@ -198,6 +203,7 @@ def judges(request, slug):
     before = rubric.previous_round(round_)
     undecided = before if before and rubric.eliminating(event) and not before.outcomes.exists() else None
     teams, rows = 0 if undecided else rubric.eligible_teams(round_).count(), _judges_of(round_)
+    behind = [row for row in rows if row.open] if round_.state == "closed" or any(row.done for row in rows) else []  # as it begins, that is everyone
     shown |= {"is_ready": True, "given": any(row.sheets for row in rows)}
     form = None if event.has("rooms") else ShareOutForm(  # with rooms, the judges get their teams in a plan: plan_views.py
         request.POST or None, round_=round_, judges=working, teams=teams, rounds=len(all_rounds), given=shown["given"])
@@ -209,6 +215,7 @@ def judges(request, slug):
             return redirect(_judges_in(round_))
     return render(request, "judging/judges.html", {
         **shown, "form": form, "undecided": undecided, "teams": teams, "groups": _in_groups(round_, rows), "many": len(rows),
+        "behind": sorted(behind, key=lambda row: -len(row.open)),
         "alone": [] if undecided else sorted(allocation.without_a_judge(round_), key=team_number_order),
         "clashes": judges_with_two_at_once(queues(event, round_)) if event.has("times") else [],
         "walking": many_change_floors(event) if event.has("rooms") else 0,
@@ -430,7 +437,7 @@ def marks(request, slug):
         say_who_is_best(event, rows)
         return render(request, "judging/marks_together.html", {
             **shown, "rows": [(row, [(round_, row.percents.get(round_.pk)) for round_ in all_rounds]) for row in rows],
-            "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
+            "missing": what_is_missing(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
     round_ = asked or (count or all_rounds or [None])[0]
     rows = standings(round_) if round_ else []
     say_who_is_best(event, rows)
@@ -438,7 +445,7 @@ def marks(request, slug):
     if not apart and all(one.more is None for one in compared):
         compared = []  # there is nothing to say about them yet
     return render(request, "judging/marks.html", {
-        **shown, "round": round_, "rows": rows, "missing": sum(len(row.missing) for row in rows),
+        **shown, "round": round_, "rows": rows, "missing": what_is_missing([round_] if round_ else []),
         "compared": compared, "far": sum(one.is_far for one in compared), "apart": apart,
         "decided": bool(round_) and round_.outcomes.exists(),
         "next_round": rubric.next_round(round_) if round_ and count and rubric.eliminating(event) else None,
@@ -506,5 +513,5 @@ def who_goes_on(request, slug, pk):
         row.group = group_of.get(row.team.pk, "")
     return render(request, "judging/who_goes_on.html", {
         "event": event, "round": round_, "next_round": following, "rows": rows, "decided": decided,
-        "missing": sum(len(row.missing) for row in rows), "ticked": sum(row.ticked for row in rows), "apart": apart,
+        "missing": what_is_missing([round_]), "ticked": sum(row.ticked for row in rows), "apart": apart,
     })

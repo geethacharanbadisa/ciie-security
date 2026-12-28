@@ -175,6 +175,10 @@ class Ideas(Letter):
     key, name, rule = "ideas", "Don't forget your idea", "last_moment"
     to_whom = "the leader of each team that still has to send one in"
 
+    def __init__(self, event):
+        super().__init__(event)
+        self.name = f"Don't forget your {event.idea_word}"
+
     @cached_property
     def work(self):
         return work_of(self.event)

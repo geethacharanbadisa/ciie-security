@@ -10,18 +10,21 @@ from django.utils import timezone
 from access.models import EventJob
 from access.rules import Rights
 from access.services import change_job, give_job
-from attendance.services import add_list
+from attendance.services import add_list, end_links, make_links, note
 from certificates.services import give_out
 from events.models import Event
 from feedback.services import say
 from home.cards import cards_for
 from home.stops import stops_of
+from helpdesk.services import call
 from home.words import moment
 from judging.models import Criterion, Round
 from judging.rubric import decide
 from judging.services import save_ratings
+from ops.moments import nearby
 from registrations.services import register
 from teams.models import Room, Team
+from teams.services import join
 from tests.marking import give_teams, make_round
 from tests.ticking import tick_here
 
@@ -150,10 +153,19 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
     round_.opens_at = now - timedelta(hours=1)
     round_.save()
     shown = judging(admin_user)
-    assert (shown.says, shown.button) == ("Final is open. 0 of 2 mark sheets are in.", "See the rounds")  # there are no marks to see yet
-    save_ratings(round_.assignments.first(), {round_.criteria.get(): 4}, "", submit=False)
+    assert (shown.says, shown.button) == (
+        f"Final is open until {nearby(round_.closes_at)}. No mark sheet is in yet.", "See who marks which team")
+    first, second = round_.assignments.all()
+    save_ratings(first, {round_.criteria.get(): 4}, "", submit=True)
     shown = judging(admin_user)
+    assert (shown.says, shown.button, shown.url) == (
+        f"Final is open until {nearby(round_.closes_at)}. 1 of 2 mark sheets are in, and 1 judge is not done yet.", "See who is not done",
+        f"{page('event_judges')}?round={round_.pk}")
+    save_ratings(second, {round_.criteria.get(): 4}, "", submit=True)
+    shown = judging(admin_user)
+    assert shown.says == f"Final is open until {nearby(round_.closes_at)}. 2 of 2 mark sheets are in."
     assert (shown.button, shown.url) == ("See the marks", page("event_marks"))
+    assert stands()[1] == "See the rounds"  # a student doesn't see marks
 
 
 def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_user, make_person):
@@ -174,7 +186,7 @@ def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_u
     assert judging(admin_user).says == "Final has no time yet."  # without marks there is nothing to choose by
     closes(now + timedelta(hours=1))
     save_ratings(first.assignments.first(), {lines[0]: 4}, "", submit=True)
-    assert judging(admin_user).says == "First look is open. 1 of 2 mark sheets are in."
+    assert judging(admin_user).says == f"First look is open until {nearby(first.closes_at)}. 1 of 2 mark sheets are in, and 1 judge is not done yet."
     closes(now - timedelta(hours=1))
     shown = judging(admin_user)
     assert (shown.says, shown.button) == ("First look is over. Which teams go on to Final?", "Choose who goes on")
@@ -186,7 +198,9 @@ def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_u
     decide(first, teams, teams[:1], by=admin_user)
     final.opens_at = now - timedelta(minutes=1)
     final.save()
-    assert judging(admin_user).says == "Final is open. 0 of 1 mark sheets are in."  # only the team that goes on counts
+    assert judging(admin_user).says == "Final is open. No mark sheet is in yet."
+    save_ratings(final.assignments.get(team=teams[0]), {lines[1]: 4}, "", submit=True)
+    assert judging(admin_user).says == "Final is open. 1 of 1 mark sheets are in."  # only the team that goes on counts
 
 
 def test_someone_who_may_not_do_the_next_thing_is_shown_the_page_of_it(run, make_person):
@@ -237,6 +251,25 @@ def test_the_next_stop_moves_on_with_the_day(run, organiser, make_person):
     assert next_up() == ["Who came"]
     Round.objects.filter(pk=final.pk).update(closes_at=now - timedelta(minutes=1))
     assert next_up() == ["Winners"]
+
+
+def test_at_a_hackathon_the_most_urgent_thing_comes_first(run, admin_user, make_person):
+    """The rooms take attendance now and then, so it doesn't stay on top all day as the ticking of names does."""
+    now = timezone.now()
+    event = run("hackathon", starts_at=now - timedelta(hours=3), ends_at=now + timedelta(hours=20))
+    next_up = lambda: [stop.title for stop in stops_of(Event.objects.get(pk=event.pk), Rights(admin_user, event)) if stop.now]  # noqa: E731
+    room = Room.objects.create(event=event, name="L502")
+    team, place = Team.objects.create(event=event, name="Rocket", room=room), register(event=event, person=make_person())[0]
+    join(place, team)
+    give_teams(make_round(event), [give_job(event, make_person(), Job.JUDGE)[0]], [team])
+    assert next_up() == ["Who came"]  # nobody knows yet who is here
+    [morning] = make_links(event, [room], "Morning", now, 15, by=admin_user)
+    note(morning, place, True, by=admin_user)
+    assert next_up() == ["Who came"]
+    end_links([morning])
+    assert next_up() == ["Judges and marks"]
+    call(place, "Our plug has no power.")
+    assert next_up() == ["Teams that need help"]
 
 
 def test_who_came(run, organiser, make_person):

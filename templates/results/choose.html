@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% comment %}Choosing who gets which prize. who: everyone who can win something. from_rounds: the best teams of these rounds are filled
-in. same_marks: the prizes for which several teams have the same marks, so nobody is filled in there. missing: how many mark sheets are not in yet.
+in. same_marks: the prizes for which several teams have the same marks, so nobody is filled in there. missing: judging.selectors.what_is_missing.
 ways: [(what can have a winner each, how many of them there are)]; each: the one that is filled in; once: whether no team gets a second prize;
 twice: the teams that do.{% endcomment %}
 {% block title %}Winners · {{ event.title }}{% endblock %}
@@ -24,7 +24,7 @@ twice: the teams that do.{% endcomment %}
   {% elif twice %}<p class="mt-2 mb-0">{% for team in twice %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong>{{ team.name }}</strong>{% endfor %} {{ twice|pluralize:"gets,get" }} more than one prize. <a href="{% querystring once=1 %}">Only one for each team</a></p>{% endif %}
 </div>
 {% if ways %}<nav class="list-tabs" aria-label="More prizes">{% for way, many in ways %}<a class="btn btn-sm {% if way == each %}btn-ink{% else %}btn-quiet{% endif %}" href="{% querystring each=way %}"{% if way == each %} aria-current="page"{% endif %}>One for each {{ way }} {{ many }}</a>{% endfor %}<a class="btn btn-sm {% if each == "none" %}btn-ink{% else %}btn-quiet{% endif %}" href="{% querystring each="none" once=None %}"{% if each == "none" %} aria-current="page"{% endif %}>Only the first three</a></nav>{% endif %}
-{% if missing %}<div class="alert alert-warning">{{ missing }} mark sheet{{ missing|pluralize }} {{ missing|pluralize:"is,are" }} not in yet, so this can still change.</div>{% endif %}
+{% if missing %}<div class="alert alert-warning">{{ missing }}</div>{% endif %}
 {% endif %}
 <form class="form-card" method="post" novalidate>{% csrf_token %}
   {{ form.management_form }}

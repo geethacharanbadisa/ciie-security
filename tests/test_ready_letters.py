@@ -219,6 +219,7 @@ def test_a_hackathon_asks_for_projects_and_links_once_it_has_started(make_event,
     send(hackathon, "ideas")
     assert "Don't forget your project: Hack Week" in read_by(asha.person) and "Rocket still has to send in a project for Hack Week." in read_by(asha.person)
     assert "Lotus still has to add the link to a short video for Hack Week." in read_by(ravi.person)
+    assert LETTERS["ideas"](hackathon).name == "Don't forget your project"
 
 
 def test_when_a_team_is_on_and_again_when_that_changes(pitching, team_of, place_of):

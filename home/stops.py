@@ -5,7 +5,7 @@ Which stops there are depends on the event's blocks (events/blocks.py), and whic
 
 from dataclasses import dataclass, field
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils.text import capfirst, get_text_list
 
@@ -25,7 +25,7 @@ from judging.rubric import eligible_teams, sheets_of
 from judging.selectors import a_round_is_over, many_change_floors, marking_is_over, waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
-from ops.moments import in_words
+from ops.moments import in_words, nearby
 from ops.words import counted
 from programme.selectors import news_of, plan_of
 from registrations.answers import unanswered
@@ -50,7 +50,8 @@ class Stop:
     links: list[tuple[str, str]] = field(default_factory=list)  # the other pages of this stop: [(words, address)]
     signup: str = ""  # "open" or "closed", where whoever runs the event can switch it
     missing: bool = False  # the event can't go well before something is done here
-    now: bool = False  # the one to go to next
+    urgent: int = 0  # 1 for what can't wait at all, then 2 and so on; 0 for what nobody waits for right now
+    now: bool = False  # the one to go to next: the most urgent, or else the first where something is missing
     on_the_day: int = 0  # its place among what somebody needs while the event is on: 1 comes first, and 0 is for what nobody needs then
 
 
@@ -73,7 +74,7 @@ def stops_of(event, rights) -> list[Stop]:
         if stop := make(event, rights):
             stops.append(stop)
     if event.status == Event.Status.PUBLISHED:
-        next_up = [stop for stop in stops if stop.now] or [stop for stop in stops if stop.missing]
+        next_up = sorted((stop for stop in stops if stop.urgent), key=lambda stop: stop.urgent) or [stop for stop in stops if stop.missing]
         for stop in stops:
             stop.now = stop in next_up[:1]
     return stops
@@ -213,10 +214,12 @@ def _judging(event, rights) -> Stop | None:
     stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over, on_the_day=6)
     if needs and all(rights.is_admin if right == ADMIN else rights.can(right) for right in needs):
         stop.url, stop.button = page, button
-        stop.now = needs == [ADMIN] or (event.is_on and a_round_is_over(event))  # the teams wait for the next round
+        stop.urgent = 2 if needs == [ADMIN] or (event.is_on and a_round_is_over(event)) else 0  # the teams wait for the next round
     elif needs:
         stop.says += " Ask an admin to do this."
         stop.url, stop.button = _look_at(needs[0], event)
+    elif page:
+        stop.url, stop.button, stop.urgent = page, button, 4 if event.is_on else 0
     elif rights.can("see_marks") and Assignment.objects.filter(round__event=event, scores__isnull=False).exists():
         stop.url, stop.button = _to("event_marks", event), "See the marks"
     else:
@@ -244,8 +247,8 @@ def _look_at(right, event) -> tuple[str, str]:
 
 
 def _next_for_judging(event) -> tuple[str, list[str], str, str]:
-    """(where judging stands, the rights that the next thing to do needs, its page, its button). With nothing left to
-    prepare there is only the first."""
+    """(where judging stands, the rights that the next thing to do needs, its page, its button). While judges give marks there is a page to
+    look at, but nothing to do, so it needs no right. With nothing left at all there is only the first."""
     rounds = list(event.rounds.prefetch_related("criteria"))
     if not rounds:
         return "What do the judges look at, and how often?", ["edit_rounds"], _to("event_rounds", event), "Set up the judging"
@@ -267,8 +270,15 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
         return f"{round_.name} has no time yet.", ["edit_rounds"], _to("event_round", event, round_.pk), "Choose the time"
     if round_.state == "upcoming":
         return f"{round_.name} opens {moment(round_.opens_at)}.", [], "", ""
-    sheets = sheets_of(round_).aggregate(all=Count("pk"), done=Count("submitted_at"))
-    return f"{round_.name} is {round_.state}. {sheets['done']} of {sheets['all']} mark sheets are in.", [], "", ""
+    sheets = sheets_of(round_).aggregate(all=Count("pk"), done=Count("submitted_at"), left=Count("faculty", distinct=True, filter=Q(submitted_at=None)))
+    until = f" until {nearby(round_.closes_at)}" if round_.state == "open" and round_.closes_at else ""
+    page, says = f"{_to('event_judges', event)}?round={round_.pk}", f"{round_.name} is {round_.state}{until}."
+    if round_.state == "open" and not sheets["done"]:
+        return f"{says} No mark sheet is in yet.", [], page, "See who marks which team"
+    says += f" {sheets['done']} of {sheets['all']} mark sheets are in"
+    if round_.state == "open" and sheets["left"]:
+        return f"{says}, and {counted(sheets['left'], 'judge is', 'judges are')} not done yet.", [], page, "See who is not done"
+    return f"{says}.", [], "", ""
 
 
 def _times(event, rights) -> Stop | None:
@@ -347,14 +357,16 @@ def _help(event, rights) -> Stop | None:
         stop.says = f"{counted(n, 'call')} for help, and nobody waits any more."
     elif event.is_over:
         return None
-    stop.now = waiting > 0
+    stop.urgent = 1 if waiting else 0
     return stop
 
 
 def _who_came(event, rights) -> Stop | None:
     if not event.has("names"):
         return None
-    stop = Stop("Who came", "clipboard", _how_many_came(event), now=event.is_on and not marking_is_over(event), on_the_day=2)
+    stop = Stop("Who came", "clipboard", _how_many_came(event), on_the_day=2)
+    if event.is_on and not marking_is_over(event) and (event.has_name_lists or open_lists(event).exists() or not places(event).who_came().exists()):
+        stop.urgent = 3  # room by room it is, whenever the rooms are open for it
     if not event.has_name_lists:
         if rights.is_admin:
             stop.url, stop.button = _to("classroom_lists", event), "Attendance"
@@ -396,7 +408,8 @@ def _winners(event, rights) -> Stop | None:
     chosen = prizes(event)
     if not chosen:
         return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
-                    missing=event.is_over and event.has("judges"), now=not event.is_over and marking_is_over(event), on_the_day=8 if marking_is_over(event) else 0)
+                    missing=event.is_over and event.has("judges"), urgent=2 if marking_is_over(event) and not event.is_over else 0,
+                    on_the_day=8 if marking_is_over(event) else 0)
     is_shown = all(prize.is_shown for prize in chosen)
     says = f"{counted(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
     return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown, on_the_day=8)

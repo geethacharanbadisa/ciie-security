@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load letters %}{% comment %}How the teams of a round did, the best first; a team folds out to the marks of each judge. rows: selectors.standings.
-missing: how many mark sheets are not in. next_round: where teams can go on to; decided: which ones do is chosen already. compared: how strict
+missing: selectors.what_is_missing. next_round: where teams can go on to; decided: which ones do is chosen already. compared: how strict
 each judge is (fairness.compare_judges), far: how many of them stand out.{% endcomment %}
 {% block title %}Marks · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -18,7 +18,7 @@ each judge is (fairness.compare_judges), far: how many of them stand out.{% endc
 {% letter_hint "marks" %}
 {% if rows %}
 {% include "judging/_round_tabs.html" %}
-{% include "judging/_missing_sheets.html" %}
+{% if missing %}<div class="alert alert-warning" data-testid="missing">{{ missing }}</div>{% endif %}
 {% block standings %}
 <ol class="names mb-4">
   {% for row in rows %}

@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from access.services import give_job
 from home.exports import build_export
@@ -146,7 +147,11 @@ def test_the_winners_page_says_when_marks_are_missing(client, marked, admin_user
     page = lambda: words(client.get(reverse("event_winners_choose", args=[event.slug])).content.decode())  # noqa: E731
     assert "not in yet" not in page()
     give(judge_at(event, "Prof. Late"), event.rounds.get(), event.teams.first())
-    assert "1 mark sheet is not in yet, so this can still change." in page()
+    round_ = event.rounds.get()
+    assert f"1 mark sheet of {round_} is not in yet, so the order can still change." in page()
+    round_.closes_at = timezone.now()
+    round_.save()
+    assert f"1 mark sheet did not come in before {round_} closed. Open it again if that judge should still give marks." in page()
 
 
 def test_the_marks_page_has_all_rounds_together(client, marked, admin_user):

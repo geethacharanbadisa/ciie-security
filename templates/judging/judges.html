@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% load letters %}{% comment %}The judges of an event, each with the teams they mark in one round. is_ready: there are teams, judges and a round. form: shares the teams out,
 where they don't go to rooms. given: some judge has teams. walking: how many people have to change floors. groups: [(a group whose judges mark all of its teams together, these judges)], or everyone under none, each with their own teams.
-undecided: the round before this one, while nobody knows yet who goes on.{% endcomment %}
+undecided: the round before this one, while nobody knows yet who goes on. behind: the judges who still have teams to mark, once the
+first ones are marked.{% endcomment %}
 {% block title %}Who marks which team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -32,10 +33,22 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
 {% if clashes %}<div class="alert alert-warning" data-testid="clashes">{{ clashes.0 }}{% if clashes|length > 1 %} {{ clashes|length|add:-1 }} more judge{{ clashes|length|add:-1|pluralize:" has,s have" }} that too.{% endif %} <a href="{% url 'event_times' event.slug %}?round={{ round.pk }}">See the times</a></div>{% endif %}
 {% if walking %}<div class="alert alert-warning" data-testid="walking">{{ walking }} {{ walking|pluralize:"person has,people have" }} to change floors. <a href="{% url 'event_who_goes_where' event.slug %}">See who goes where</a></div>{% endif %}
 
+{% if behind %}
+<details class="form-card share-out mb-4" data-testid="behind"{% if behind|length < 11 %} open{% endif %}>
+  <summary><h2 class="heading-5">{% if round.state == "closed" %}Did not finish{% else %}Not done yet{% endif %} ({{ behind|length }})</h2></summary>
+  <ul class="names">{% for row in behind %}
+    <li class="tick is-plain">
+      {% regroup row.open by team.room as places %}
+      <span class="tick-name">{{ row.judge.person.display_name }}{% for place in places %}<small>{% if place.grouper and "rooms" in event.blocks %}{{ place.grouper.name }}: {% endif %}{% for sheet in place.list %}{{ sheet.team.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endfor %}</span>
+      <span class="tick-when">{{ row.open|length }} left</span>
+    </li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
 {% if not form %}
 <section class="next-step is-quiet mb-5">
   <div><h2 class="heading-6">Share the teams out</h2><p>Together with the rooms and the mentors, so that nobody has to change floors.</p></div>
-  <a class="btn btn-primary" href="{% url 'event_who_goes_where' event.slug %}">Who goes where</a>
+  <a class="btn {% if alone %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'event_who_goes_where' event.slug %}">Who goes where</a>
 </section>
 {% elif can.edit_allocations %}
 <details class="form-card share-out mb-5"{% if alone or form.errors %} open{% endif %}>

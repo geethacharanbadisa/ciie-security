@@ -542,9 +542,30 @@ def test_the_page_says_which_judge_is_behind(client, ideathon, judge_at, boss):
     assert "mark sheets are in" not in listed(client, ideathon, round_)
     round_.opens_at = later - timedelta(hours=2)
     round_.save()
+    assert "Not done yet" not in listed(client, ideathon, round_)  # nobody can be done so soon
     give_marks(first)
     said = listed(client, ideathon, round_)
     assert "1 of 2 mark sheets are in" in said and "0 of 1 mark sheets are in" in said and said.count("mark sheets are in") == 2
+    assert "Not done yet (2) Prof. Asha Comet 1 left Prof. Ravi Rocket 1 left" in said
+    round_.closes_at = timezone.now()
+    round_.save()
+    assert "Did not finish (2) Prof. Asha Comet 1 left" in listed(client, ideathon, round_)
+
+
+def test_whoever_is_not_done_stands_with_the_rooms_to_look_in(client, make_event, judge_at, boss):
+    hack = make_event(kind="hackathon", title="Hack", teams=(1, 3))
+    upstairs, here = [Room.objects.create(event=hack, name=name) for name in ("L503", "L402")]
+    rocket, comet, lotus, nova = make_teams(hack, "Rocket", "Comet", "Lotus", "Nova")
+    move_to_room([rocket, lotus], upstairs)
+    move_to_room([comet], here)
+    done, one_left, behind = [judge_at(hack, name) for name in ("Prof. Done", "Prof. Nearly", "Prof. Behind")]
+    round_ = make_round(hack)
+    for sheet in (*give(done, round_, rocket, comet), give(one_left, round_, rocket, comet)[0]):
+        give_marks(sheet)
+    give(behind, round_, rocket, comet, lotus, nova)
+    said = listed(client, hack, round_)
+    assert said[said.index("Not done yet"):said.index("Share the teams out")].split() == (
+        "Not done yet (2) Prof. Behind L402: Comet L503: Lotus, Rocket Nova 4 left Prof. Nearly L402: Comet 1 left").split()
 
 
 def test_a_judge_with_two_teams_at_once(client, make_event, judge_at, boss):
@@ -777,7 +798,7 @@ def test_the_marks_have_the_best_team_first(client, two_rounds, boss):
     assert order(client, two_rounds) == [(1, "Lotus", 9), (2, "Comet", 7), (2, "Rocket", 7), (0, "Nova", None)]
     page = page_of(client, "marks", two_rounds)
     said = words(page)
-    assert "1 mark sheet is not in yet" in said and "Still missing: Prof. Ravi" in said
+    assert "1 mark sheet of First look is not in yet, so the order can still change." in said and "Still missing: Prof. Ravi" in said
     assert "Marks Prof. Asha Prof. Ravi Idea / 10 8 10 Together 8 10" in said  # what each judge gave
     assert "Choose who goes on to Final" in said and not {"rubric", "criterion", "faculty"} & set(said.lower().split())
     assert order(client, two_rounds, round=two_rounds.rounds.last().pk) == [(0, name, None) for name in ("Comet", "Lotus", "Nova", "Rocket")]

@@ -14,7 +14,7 @@ of judges that have no team in common.{% endcomment %}
     <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first.</p>
   </div>
 </header>
-{% include "judging/_missing_sheets.html" %}
+{% if missing %}<div class="alert alert-warning" data-testid="missing">{{ missing }}</div>{% endif %}
 {% if apart %}{% include "judging/_apart.html" %}{% endif %}
 <form method="post" class="form-card" data-goes-on data-next="{{ next_round.name }}">{% csrf_token %}
   <label class="form-label" for="how-many">How many teams go on?</label>
