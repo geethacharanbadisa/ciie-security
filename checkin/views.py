@@ -21,6 +21,7 @@ from . import services
 from .models import ScanLog
 
 Outcome = ScanLog.Outcome
+WAYS = dict(Presence.How.choices)
 
 
 def _event(request, slug, action="take_attendance") -> Event:
@@ -83,7 +84,7 @@ def _counts(on) -> dict:
     return {
         "registered": on.event.registrations.with_a_place().filter(source__in=Registration.SEAT_SOURCES).count(),
         "here": here.count(),
-        "by_how": [(Presence.How(how).label, n) for how, n in here.order_by().values_list("how").annotate(n=Count("pk")).order_by("-n")],
+        "by_how": [(WAYS.get(how, "Not noted"), n) for how, n in here.order_by().values_list("how").annotate(n=Count("pk")).order_by("-n")],
         "by_gate": here.order_by().values("gate").annotate(n=Count("pk")).order_by("-n"),
         "by_member": here.order_by().values("by__full_name", "by__email").annotate(n=Count("pk")).order_by("-n"),
         "undone": noted.filter(is_here=False).count(),

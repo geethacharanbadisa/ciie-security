@@ -1,7 +1,7 @@
 {% extends "layouts/form.html" %}
 {% load ui %}
 {% comment %}One round of a hackathon, with its rubric below the other boxes. formset: a line for each thing to mark; locked: marks are given, so the rubric
-stays as it is; can_rubric: whether this person may change it at all; round_total: what the lines should add up to.{% endcomment %}
+stays as it is; can_rubric: whether this person may change it at all, and open the settings; round_total: what the lines should add up to.{% endcomment %}
 {% block more_boxes %}
 <h2 class="heading-6 mt-4">Rubric for this round</h2>
 {% if locked %}
@@ -23,7 +23,7 @@ stays as it is; can_rubric: whether this person may change it at all; round_tota
   </tr>{% endfor %}</tbody>
 </table></div>
 <p class="mb-1"><strong>Total of max marks: <span data-criteria-total>0</span></strong> <span class="caption-2 text-secondary">(the round is out of <span data-round-total>{{ round_total }}</span>)</span> <span class="text-danger caption-2" data-criteria-warning hidden>These should add up to the round total.</span></p>
-<p class="caption-2 text-secondary">Leave a row empty to skip it. Save to get two more empty rows. Per-hackathon settings (bands, red flags, weights, recommendations) are on <a href="{% url 'rubric_settings' event.slug %}">Rubric settings</a>.</p>
+{% if can_rubric %}<p class="caption-2 text-secondary">{% if not locked %}Leave a row empty to skip it. Save to get two more empty rows. {% endif %}Per-hackathon settings (bands, red flags, weights, recommendations) are on <a href="{% url 'rubric_settings' event.slug %}">Rubric settings</a>.</p>{% endif %}
 <script>
   (function () {
     var table = document.querySelector("[data-criteria]");

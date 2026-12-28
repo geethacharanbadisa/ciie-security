@@ -118,6 +118,15 @@ def test_rubric_locks_once_marks_exist_and_only_an_admin_unlocks(client, setup, 
     assert round1.rubric_unlocked and not rubric.is_locked(round1)
 
 
+@pytest.mark.parametrize("may", [False, True])
+def test_a_round_leads_to_the_settings_only_for_who_may_open_them(client, hack, make_person, may):
+    person, settings_page = make_person(), reverse("rubric_settings", args=[hack.slug])
+    give_job(hack, person, "organiser", switches={"edit_rounds": True, "manage_fields": may})
+    client.force_login(person)
+    page = client.get(reverse("hackathon_manage_round_add", args=[hack.slug])).content.decode()
+    assert (settings_page in page) == (client.get(settings_page).status_code == 200) == may
+
+
 def test_copy_rubric_from_another_hackathon(setup, make_event):
 
     source = setup["event"]

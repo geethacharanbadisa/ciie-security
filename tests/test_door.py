@@ -164,3 +164,10 @@ def test_the_counts_for_organisers(client, event, on, registered, make_person, o
     assert (counts["registered"], counts["here"], counts["undone"], counts["problems_last_hour"]) == (2, 2, 1, 1)
     assert sorted(counts["by_how"]) == [("Scanned", 1), ("Walk-in", 1)]
     assert {row["gate"]: row["n"] for row in counts["by_gate"]} == {"Gate 1": 1, "": 1}
+
+
+def test_the_counts_open_when_a_tick_does_not_say_how(client, event, on, registered, organiser):
+    scan(on, registered.pass_code, by=organiser)
+    Presence.objects.update(how="")
+    client.force_login(organiser)
+    assert client.get(reverse("door_counts", args=[event.slug])).context["c"]["by_how"] == [("Not noted", 1)]
