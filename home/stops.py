@@ -11,7 +11,7 @@ from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
 from attendance.selectors import (
-    as_it_stands, days_without_a_list, lists_of, open_lists, rounds_without_a_list, times_in_rooms, where_to_tick,
+    anyone_came, as_it_stands, days_without_a_list, lists_of, open_lists, rounds_without_a_list, times_in_rooms, where_to_tick,
 )
 from certificates.selectors import rules_of as certificate_rules
 from events.models import Event
@@ -53,14 +53,17 @@ class Stop:
     urgent: int = 0  # 1 for what can't wait at all, then 2 and so on; 0 for what nobody waits for right now
     now: bool = False  # the one to go to next: the most urgent, or else the first where something is missing
     on_the_day: int = 0  # its place among what somebody needs while the event is on: 1 comes first, and 0 is for what nobody needs then
+    afterwards: int = 0  # the same for once it is over
 
 
 def in_groups(event, stops) -> list[tuple[str, list[Stop]]]:
-    """While the event is on, what somebody needs on that day comes first, under a heading of its own, with the one to go to next on top."""
-    if not event.is_on or event.status != Event.Status.PUBLISHED:
+    """While the event is on, what somebody needs on that day comes first, under a heading of its own, with the one to go to next on top.
+    Once it is over, how it went and what is left to do come first."""
+    if not (event.is_on or event.is_over) or event.status != Event.Status.PUBLISHED:
         return [("", stops)]
-    today = sorted((stop for stop in stops if stop.on_the_day or stop.now), key=lambda stop: (not stop.now, stop.on_the_day))
-    return [("Today", today), ("Everything else", [stop for stop in stops if stop not in today])]
+    heading, place = ("Today", lambda stop: stop.on_the_day) if event.is_on else ("After the event", lambda stop: stop.afterwards)
+    first = sorted((stop for stop in stops if place(stop) or stop.now), key=lambda stop: (not stop.now, place(stop)))
+    return [(heading, first), ("Everything else", [stop for stop in stops if stop not in first])]
 
 
 def stops_of(event, rights) -> list[Stop]:
@@ -337,7 +340,7 @@ def _emails(event, rights) -> Stop | None:
         says += f" {failed} didn't."
     if ready:
         says += f" {ready} {'is' if ready == 1 else 'are'} ready for you to send."
-    return Stop("Emails", "mail", says, _to("event_emails", event), "Write or remind")
+    return Stop("Emails", "mail", says, _to("event_emails", event), "Write or remind", afterwards=5 if ready else 0)
 
 
 # --- On the day, and after --------------------------------------------------------------------------
@@ -364,9 +367,11 @@ def _help(event, rights) -> Stop | None:
 def _who_came(event, rights) -> Stop | None:
     if not event.has("names"):
         return None
-    stop = Stop("Who came", "clipboard", _how_many_came(event), on_the_day=2)
+    stop = Stop("Who came", "clipboard", _how_many_came(event), on_the_day=2, afterwards=2)
     if event.is_on and not marking_is_over(event) and (event.has_name_lists or open_lists(event).exists() or not places(event).who_came().exists()):
         stop.urgent = 3  # room by room it is, whenever the rooms are open for it
+    if event.is_over and rights.can("download") and anyone_came(event):
+        stop.links.append(("For the class teachers", _to("event_export", event, "class-teachers")))
     if not event.has_name_lists:
         if rights.is_admin:
             stop.url, stop.button = _to("classroom_lists", event), "Attendance"
@@ -375,7 +380,8 @@ def _who_came(event, rights) -> Stop | None:
         return stop
     if rights.can("take_attendance"):
         stop.url, stop.button = where_to_tick(event), "Type ID numbers" if event.is_walk_in else "Tick names"
-    stop.links = [("Counts", _to("door_counts", event))] if event.has("pass") else []
+    if event.has("pass"):
+        stop.links.append(("Counts", _to("door_counts", event)))
     stop.links.append(("List to print", _to("who_came_print", event)))
     lists = lists_of(event)
     if rights.can_everywhere("take_attendance") and (len(lists) > 1 or days_without_a_list(event, lists) or rounds_without_a_list(event, lists)):
@@ -393,7 +399,7 @@ def _how_many_came(event) -> str:
         if event.is_walk_in:
             return f"{counted(came, 'person', 'people')} came."
         says = f"{came} of {everyone.count()} were here."
-        return f"Attendance is taken room by room. {says}" if room_by_room else says
+        return f"Attendance is taken room by room. {says}" if room_by_room and not event.is_over else says
     name, here, total = as_it_stands(event)
     if event.is_walk_in:
         says = f"{counted(here, 'person', 'people')} came so far." if here else "nobody has come yet."
@@ -409,8 +415,8 @@ def _winners(event, rights) -> Stop | None:
     if not chosen:
         return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
                     missing=event.is_over and event.has("judges"), urgent=2 if marking_is_over(event) and not event.is_over else 0,
-                    on_the_day=8 if marking_is_over(event) else 0)
-    stop = Stop("Winners", "trophy", f"{counted(len(chosen), 'prize')}, on the event's page.", _to("event_winners", event), "See the winners", on_the_day=8)
+                    on_the_day=8 if marking_is_over(event) else 0, afterwards=1)
+    stop = Stop("Winners", "trophy", f"{counted(len(chosen), 'prize')}, on the event's page.", _to("event_winners", event), "See the winners", on_the_day=8, afterwards=1)
     if all(prize.is_shown for prize in chosen):
         return stop
     stop.missing, chosen_by = event.is_over, {result.drafted_by for prize in chosen for result in prize.results if result.status == result.Status.DRAFT}
@@ -426,11 +432,11 @@ def _certificates(event, rights) -> Stop | None:
     if not rights.can("edit_event"):
         return None
     if event.waits_for("certificates"):
-        return Stop("Certificates", "certificate", "Coming soon.")
+        return Stop("Certificates", "certificate", "Coming soon.", afterwards=3)
     if not event.has("certificates"):
         return None
     stop = Stop("Certificates", "certificate", "Everyone who comes gets one, once you give them out.", _to("event_certificates", event),
-                "See the certificates")
+                "See the certificates", afterwards=3)
     if certificate_rules(event).given_at:
         stop.says = "They are out. Everyone finds theirs on My events." if event.is_over else "Everyone who comes can open theirs once the event is over."
     elif event.is_over and not places(event).who_came().exists():
@@ -445,9 +451,9 @@ def _how_was_it(event, rights) -> Stop | None:
         return None
     how, page = how_it_was(event), _to("event_feedback", event)
     if how.said:
-        return Stop("How was it?", "star", f"{how.average} of 5 stars, from {counted(len(how.said), 'person', 'people')}.", page, "See what they said")
+        return Stop("How was it?", "star", f"{how.average} of 5 stars, from {counted(len(how.said), 'person', 'people')}.", page, "See what they said", afterwards=4)
     if event.is_over:
-        return Stop("How was it?", "star", "Nobody has said anything yet." if how.came else "Nobody was ticked as here, so nobody is asked.", page, "Look at it")
+        return Stop("How was it?", "star", "Nobody has said anything yet." if how.came else "Nobody was ticked as here, so nobody is asked.", page, "Look at it", afterwards=4)
     return Stop("How was it?", "star", "Show a QR code at the end, and everyone who is there can say it.", page, "Open the QR code")
 
 
@@ -455,7 +461,7 @@ def _report(event, rights) -> Stop | None:
     if not event.has("report") or not rights.can("edit_event"):
         return None
     report = report_of(event)
-    stop = Stop("Report", "file-text", "", _to("event_report", event), "Open the report")
+    stop = Stop("Report", "file-text", "", _to("event_report", event), "Open the report", afterwards=6)
     if report.handed_in_at:
         stop.says = f"Handed in on {in_words(report.handed_in_at, 'j M')}."
     elif not event.is_over:

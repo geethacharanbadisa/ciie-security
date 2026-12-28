@@ -15,7 +15,7 @@ from certificates.services import give_out
 from events.models import Event
 from feedback.services import say
 from home.cards import cards_for
-from home.stops import stops_of
+from home.stops import in_groups, stops_of
 from helpdesk.services import call
 from home.words import moment
 from judging.models import Criterion, Round
@@ -286,6 +286,28 @@ def test_who_came(run, organiser, make_person):
     Event.objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
     event.refresh_from_db()
     assert stops(event, organiser)["Who came"].says == "1 of 1 were here."
+
+
+def test_after_the_event_how_it_went_comes_first(run, client, admin_user, organiser, make_person):
+    event = run("hackathon")
+    room = Room.objects.create(event=event, name="L502")
+    join(register(event=event, person=make_person())[0], Team.objects.create(event=event, name="Rocket", room=room))
+    now = timezone.now()
+    Event.objects.filter(pk=event.pk).update(starts_at=now - timedelta(hours=26), ends_at=now - timedelta(hours=2))
+    event.refresh_from_db()
+    groups = lambda: in_groups(event, stops_of(event, Rights(admin_user, event)))  # noqa: E731
+    (after, first), (rest, others) = groups()
+    assert (after, [stop.title for stop in first]) == ("After the event", ["Winners", "Who came", "Certificates", "Report"])
+    assert rest == "Everything else" and [stop.title for stop in others][:3] == ["The event's page", "Who does what", "People"]
+    who_came = next(stop for stop in first if stop.title == "Who came")
+    assert who_came.says == "0 of 1 were here." and who_came.links == []  # so there is nothing for the class teachers
+    [on] = make_links(event, [room], "Morning", now - timedelta(hours=25), 15, by=admin_user)
+    note(on, event.registrations.get(), True, by=admin_user)
+    who_came = next(stop for stop in groups()[0][1] if stop.title == "Who came")
+    assert who_came.says == "1 of 1 were here."
+    [(words_, address)] = who_came.links
+    client.force_login(admin_user)
+    assert words_ == "For the class teachers" and client.get(address).status_code == 200
 
 
 def test_who_came_says_which_pages_an_event_has(run, organiser, admin_user):

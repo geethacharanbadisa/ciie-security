@@ -283,8 +283,8 @@ def test_the_organisers_find_what_they_need_that_day_at_the_top(on_now, organise
     assert [stop.title for stop in first][-2:] == ["Projects", "Judges and marks"]
     page = words(page_of(organiser, "event_home", event.slug))
     assert page.index("Teams that need help") < page.index("Everything else") < page.index("The event's page")
-    over = at_hours(event, -9, -4)
-    assert len(in_groups(over, stops_of(over, Rights(organiser, over)))) == 1
+    ahead = at_hours(event, 4, 9)
+    assert len(in_groups(ahead, stops_of(ahead, Rights(organiser, ahead)))) == 1
 
 
 # --- News ---------------------------------------------------------------------------------------------
