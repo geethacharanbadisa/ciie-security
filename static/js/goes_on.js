@@ -7,8 +7,7 @@
   if (!form) return;
   var number = form.querySelector("[data-how-many]"), same = form.querySelector("[data-same]"), count = form.querySelector("[data-ticked]");
   var boxes = Array.prototype.slice.call(form.querySelectorAll('[name="advance"]')), fromEach = form.querySelector("[data-from-each]");
-  number.hidden = false;
-  count.hidden = true;
+  form.querySelector("[data-by-number]").hidden = false;
   if (fromEach) fromEach.closest("label").hidden = false;
 
   function ticked() { return boxes.filter(function (box) { return box.checked; }); }
@@ -51,8 +50,9 @@
     compare();
   });
   form.addEventListener("submit", function (e) {
-    var n = ticked().length;
-    if (n && !window.confirm(n + " of " + boxes.length + " teams go on to " + form.dataset.next + ". Every team sees this right away.")) e.preventDefault();
+    var n = ticked().length, says = n + " of " + boxes.length + " teams go on to " + form.dataset.next + ". Every team sees this right away.";
+    if (same.textContent) says += "\n\n" + same.textContent;
+    if (n && !window.confirm(says)) e.preventDefault();
   });
   compare();
 })();

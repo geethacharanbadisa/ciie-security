@@ -59,8 +59,8 @@ class Apart:
 
 
 def groups_apart(round_, rows: list[Standing]) -> list[Apart]:
-    """The judges of a round in groups that have no team in common: nobody can tell whether the marks of two of them mean the same.
-    None where all the judges are connected through their teams, or where someone marks a single team that no one else marks."""
+    """The judges of a round in groups that have no team in common: nobody can tell whether the marks of two of them mean the same. The
+    group that gave the most comes first. None where all the judges are connected through their teams, or where someone marks a single team that no one else marks."""
     groups = [group for group in groups_in(round_, eligible_teams(round_)) if group.judges]
     if len(groups) < 2 or any(group.size < 2 for group in groups):
         return []
@@ -70,4 +70,4 @@ def groups_apart(round_, rows: list[Standing]) -> list[Apart]:
         who, teams = get_text_list([str(judge) for judge in group.judges], "and"), {team.pk for team in group.teams}
         given = [marks[team] for team in teams if team in marks]
         found.append(Apart(who if alone else f"Group {group.number}", "" if alone else who, teams, sum(given) / len(given) if given else None))
-    return found
+    return sorted(found, key=lambda group: (group.average is None, -(group.average or 0)))

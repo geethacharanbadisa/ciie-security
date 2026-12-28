@@ -11,14 +11,17 @@ of judges that have no team in common.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Who goes on to {{ next_round.name }}?</h1>
-    <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first.</p>
+    <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first. Every team sees the answer on its own page as soon as you save it. You can still change it afterwards.</p>
   </div>
 </header>
 {% if missing %}<div class="alert alert-warning" data-testid="missing">{{ missing }}</div>{% endif %}
 {% if apart %}{% include "judging/_apart.html" %}{% endif %}
 <form method="post" class="form-card" data-goes-on data-next="{{ next_round.name }}">{% csrf_token %}
-  <label class="form-label" for="how-many">How many teams go on?</label>
-  <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" max="{{ rows|length }}" value="{{ ticked }}" inputmode="numeric" data-how-many hidden> <span><strong data-ticked>{{ ticked }}</strong> of {{ rows|length }}</span></p>
+  <div data-by-number hidden>
+    <label class="form-label" for="how-many">How many teams go on?</label>
+    <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" max="{{ rows|length }}" value="{{ ticked }}" inputmode="numeric" data-how-many> <span>of {{ rows|length }}</span></p>
+    <p class="find-says is-wrong mb-2" role="status" data-same></p>
+  </div>
   {% if apart %}<label class="switch-row mb-3" for="from-each" hidden><span><span class="switch-name">As many from each {% if apart.0.who %}group{% else %}judge{% endif %}</span><span class="switch-help">Fairer when the teams were shared out by chance.</span></span><input class="switch" type="checkbox" id="from-each" data-from-each></label>{% endif %}
   <ol class="names mb-3">
     {% for row in rows %}
@@ -32,9 +35,7 @@ of judges that have no team in common.{% endcomment %}
     </li>
     {% endfor %}
   </ol>
-  <p class="find-says is-wrong mb-2" role="status" data-same></p>
-  <p class="text-secondary">Every team sees on its own page whether it goes on, as soon as you save this. You can still change it afterwards.</p>
-  <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  <div class="ticked-bar"><strong><span data-ticked>{{ ticked }}</span> of {{ rows|length }} go on</strong><button class="btn btn-primary" type="submit">Save</button></div>
 </form>
 </div>
 {% endblock %}
