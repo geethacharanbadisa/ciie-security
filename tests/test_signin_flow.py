@@ -130,6 +130,13 @@ def test_a_new_faculty_member_waits_for_an_admin(client, visitor, event):
     assert 'name="institution"' not in profile and "Department" in profile
 
 
+def test_whoever_comes_through_the_link_for_faculty_has_that_chosen_already(client, visitor):
+    visitor.ask_code("dr.new@example.com")
+    visitor.type_code()
+    chosen = lambda going_to: client.get(reverse("password_change"), {"next": going_to}).context["form"]["role"].value()  # noqa: E731
+    assert (chosen(reverse("faculty_register")), chosen("/events/")) == ("faculty", None)
+
+
 def test_a_forgotten_password(client, visitor, make_person):
     """The code lifts the lock of too many wrong passwords, and the old password stops working."""
     person = make_person(email="locked@example.com")

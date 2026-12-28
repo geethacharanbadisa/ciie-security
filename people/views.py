@@ -9,6 +9,7 @@ from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 
@@ -133,7 +134,8 @@ def password_change(request):
         form_class, title = NewAccountForm, "Tell us who you are"
     else:
         form_class, title = NewPasswordForm, "Choose a new password" if person.has_usable_password() else "Choose a password"
-    form = form_class(person, request.POST or None)
+    likely = {"role": Person.Kind.FACULTY} if next_url == reverse("faculty_register") else None  # they tapped "Faculty: register to judge"
+    form = form_class(person, request.POST or None, initial=likely)
     if form.is_valid():
         form.save()
         update_session_auth_hash(request, person)
