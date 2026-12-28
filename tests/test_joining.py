@@ -151,7 +151,7 @@ def test_signing_up_without_a_team(client, ideathon, make_person):
     assert "I lead a team" in page and "Not yet, or I don't lead it" in page
     assert "This field is required." in client.post(url, {"team-name": "Rockets"}).content.decode()  # one of the two
     done = client.post(url, {"team-lead": "no", "team-name": "Left over"}, follow=True)
-    assert messages_after(done) == ["You have a place. You can start a team here, or a leader can add you to theirs."]
+    assert messages_after(done) == ["You have a place. Now find a team here, or start one."]
     assert Registration.objects.get().is_confirmed and not Team.objects.exists()
 
 

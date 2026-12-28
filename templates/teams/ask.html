@@ -1,0 +1,7 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}Somebody asks a team whether they can join it. team; size: how many are in it; largest: how many can be.{% endcomment %}
+{% block lead %}<p>{{ size }} of {{ largest }} people are in it.{% if team.looks_for %} It looks for: {{ team.looks_for }}{% endif %}</p>{% endblock %}
+{% block boxes %}
+{% for field in form %}{% include "ui/box.html" %}{% endfor %}
+<p class="form-text">The leader of {{ team.name }} sees your name{% if user.studies %}, what you study{% endif %} and what you write here.</p>
+{% endblock %}

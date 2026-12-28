@@ -266,7 +266,7 @@ def test_the_day_before_says_everything_for_the_day(pitching, writer, team_of, p
 
     letter = read_by(neha.person)
     assert "You are: a volunteer" in letter and "Team:" not in letter and "question for you" not in letter
-    assert "Still to do: Start a team, or ask someone who leads one to add you" in letter
+    assert "Still to do: Find a team on the website, or start one" in letter
     assert "Can't come? Then please give your place back on the website." in letter
 
     letter = read_by(writer)

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}The teams that have room, for somebody who is in none. teams: each with .size, and whether they .asked it already; largest: how many
+can be in one; at_once: how many they can ask at the same time.{% endcomment %}
+{% block title %}Find a team · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{% url 'own_team' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}My team</a>
+  <header class="tool-head">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Teams with a free place</h1>
+      <p>Pick one and ask it. Its leader says yes or no. You can ask {{ at_once }} teams at once.</p>
+    </div>
+  </header>
+  {% if teams %}
+  {% include "ui/find_box.html" with words="Find a team or a word" %}
+  <div data-list data-none="No team matches." data-one="1 team matches." data-many="teams match.">
+    <div class="over-list"><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
+    <ul class="names">
+      {% for team in teams %}
+      <li data-name="{{ team.name|lower }} {{ team.looks_for|lower }}" data-testid="team-with-room">
+        <{% if team.asked %}div{% else %}a href="{% url 'own_team_ask' event.slug team.pk %}"{% endif %} class="turn is-plain">
+          <span class="tick-name">{{ team.name }}<small>{{ team.size }} of {{ largest }} people{% if team.looks_for %} · Looks for: {{ team.looks_for }}{% endif %}</small></span>
+          {% if team.asked %}<span class="tag tag-blue">You asked</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}
+        </{% if team.asked %}div{% else %}a{% endif %}>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="empty-state mb-4">
+    <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+    <h2>No team has a free place right now</h2>
+    <p>Start one yourself, and others can ask to join it.</p>
+    <a class="btn btn-primary" href="{% url 'own_team' event.slug %}">Start a team</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endblock %}

@@ -314,6 +314,7 @@ def start_team(registration, name, teammates) -> Team:
 @transaction.atomic
 def add_teammate(registration, teammate) -> Team:
     team = team_they_lead(registration)
+    Team.objects.select_for_update().get(pk=team.pk)  # two people at the same moment don't both get the last place
     _, high = size_limits(team.event)
     if team.members.count() >= high:
         raise TeamError(f"Your team already has {high} members, the most allowed here.")

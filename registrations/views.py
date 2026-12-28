@@ -12,6 +12,7 @@ from attendance.selectors import noted_about
 from events.models import Event
 from people.decorators import profile_required
 from teams.forms import SignUpTeamForm
+from teams.looking import can_ask
 from teams.selectors import locked_reason
 from teams.services import TeamError, drop_if_empty
 from teams.signup import register_team
@@ -34,6 +35,7 @@ def _welcome(registration) -> str:
         return f"Your team is in.{told} {later} will show here."
     if event.has("teams"):
         return "You have a place. " + ("The organisers put people in teams." if locked_reason(event) else
+                                       "Now find a team here, or start one." if can_ask(event) else
                                        "You can start a team here, or a leader can add you to theirs.")
     return "You have a place. This is your pass: show it at the door." if event.has("pass") else "You have a place. See you there."
 

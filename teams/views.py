@@ -14,7 +14,7 @@ from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
 from times.selectors import next_time, times_of, times_of_each
 
-from . import ideas, services
+from . import ideas, looking, services
 from .forms import IdeaForm, NewTeamForm, TeammateForm
 from .selectors import locked_reason, membership_of, own_place, problems_of, size_limits, teams_to_mentor, work_of
 from .services import TeamError
@@ -33,12 +33,16 @@ def _team_page(request, place, *, start=None, mate=None):
     if mate and not can_add:  # there is no box any more that could say what is wrong
         for wrong in mate.errors.values():
             messages.error(request, " ".join(wrong))
+    others_ask = looking.can_ask(event)  # people without a team
     questions, times, work = list(event.questions_asked()), times_of(team) if team else {}, work_of(event)
     return render(request, "teams/own_team.html", {
         "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if can_add else None,
+        "asked": looking.asked_by(place) if others_ask and not team else [],
+        "to_ask": sum(not one.asked for one in looking.teams_to_ask(place)) if others_ask and not team else 0,
+        "who_asks": looking.who_asks(team) if leads else [], "is_full": len(people) >= high, "can_look": can_add and others_ask, "places": high - len(people),
         "work": work, "missing": work.missing_links(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place),

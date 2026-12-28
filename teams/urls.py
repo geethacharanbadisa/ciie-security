@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import manage_views, problem_views, views
+from . import looking_views, manage_views, problem_views, views
 
 urlpatterns = [
     path("manage/<slug:slug>/teams/", manage_views.teams, name="event_teams"),
@@ -24,6 +24,10 @@ urlpatterns = [
     path("e/<slug:slug>/my-team/start/", views.start_own_team, name="own_team_start"),
     path("e/<slug:slug>/my-team/add/", views.add_own_teammate, name="own_team_add"),
     path("e/<slug:slug>/my-team/change/", views.change_own_team, name="own_team_change"),
+    path("e/<slug:slug>/my-team/find/", looking_views.find_team, name="own_team_find"),
+    path("e/<slug:slug>/my-team/find/<int:pk>/", looking_views.ask_team, name="own_team_ask"),
+    path("e/<slug:slug>/my-team/asks/<int:pk>/", looking_views.answer, name="own_team_answer"),
+    path("e/<slug:slug>/my-team/looking/", looking_views.looking_for, name="own_team_looking"),
     path("e/<slug:slug>/my-team/problem/", views.own_problem, name="own_problem"),
     path("e/<slug:slug>/my-team/idea/", views.own_idea, name="own_idea"),
     path("mentor/<slug:slug>/", views.mentor_teams, name="mentor_teams"),

@@ -167,6 +167,12 @@ class Person(AbstractBaseUser, PermissionsMixin):
         return self.full_name or self.student_id or self.email or f"Person {self.pk}"
 
     @property
+    def studies(self) -> str:
+        """What they study, like "CSE, year 3", with their college if it is another one. As far as it is known."""
+        year = self.year_of_study
+        return ", ".join(filter(None, [self.branch, f"year {year}" if year.isdigit() else year, "" if self.is_kl_verified or self.student_id else self.institution]))
+
+    @property
     def is_kl_verified(self) -> bool:
         return self.kl_verified_at is not None
 

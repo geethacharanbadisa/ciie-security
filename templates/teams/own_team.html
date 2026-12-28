@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
 they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
-teammate; work: what the team can still do about its problem and its idea; about_you: what the organisers noted about them.{% endcomment %}
+teammate; work: what the team can still do about its problem and its idea; can_look: others can ask its leader to join, while it has places;
+about_you: what the organisers noted about them. What teams/_find.html and teams/_who_asks.html need comes along.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -24,6 +25,7 @@ teammate; work: what the team can still do about its problem and its idea; about
 
   {% if team %}
   {% include "times/_own.html" with time=next_time %}
+  {% include "teams/_who_asks.html" %}
   {% include "teams/_to_do.html" %}
   {% if team.number or team.room or team.mentor_display or "rooms" in event.blocks %}
   <section class="panel mb-4" aria-labelledby="about">
@@ -60,6 +62,13 @@ teammate; work: what the team can still do about its problem and its idea; about
       <button class="btn btn-quiet" type="submit">{% include "ui/icon.html" with name="plus" %}Add them</button>
     </form>
     {% endif %}
+    {% if can_look %}
+    <div class="mt-4" data-testid="who-we-look-for">
+      <h3 class="heading-6 mb-1">{% if team.takes_people %}Others can ask to join{% else %}Nobody can ask to join{% endif %}</h3>
+      <p class="form-text mt-0 mb-3">{% if team.takes_people %}{{ places }} place{{ places|pluralize:" is,s are" }} free, and people without a team can see that.{% if team.looks_for %} You look for: {{ team.looks_for }}{% else %} Say who you look for, and the right ones ask you.{% endif %}{% else %}People without a team don't see yours.{% endif %}</p>
+      <a class="btn btn-quiet" href="{% url 'own_team_looking' event.slug %}">{% if team.takes_people and not team.looks_for %}Say who you look for{% else %}Change this{% endif %}</a>
+    </div>
+    {% endif %}
     {% if leads and team.has_number_name %}
     <form class="mt-4" method="post" action="{% url 'own_team_change' event.slug %}" data-testid="rename-team">{% csrf_token %}
       <label class="form-label" for="team-name">Give your team a name</label>
@@ -72,9 +81,10 @@ teammate; work: what the team can still do about its problem and its idea; about
     {% endif %}
   </section>
   {% elif start %}
+  {% if to_ask or asked %}{% include "teams/_find.html" %}{% endif %}
   <form class="form-card mb-4" method="post" action="{% url 'own_team_start' event.slug %}" novalidate data-validate data-testid="start-team">
     {% csrf_token %}
-    <h2 class="heading-5">You're not in a team yet</h2>
+    <h2 class="heading-5">{% if to_ask or asked %}Or start your own{% else %}You're not in a team yet{% endif %}</h2>
     <p>Start one here, and you lead it. Or ask a leader to add you: they need your {% if user.student_id %}KL ID, {{ user.student_id }}{% else %}email, {{ user.email }}{% endif %}.</p>
     <p class="form-text">{% if may_add %}Teammates without a place at this event get one with it, and an email.{% else %}Sign-up is closed, so your teammates need a place at this event already.{% endif %}</p>
     {% for error in start.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}

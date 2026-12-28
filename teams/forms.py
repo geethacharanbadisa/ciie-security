@@ -11,6 +11,7 @@ from ops.words import counted
 from people.finder import id_or_email
 from people.models import Person
 
+from .looking import can_ask
 from .models import LINKS, Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter
 from .selectors import find_team, links_asked, rules_of, teams_in_order
 
@@ -85,14 +86,16 @@ class NewTeamForm(forms.Form):
 class SignUpTeamForm(NewTeamForm):
     """The same for someone who signs up. They may come without a team too, unless everybody here comes alone."""
 
-    lead = forms.ChoiceField(label="Do you have a team?", widget=forms.RadioSelect, choices=[
-        ("yes", with_a_line("I lead a team", "Name it and add your teammates. They get a place too, and an email.")),
-        ("no", with_a_line("Not yet, or I don't lead it", "You get a place on your own. A leader can add you, or you start a team later.")),
-    ])
+    lead = forms.ChoiceField(label="Do you have a team?", widget=forms.RadioSelect)
     field_order = ["lead", "name"]
 
     def __init__(self, data=None, *, event, **kwargs):
         super().__init__(data, event=event, **kwargs)
+        later = "Then your leader adds you, or you find a team here." if can_ask(event) else "A leader can add you, or you start a team later."
+        self.fields["lead"].choices = [
+            ("yes", with_a_line("I lead a team", "Name it and add your teammates. They get a place too, and an email.")),
+            ("no", with_a_line("Not yet, or I don't lead it", f"You get a place on your own. {later}")),
+        ]
         if not self.most:
             del self.fields["lead"]
         if self.alone:
@@ -166,6 +169,24 @@ class IdeaForm(forms.ModelForm):
         """The answers, as teams.ideas takes them."""
         given = self.cleaned_data
         return {"title": given["project_title"], "words": given["project_description"], "links": {name: given[name] for name in LINKS if name in given}}
+
+
+class AskForm(forms.Form):
+    """What somebody says to a team that they would like to join."""
+
+    words = forms.CharField(
+        label="Say something about yourself", max_length=300, required=False, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="For example: I know Python, and I like to explain things.")
+
+
+class LookingForm(forms.ModelForm):
+    """Whether others can ask to join a team, and who it looks for."""
+
+    class Meta:
+        model = Team
+        fields = ["takes_people", "looks_for"]
+        labels = {"takes_people": "Others can ask to join", "looks_for": "Who are you looking for?"}
+        help_texts = {"takes_people": "You say yes or no to everyone who asks.", "looks_for": "For example: somebody who can design. Everyone without a team can read it."}
 
 
 # --- For the organisers -------------------------------------------------------------------------

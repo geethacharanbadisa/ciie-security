@@ -1,0 +1,10 @@
+{% comment %}People who want to join this team, for its leader. who_asks: their questions; is_full: nobody else fits in.{% endcomment %}
+{% for one in who_asks %}{% with person=one.registration.person %}
+<section class="next-step mb-4" data-testid="wants-to-join">
+  <div><h2 class="heading-5">{{ person.display_name }} wants to join your team</h2><p>{{ person.studies }}{% if one.words %}{% if person.studies %}: {% endif %}“{{ one.words }}”{% endif %}</p>{% if is_full %}<p>Your team is full, so somebody has to leave it first.</p>{% endif %}</div>
+  <form method="post" action="{% url 'own_team_answer' event.slug one.pk %}">{% csrf_token %}
+    {% if not is_full %}<button class="btn btn-primary" type="submit" name="answer" value="yes">Yes</button>{% endif %}
+    <button class="btn btn-quiet" type="submit" name="answer" value="no">No</button>
+  </form>
+</section>
+{% endwith %}{% endfor %}

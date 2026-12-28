@@ -23,6 +23,7 @@ from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.notify import about_the_team, added_letter, own_page, tell_all_added, their_questions, times_of_round, way_in
 from registrations.selectors import everyone_at, why_they_stay
+from teams.looking import can_ask
 from teams.selectors import fetch_people, locked_reason, mentored_teams, not_in_a_team, rules_of, teams_with_people, who_speaks_for, work_of
 from times.selectors import next_time, round_to_plan, times_in, times_of_each
 
@@ -157,8 +158,9 @@ class NoTeam(Letter):
         return f"You're not in a team yet: {self.event.title}"
 
     def parts(self, to):
+        how = "On the website you find teams that have a free place, and ask one to take you. Or you start your own."
         return [f"People come to {self.event.title} in teams of {rules_of(self.event).size}, and you're not in one yet.",
-                "Start one on the website, or ask someone who leads a team to add you.", *own_page(to.place)]
+                how if can_ask(self.event) else "Start one on the website, or ask someone who leads a team to add you.", *own_page(to.place)]
 
 
 class Ideas(Letter):
@@ -281,7 +283,8 @@ class DayBefore(Letter):
     def _team(self, place) -> list[tuple[str, str]]:
         """Who is in it, when it is on, and what there is still to do."""
         if not place.is_in_a_team:
-            return [("Still to do", "Start a team, or ask someone who leads one to add you")] if self.teams_are_open else []
+            how = "Find a team on the website, or start one" if can_ask(self.event) else "Start a team, or ask someone who leads one to add you"
+            return [("Still to do", how)] if self.teams_are_open else []
         team, facts = place.team, about_the_team(place)
         if own := next_time(self.times[team.pk]):
             facts.append(("Your team is on", f"{in_words(own.starts_at)}{f', {own.where}' if own.where else ''}"))

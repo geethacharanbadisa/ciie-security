@@ -1,0 +1,18 @@
+{% comment %}Finding a team, on the page of somebody who is in none. asked: the teams they asked, each with .is_full; to_ask: how many others have room.{% endcomment %}
+<section class="panel mb-4" data-testid="find-a-team">
+  <h2 class="panel-title">{% include "ui/icon.html" with name="search" %}You're not in a team yet</h2>
+  {% if asked %}
+  <ul class="reg-list mb-3">
+    {% for one in asked %}
+    <li class="reg-row" data-testid="asked">
+      <div class="person"><span class="r-title">{{ one.team.name }}</span><br><span class="caption-2 text-secondary">{% if one.said_yes is False %}They said no. Ask another team.{% elif one.is_full %}It is full by now.{% else %}You asked. Their leader still has to answer.{% endif %}</span></div>
+      {% if one.said_yes is None %}<form class="person-actions" method="post" action="{% url 'own_team_ask' event.slug one.team_id %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit" name="back" value="1">Take back</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if to_ask %}
+  <p>{{ to_ask }} {% if asked %}other {% endif %}team{{ to_ask|pluralize:" has,s have" }} a free place. Ask one, and its leader says yes or no.</p>
+  <a class="btn btn-primary" href="{% url 'own_team_find' event.slug %}">Find a team</a>
+  {% endif %}
+</section>
