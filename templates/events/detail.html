@@ -26,6 +26,13 @@
 
 <div class="row g-4 gx-lg-5">
   <div class="col-lg-8">
+    {% if prizes %}
+      <section class="mb-5">
+        <h2 class="heading-6 mb-3">Winners</h2>
+        {% include "results/_podium.html" %}
+      </section>
+    {% endif %}
+
     <div class="facts">
       <div class="fact wide">{% include "ui/icon.html" with name="clock" %}<div><div class="k">When</div><div class="v">{{ event.when }}</div></div></div>
       {% if event.venue %}<div class="fact">{% include "ui/icon.html" with name="pin" %}<div><div class="k">Where</div><div class="v">{{ event.venue }}</div></div></div>{% endif %}
@@ -49,11 +56,6 @@
         <li>{% if problem.details %}<details><summary class="place-who"><span class="place-text"><span class="tick-name">{{ problem }}</span></span>{% include "ui/icon.html" with name="caret-down" %}</summary><p>{{ problem.details|linebreaksbr }}</p></details>{% else %}<div class="place-who"><span class="tick-name">{{ problem }}</span></div>{% endif %}</li>
         {% endfor %}
       </ol>
-    {% endif %}
-
-    {% if prizes %}
-      <h2 class="heading-6 mt-5 mb-3">Winners</h2>
-      {% include "results/_podium.html" %}
     {% endif %}
   </div>
 

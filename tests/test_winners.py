@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
+from events.models import Event
 from judging.models import Assignment, Criterion, Round
 from judging.services import save_ratings
 from registrations.services import register
@@ -81,6 +82,20 @@ def save(client, event, *given, follow=True):
 # --- Choosing, and the second look --------------------------------------------------------------------
 
 
+def test_whoever_won_finds_it_on_my_events(client, ideathon, teams, organiser, second):
+    winners = everyone_in(teams[0])
+    my_events = lambda: client.get(reverse("my_events")).content.decode()  # noqa: E731
+    client.force_login(winners[1].person)
+    choose(ideathon, [("1st place", winners)], by=organiser)
+    assert "Your results" not in words(my_events())
+    show(ideathon, by=second)
+    assert "Your results 1st place at Idea Sprint" in words(my_events())
+    # The event's name leads to its page, there and in the list of what is over.
+    ended = timezone.now() - timedelta(days=1)
+    Event.objects.filter(pk=ideathon.pk).update(starts_at=ended - timedelta(hours=5), ends_at=ended)
+    assert my_events().count(f'<a class="r-title" href="{ideathon.get_absolute_url()}">Idea Sprint</a>') == 2
+
+
 def test_from_choosing_to_the_event_page(client, ideathon, teams, organiser, second):
     rocket, comet, _ = teams
     public = lambda: words(client.get(ideathon.get_absolute_url()).content.decode())  # noqa: E731
@@ -100,7 +115,8 @@ def test_from_choosing_to_the_event_page(client, ideathon, teams, organiser, sec
     said = words(client.get(page(ideathon)).content.decode())
     assert "Organiser One chose these. Are they right?" in said and "Yes, show them" in said
     client.post(page(ideathon, "show"))
-    assert "Winners 1st place Rocket Asha, Ravi 2nd place Comet Meena" in public() and "Register for free" not in public()
+    assert "Winners 1st place Rocket Asha, Ravi 2nd place Comet Meena When" in public()  # what people come to see stands first
+    assert "Register for free" not in public()
     row = ideathon.results.first()
     assert (row.status, row.drafted_by, row.checked_by) == (Status.PUBLISHED, organiser, second) and row.published_at
 

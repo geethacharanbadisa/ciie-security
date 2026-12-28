@@ -67,7 +67,7 @@
 
 {% if results %}
   <h2 class="heading-6 mb-3">Your results</h2>
-  <ul class="podium mb-5">{% for r in results %}<li class="place"><span class="pos">{{ r.position }}</span><span>at <strong>{{ r.event.title }}</strong></span></li>{% endfor %}</ul>
+  <ul class="podium mb-5">{% for r in results %}<li class="place"><span class="pos">{{ r.position }}</span><span>at <a class="r-title" href="{{ r.event.get_absolute_url }}">{{ r.event.title }}</a></span></li>{% endfor %}</ul>
 {% endif %}
 
 {% if behind %}
@@ -75,7 +75,7 @@
   <ul class="reg-list mb-5">
     {% for line in behind %}
       <li class="reg-row">
-        <span><span class="r-title">{{ line.event.title }}</span><br><span class="caption-2 text-secondary">{{ line.event.starts_at|date:"j M Y" }}</span>{% if line.notice %}<br><span class="small" data-testid="newest">{% include "notices/_newest.html" with notice=line.notice %}</span>{% endif %}</span>
+        <span><a class="r-title" href="{{ line.event.get_absolute_url }}">{{ line.event.title }}</a><br><span class="caption-2 text-secondary">{{ line.event.starts_at|date:"j M Y" }}</span>{% if line.notice %}<br><span class="small" data-testid="newest">{% include "notices/_newest.html" with notice=line.notice %}</span>{% endif %}</span>
         <span class="d-flex flex-wrap align-items-center gap-2">
           {% if line.has_certificate %}<a class="btn btn-quiet btn-sm" href="{% url 'own_certificate' line.event.slug %}">{% include "ui/icon.html" with name="certificate" %}My certificate</a>{% endif %}
           {% for card in line.cards %}<a class="btn btn-quiet btn-sm" href="{{ card.url }}">{{ card.button }}</a>{% endfor %}

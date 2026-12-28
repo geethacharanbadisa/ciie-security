@@ -1041,8 +1041,8 @@ main#main.main-flush { padding-top: 0; }
 .next-ticket .countdown { font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .reg-list { display: grid; gap: var(--s-100); list-style: none; padding: 0; margin: 0; }
 .reg-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-100) var(--s-200); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); }
-.reg-row .r-title { font-weight: 600; color: var(--text); text-decoration: none; }
-.reg-row a.r-title:hover { text-decoration: underline; }
+.reg-row .r-title, .podium .r-title { font-weight: 600; color: var(--text); text-decoration: none; }
+.reg-row a.r-title:hover, .podium a.r-title:hover { text-decoration: underline; }
 
 /* allauth's own pages */
 .allauth h1 { font-size: 30px; line-height: 36px; }
