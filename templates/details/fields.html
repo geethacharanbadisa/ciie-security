@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load hackathon_nav %}
+{% comment %}What an event asks students and faculty for: a line for each field, with a button for whoever may change them.{% endcomment %}
+{% block title %}Student and faculty fields · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Student and faculty fields</h1>
+    <p>These fields appear on the student and faculty pages, in the Excel import's column matching, and in exports. Built-in fields are stored on the person's account.</p>
+  </div>
+  {% if can.manage_fields %}<div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="{% url 'event_field_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a field</a></div>{% endif %}
+</header>
+{% hackathon_nav "fields" %}
+<div class="panel"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
+  <thead><tr><th>For</th><th>Field</th><th>Type</th><th></th><th>Kind</th><th></th></tr></thead>
+  <tbody>{% for field in fields %}<tr>
+    <td>{{ field.get_applies_to_display }}</td>
+    <td>{{ field.label }}</td>
+    <td>{{ field.get_kind_display }}{% if field.choices %}: {{ field.choices|join:", " }}{% endif %}</td>
+    <td>{% if field.required or field.always_required %}Required{% else %}Optional{% endif %}</td>
+    <td>{% if field.builtin %}Built-in{% else %}Custom{% endif %}</td>
+    <td class="text-end text-nowrap">{% if can.manage_fields %}<a class="btn btn-quiet btn-sm" href="{% url 'event_field' event.slug field.pk %}">Edit</a>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}
