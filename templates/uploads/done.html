@@ -6,10 +6,16 @@
 {% include "uploads/_head.html" with step=4 title="Imported" %}
 <section class="panel mb-4">
   <h2 class="panel-title">{% include "ui/icon.html" with name="check-circle" %}{{ result.summary }}</h2>
-  {% if result.emailed %}<p class="mb-2">{{ result.emailed }} {{ result.emailed|pluralize:"person,people" }} got an email that says so.</p>{% endif %}
+  {% if result.emailed %}<p class="mb-2">{{ result.emailed }} {{ result.emailed|pluralize:"person gets,people get" }} an email that says so.</p>{% endif %}
   {% if result.skipped %}<p class="mb-2">{{ result.skipped|length }} row{{ result.skipped|length|pluralize }} skipped.</p>{% endif %}
   {% if result.skipped %}<a class="btn btn-quiet btn-sm" href="{% url 'upload_skipped' event.slug upload.pk %}">{% include "ui/icon.html" with name="download" %}Skipped rows and why (Excel)</a>{% endif %}
 </section>
+{% if result.added and not result.emailed and upload.kind in "students teams" and can.email_people and not event.is_draft %}
+<section class="next-step is-quiet mb-4" data-testid="nobody-heard">
+  <div><h2 class="heading-6">Nobody has heard about it yet</h2><p>{% if "teams" in event.blocks %}Once everything is right, write to the leader of each team how to sign in. They tell the others.{% else %}Write to them how to sign in.{% endif %}</p></div>
+  <a class="btn btn-quiet btn-sm" href="{% url 'event_invites' event.slug %}">Tell them how to sign in</a>
+</section>
+{% endif %}
 {% if result.removed %}<section class="panel mb-4" data-testid="removed"><h2 class="panel-title">{% include "ui/icon.html" with name="minus" %}Removed: not in the new sheet ({{ result.removed|length }})</h2><p class="caption-2 mb-0">{{ result.removed|join:" · " }}</p></section>{% endif %}
 {% if result.kept %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="info" %}Not in the new sheet, but kept ({{ result.kept|length }})</h2><ul class="mb-0">{% for name in result.kept %}<li>{{ name }}</li>{% endfor %}</ul></section>{% endif %}
 {% if result.warnings %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}Done, but check</h2><ul class="mb-0">{% for warning in result.warnings %}<li>{{ warning }}</li>{% endfor %}</ul></section>{% endif %}

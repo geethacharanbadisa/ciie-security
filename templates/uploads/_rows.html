@@ -17,7 +17,8 @@
   </div>
   {% endif %}
   {% if new_people and event.is_draft %}<p class="mt-3 mb-0">The event isn't on the website yet, so the {{ new_people }} new {{ new_people|pluralize:"person doesn't,people don't" }} get an email now.</p>
-  {% elif new_people %}<label class="d-flex gap-2 align-items-center mt-3"><input type="checkbox" name="email_new" value="1" checked class="form-check-input"> Email the {{ new_people }} {{ new_people|pluralize:"person,people" }} new to this event that they've been added</label>{% endif %}
+  {% elif new_people %}<label class="d-flex gap-2 align-items-center mt-3"><input type="checkbox" name="email_new" value="1"{% if tell %} checked{% endif %} class="form-check-input"> Email the {{ new_people }} {{ new_people|pluralize:"person,people" }} new to this event that they've been added</label>
+  {% if how_long or "teams" in event.blocks %}<p class="caption-2 text-secondary mt-1 mb-0">{% if "teams" in event.blocks %}You can leave this out, and write only to the leader of each team once everything is right. {% endif %}{{ how_long }}</p>{% endif %}{% endif %}
   <div class="d-flex flex-wrap gap-2 mt-4">
     {% if right %}<button class="btn btn-primary" type="submit" name="action" value="import">{% if skipped %}Import the {{ right }} valid row{{ right|pluralize }} and skip the rest{% else %}Import {{ right }} row{{ right|pluralize }}{% endif %}</button>{% endif %}
     <a class="btn btn-quiet" href="{% url 'event_home' event.slug %}">Cancel</a>

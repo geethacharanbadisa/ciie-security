@@ -175,7 +175,7 @@ def test_two_taps_bring_the_rows_in_once(client, ideathon, upload, admin_user):
     services.finish(late, services.open_sheet(late, services.table_of(late)), by=admin_user, tell=True)
     assert not Registration.objects.exists() and late.imported_at is None and len(told()) == 2
     page = words(client.post(steps, {"action": "import"}).content.decode())  # and a page that was still open shows what became of it
-    assert "2 people added." in page and "2 people got an email that says so." in page
+    assert "2 people added." in page and "2 people get an email that says so." in page
 
 
 def test_nobody_hears_of_a_draft(client, make_event, upload):
@@ -184,6 +184,29 @@ def test_nobody_hears_of_a_draft(client, make_event, upload):
     checked = words(client.post(steps, {"action": "check"}).content.decode())
     assert "the 2 new people don't get an email now" in checked and 'name="email_new"' not in checked
     assert "emailed" not in words(client.post(steps, {"action": "import", "email_new": "1"}, follow=True).content.decode()) and not told()
+
+
+def test_where_a_leader_can_tell_the_others_nobody_is_emailed_unless_somebody_asks_for_it(client, ideathon, upload, admin_user, organiser):
+    steps = upload(ideathon, "students", PEOPLE)
+    checked = client.post(steps, {"action": "check"}).content.decode()
+    assert 'name="email_new" value="1" class' in checked and "write only to the leader of each team once everything is right." in words(checked)
+    page = client.post(steps, {"action": "import"}, follow=True).content.decode()
+    to_the_leaders = reverse("event_invites", args=[ideathon.slug])
+    assert not told() and "Nobody has heard about it yet" in page and "They tell the others." in words(page) and to_the_leaders in page
+    client.force_login(organiser)  # who may upload sheets there, and can't write emails
+    assert "Nobody has heard" not in client.get(steps).content.decode()
+
+
+def test_at_an_event_without_teams_everyone_new_is_emailed(client, make_event, upload, settings):
+    session = make_event(kind="session")
+    checked = client.post(upload(session, "students", PEOPLE), {"action": "check"}).content.decode()
+    assert 'name="email_new" value="1" checked' in checked and "go out today" not in words(checked)
+    settings.MAIL_DAILY_CAP = settings.MAIL_CODE_RESERVE + 1  # one email a day besides the codes
+    steps = upload(session, "students", PEOPLE)
+    checked = client.post(steps, {"action": "check"}).content.decode()
+    assert 'name="email_new" value="1" class' in checked and "1 of them go out today, the rest tomorrow." in words(checked)
+    page = words(client.post(steps, {"action": "import"}, follow=True).content.decode())
+    assert not told() and "Nobody has heard about it yet Write to them how to sign in." in page
 
 
 def test_a_row_that_stays_out_leaves_nothing_behind(ideathon, make_person):

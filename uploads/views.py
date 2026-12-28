@@ -9,9 +9,11 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from access.rules import can, is_admin
+from access.rules import Rights, can, is_admin
 from access.selectors import event_for
 from details.services import add_field
+from mailer.models import OutboxEmail
+from mailer.selectors import outlook
 from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
 from teams.selectors import size_limits
@@ -93,7 +95,8 @@ def steps(request, slug, pk):
     event, kind, action = upload.event, kinds.kind_of(upload.event, upload.kind), request.POST.get("action")
     if upload.imported_at:
         see = kinds.kind_of(event, kinds.TEAMS) if upload.result.get("teams") else kind
-        return render(request, "uploads/done.html", {"event": event, "upload": upload, "kind": kind, "result": upload.result, "see": see})
+        return render(request, "uploads/done.html", {
+            "event": event, "upload": upload, "kind": kind, "result": upload.result, "see": see, "can": Rights(request.user, event)})
     if action == "sheet":
         row = request.POST.get("header_row", "")
         services.choose_sheet(upload, request.POST.get("sheet", ""), int(row) if row.isdecimal() else 0)
@@ -123,8 +126,15 @@ def steps(request, slug, pk):
     if ready:
         report = services.try_out(sheet)
         page |= {"step": 3, "report": report, "skipped": sorted(report.skipped.items()), "right": len(table.rows) - len(report.skipped),
-                 "new_people": len(set(report.added)), "notes": [note for note in report.warnings if note not in look_at], "old": old}
+                 "notes": [note for note in report.warnings if note not in look_at], "old": old, **_who_hears(event, len(set(report.added)))}
     return render(request, "uploads/steps.html", {**page, "warnings": look_at})
+
+
+def _who_hears(event, new_people) -> dict:
+    """The box about an email to everyone who is new. It isn't ticked where a team has a leader to write to, nor when the emails would
+    need more than today."""
+    emails = outlook(new_people, OutboxEmail.Kind.CONFIRMATION)
+    return {"new_people": new_people, "tell": not (event.has("teams") or emails.days), "how_long": emails.says if emails.days else ""}
 
 
 def _keep_choices(request, upload, table, may_replace, may_add_fields) -> list[str]:

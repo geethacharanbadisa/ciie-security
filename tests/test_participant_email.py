@@ -100,7 +100,7 @@ def test_import_emails_people_new_to_the_event_only_when_ticked(client, hack, ad
     assert "Email the 2 people new to this event" in preview
     with django_capture_on_commit_callbacks(execute=True):
         done = client.post(url, {"action": "import", "email_new": "1", "col_0": "name", "col_1": "student_id"}, follow=True).content.decode()
-    assert "2 people got an email" in done
+    assert "2 people get an email" in done
     assert set(OutboxEmail.objects.filter(subject__contains="added").values_list("to_email", flat=True)) == {
         "2300000002@kluniversity.in", "2300000003@kluniversity.in"}
     # Unticked: nobody is emailed.
