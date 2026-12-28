@@ -48,8 +48,8 @@ def class_teachers_workbook(event, book) -> None:
     book.add("Who was here", [*CLASS_HEADERS, *(f"{time.name}, {in_words(time.began)}" for time in times)],
              [[*_class_columns(place.person), *("✓" if place.pk in time.people else "–" for time in times)]
               for place in sorted(places, key=lambda place: _class_by_class(place.person))], text_columns=NUMBERS, if_filled=CLASS_HEADERS)
-    helped = event.jobs.filter(is_active=True, job__in=[EventJob.Job.VOLUNTEER, EventJob.Job.ORGANISER]).exclude(person__student_id="")
-    jobs = sorted(helped.select_related("person"), key=lambda job: _class_by_class(job.person))
+    helped = event.jobs.filter(is_active=True, job__in=[EventJob.Job.VOLUNTEER, EventJob.Job.ORGANISER]).select_related("person")
+    jobs = sorted((job for job in helped if job.person.student_id), key=lambda job: _class_by_class(job.person))
     if jobs:
         book.add("Students who helped", [*CLASS_HEADERS, "Helped as"], [[*_class_columns(job.person), job.get_job_display()] for job in jobs],
                  text_columns=NUMBERS, if_filled=CLASS_HEADERS, note="Nobody ticks these students, so look whether all of them came.")
