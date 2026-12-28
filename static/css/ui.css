@@ -434,3 +434,14 @@ form:has([name="kind"][value="student"]:checked) .field:has([name="employee_id"]
 
 /* A certificate on a page: certificates/pens.py */
 .certificate { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--r-lg); font-family: var(--font); text-anchor: middle; }
+
+/* News, and what is on now and next, at the top of the pages of an event: programme/_today.html */
+.today { margin-bottom: var(--s-300); padding: var(--s-200) var(--s-300); border: 1px solid var(--blue); border-radius: var(--r-2xl); background: var(--surface); }
+.today p, .today dd { margin: 0; }
+.today .detail-list { margin: var(--s-100) 0; }
+.today :is(.today-news, details) + .detail-list { padding-top: var(--s-200); border-top: 1px solid var(--line); }
+.today summary { font-size: 14px; cursor: pointer; }
+.today-news { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--s-100); padding: var(--s-75) 0; overflow-wrap: anywhere; }
+.today-news:first-child { font-weight: 600; }
+.today-news .icon { width: 24px; height: 24px; color: var(--red); }
+.today-news small { font-size: 14px; font-weight: 400; color: var(--muted); white-space: nowrap; }

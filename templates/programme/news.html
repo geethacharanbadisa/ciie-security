@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% comment %}News, for the organisers. shown: the lines that everyone reads now; gone: those that went with the end of the event. Each has .whatsapp,
+the link that opens a chat with it.{% endcomment %}
+{% block title %}News · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">News</h1>
+    <p>One line for everyone, at the top of the event's page. It is there at once, and nobody gets an email.</p>
+  </div>
+</header>
+
+<form class="form-card mb-4" method="post" novalidate data-validate>{% csrf_token %}
+  {% include "ui/field.html" with field=form.words %}
+  <button class="btn btn-primary btn-lg w-100" type="submit">Put it on the page</button>
+</form>
+
+<h2 class="heading-6 mb-3">{% if event.is_draft %}On the event's page, once it is on the website{% else %}On the event's page now{% endif %}</h2>
+{% if shown %}
+<ul class="reg-list mb-4">
+  {% for line in shown %}
+  <li class="reg-row" data-testid="news">
+    <div class="person"><span class="r-title">{{ line.words|urlize }}</span><div class="meta"><span>{{ line.when }}{% if line.written_by %}, {{ line.written_by.display_name }}{% endif %}</span></div></div>
+    <div class="person-actions">
+      <a class="btn btn-quiet btn-sm" href="{{ line.whatsapp }}" target="_blank" rel="noopener">In WhatsApp too</a>
+      <form method="post" action="{% url 'event_news_remove' event.slug line.pk %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Take it down</button></form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="text-secondary mb-4">Nothing.{% if event.is_over %} What was written before the event was over went with it.{% endif %}</p>{% endif %}
+
+{% if gone %}
+<details class="mb-5" data-testid="gone">
+  <summary>{{ gone|length }} from the event</summary>
+  <ul class="reg-list mt-3">{% for line in gone %}<li class="reg-row"><div class="person"><span class="r-title">{{ line.words|urlize }}</span><div class="meta"><span>{{ line.when }}{% if line.written_by %}, {{ line.written_by.display_name }}{% endif %}</span></div></div></li>{% endfor %}</ul>
+</details>
+{% endif %}
+</div>
+{% endblock %}

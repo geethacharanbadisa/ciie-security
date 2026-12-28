@@ -1,7 +1,7 @@
 """Times in words. The database keeps them by the clock of Greenwich: everything that writes one out goes through here, so that
 it says what the clock in India says."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -14,6 +14,11 @@ WITH_THE_YEAR = f"D j M Y, {CLOCK}"
 def in_words(moment, form=DAY_AND_TIME) -> str:
     """"Sat 2 Jan, 5:00 PM", or in another form of Django's date filter."""
     return date_format(timezone.localtime(moment), form)
+
+
+def nearby(moment) -> str:
+    """"5:00 PM" for a time less than half a day from now, which needs no day, and else "Sat 2 Jan, 5:00 PM"."""
+    return in_words(moment, CLOCK if abs(moment - timezone.now()) < timedelta(hours=12) else DAY_AND_TIME)
 
 
 def to_five_minutes(moment):

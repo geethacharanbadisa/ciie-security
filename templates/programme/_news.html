@@ -1,0 +1,2 @@
+{% comment %}One line of news. Web addresses in it can be opened. line: programme.models.News.{% endcomment %}
+<p class="today-news" data-testid="news">{% include "ui/icon.html" with name="megaphone" %}<span>{{ line.words|urlize }} <small>{{ line.when }}</small></span></p>

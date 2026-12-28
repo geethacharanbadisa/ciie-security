@@ -1,0 +1,4 @@
+{% comment %}The newest from the organisers of an event, in a line each: news for everyone, and a message to whoever looks at the page. one: a card, a
+place or a line of My events; look: how the lines look, if they aren't small.{% endcomment %}
+{% if one.news %}<span class="d-block {{ look|default:'small' }}" data-testid="newest-news">{% include "ui/icon.html" with name="megaphone" %} News: <a href="{{ one.event.get_absolute_url }}">{{ one.news.words }}</a></span>{% endif %}
+{% if one.notice %}<span class="d-block {{ look|default:'small' }}" data-testid="newest">{% include "ui/icon.html" with name="mail" %} The organisers wrote: <a href="{{ one.event.get_absolute_url }}#messages">{{ one.notice.subject }}</a></span>{% endif %}

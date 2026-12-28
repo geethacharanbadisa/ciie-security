@@ -19,6 +19,7 @@ from mailer.selectors import for_many_a_day
 from ops.moments import CLOCK, in_words
 from ops.words import counted
 from people.models import Person
+from programme.selectors import plan_of
 from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.notify import about_the_team, added_letter, own_page, tell_all_added, their_questions, times_of_round, way_in
@@ -269,6 +270,12 @@ class DayBefore(Letter):
         return f"{self.event.title} is on {day(self.event.starts_at)}"
 
     @cached_property
+    def facts(self) -> list[tuple[str, str]]:
+        """When and where it is, and the first thing in its plan, which can come before the event begins."""
+        first = next(iter(plan_of(self.event).lines), None)
+        return when_and_where(self.event) + ([("It begins with", f"{first.words}, {in_words(first.starts_at)}")] if first else [])
+
+    @cached_property
     def times(self) -> dict:
         return times_of_each(self.event, self.event.teams.all())
 
@@ -293,7 +300,7 @@ class DayBefore(Letter):
         return facts
 
     def parts(self, to):
-        first, facts = f"{self.event.title} is on {day(self.event.starts_at)}.", when_and_where(self.event)
+        first, facts = f"{self.event.title} is on {day(self.event.starts_at)}.", self.facts
         if to.place is None:
             return [f"{first} Thank you for helping!", Facts(facts + to.about), Button("My events", way_in(to.person, reverse("my_events")))]
         can_leave = not why_they_stay(to.place)

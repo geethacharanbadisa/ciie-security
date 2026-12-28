@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% comment %}One event for whoever runs it: what it needs now, then its stops (home/stops.py), its Excel files, and the way out.{% endcomment %}
+{% comment %}One event for whoever runs it: what it needs now, then its stops, its Excel files, and the way out. groups: [(a heading, or nothing
+while there is one group, its stops)], from home/stops.py.{% endcomment %}
 {% block title %}{{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -29,7 +30,9 @@
 </section>
 {% endif %}
 
-<ol class="stops" aria-label="Everything for this event">
+{% for heading, stops in groups %}
+{% if heading %}<p class="heading-6 mb-3" aria-hidden="true">{{ heading }}</p>{% endif %}
+<ol class="stops" aria-label="{{ heading|default:'Everything for this event' }}">
   {% for stop in stops %}
   <li class="stop{% if stop.now %} is-now{% endif %}" data-testid="stop">
     <span class="stop-mark">{% include "ui/icon.html" with name=stop.icon %}</span>
@@ -47,6 +50,7 @@
   </li>
   {% endfor %}
 </ol>
+{% endfor %}
 
 {% if files %}
 <h2 class="heading-6 mb-3">Excel files</h2>

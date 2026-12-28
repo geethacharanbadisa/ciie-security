@@ -17,6 +17,7 @@ from events.services import needs_a_yes
 from notices.selectors import newest_for
 from ops.confirm import typed_the_phrase
 from ops.words import counted
+from programme.selectors import newest_news
 from registrations.selectors import events_of
 from times.selectors import next_time_of
 
@@ -24,7 +25,7 @@ from .behind import after_the_event, behind, certificates_of
 from .cards import cards_for
 from .clearing import remove_everyone, what_goes
 from .exports import files_for
-from .stops import stops_of
+from .stops import in_groups, stops_of
 
 
 @never_cache
@@ -37,11 +38,12 @@ def my_events(request):
         place.team_time = next_time_of(place)
     after = after_the_event(request.user, with_certificate)
     lines = behind([card for card in all_cards if card.over], takes_part.pop("past"), with_certificate)
-    # The newest message of the organisers stands once, with the first thing that shows here about the event.
+    # The newest message of the organisers and the newest news stand once, with the first thing that shows here about the event.
     everything = [*cards, *coming, *after, *lines]
-    newest = newest_for(request.user, [one.event for one in everything])
+    events = [one.event for one in everything]
+    newest, news = newest_for(request.user, events), newest_news(events)
     for one in everything:
-        one.notice = newest.pop(one.event.pk, None)
+        one.notice, one.news = newest.pop(one.event.pk, None), news.pop(one.event.pk, None)
     return render(request, "home/my_events.html", {"cards": cards, "after": after, "behind": lines, **takes_part})
 
 
@@ -52,7 +54,7 @@ def event_home(request, slug):
     event = event_for(request.user, slug)
     rights = Rights(request.user, event)
     return render(request, "home/event.html", {
-        "event": event, "can": rights, "stops": stops_of(event, rights), "files": files_for(event, rights),
+        "event": event, "can": rights, "groups": in_groups(event, stops_of(event, rights)), "files": files_for(event, rights),
         "needs_a_yes": needs_a_yes(event, request.user), "have_a_place": places(event).exists(),
     })
 

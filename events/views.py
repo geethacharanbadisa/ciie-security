@@ -14,6 +14,7 @@ from access.selectors import event_for, events_where
 from certificates.selectors import events_with_one_for, is_to_come
 from feedback.selectors import still_to_say
 from notices.selectors import messages_for
+from programme.selectors import plan_of, today_at
 from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay, with_counts
@@ -93,6 +94,8 @@ def event_detail(request, slug):
             "closed_reason": closed_reason,
             "can": can,
             "notices": messages_for(event, request.user),
+            "today": today_at(event),
+            "plan": None if event.is_behind else plan_of(event),
             "prizes": prizes(event, only_shown=True),
             "team_rules": rules_of(event) if event.has("teams") else None,
             "problems": problems_of(event) if event.has("problems") and problems_are_out(event) else [],

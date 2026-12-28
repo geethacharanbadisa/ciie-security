@@ -20,7 +20,8 @@ given. The blocks are for what only one page has.{% endcomment %}
     {% block hidden %}{% csrf_token %}{% endblock %}
     {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
     {% block boxes %}
-    {% for field in form %}{% include "ui/box.html" %}{% endfor %}
+    {% for field in form.visible_fields %}{% include "ui/box.html" %}{% endfor %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
     {% for field in more %}{% include "ui/box.html" %}{% endfor %}
     {% endblock %}
     <button class="btn btn-primary btn-lg w-100" type="submit">{{ button|default:"Save" }}</button>

@@ -24,6 +24,7 @@ from events.models import Event
 from judging.models import Assignment
 from judging.selectors import chosen_round
 from people.navigation import next_page
+from programme.selectors import today_at
 from spreadsheets.writing import download
 from teams.models import room_order
 from teams.selectors import floor_name
@@ -70,7 +71,7 @@ def _show(request, event):
     page = _on_the_page(request, event)
     if request.GET.get("print"):
         return render(request, "hackathon/floors_print.html", {**page, "printed_at": timezone.now()})
-    return render(request, "hackathon/floors.html", page)
+    return render(request, "hackathon/floors.html", {**page, "today": today_at(event, only_news=True) if page["mine"] else None})
 
 
 @never_cache

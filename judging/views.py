@@ -11,6 +11,7 @@ from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 
 from attendance.selectors import who_is_here
+from programme.selectors import today_at
 from times.selectors import by_time, times_of
 
 from . import rubric
@@ -29,7 +30,7 @@ def your_teams(request, slug):
     rounds = rounds_to_judge(job, "team__members__registration__person", "scores")
     judged = next((each for each in rounds if str(each.round.pk) == request.GET.get("round")), None) or round_to_mark(rounds)
     return render(request, "judging/your_teams.html", {
-        "event": job.event, "rounds": [each.round for each in rounds], "judged": judged,
+        "event": job.event, "today": today_at(job.event, only_news=True), "rounds": [each.round for each in rounds], "judged": judged,
         **({"together_with": _others_with(job, judged), **_in_order(job.event, judged)} if judged else {}),
     })
 

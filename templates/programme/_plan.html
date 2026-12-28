@@ -1,0 +1,15 @@
+{% comment %}The lines of a plan, day by day. plan: programme.selectors.Plan; marks: say what is on now, on a page that nobody leaves open for long.{% endcomment %}
+{% with days=plan.days %}
+{% for day, lines in days %}
+<ol class="names mb-3"{% if days|length > 1 %} aria-label="{{ day|date:'l j F' }}"{% endif %}>
+  {% if days|length > 1 %}<li class="turn-note" aria-hidden="true">{{ day|date:"D j M" }}</li>{% endif %}
+  {% for line in lines %}
+  <li data-testid="plan-line"><div class="turn{% if marks and line.is_on %} is-on{% endif %}">
+    <time datetime="{{ line.starts_at|date:'c' }}">{{ line.starts_at|date:"g:i A" }}</time>
+    <span class="tick-name">{{ line.words }}{% if line.ends_at %}<small>until {% if line.starts_at|date:"Ymd" != line.ends_at|date:"Ymd" %}{{ line.ends_at|date:"D j M, g:i A" }}{% else %}{{ line.ends_at|date:"g:i A" }}{% endif %}</small>{% endif %}</span>
+    {% if marks and line.is_on %}<span class="tag tag-green">Now</span>{% endif %}
+  </div></li>
+  {% endfor %}
+</ol>
+{% endfor %}
+{% endwith %}

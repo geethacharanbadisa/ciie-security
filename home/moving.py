@@ -9,6 +9,7 @@ from attendance.services import move_lists
 from events import notify, services
 from events.models import Event
 from judging.services import move_rounds
+from programme.services import move_plan
 from teams.services import move_moments
 from times.services import move_times
 
@@ -17,6 +18,7 @@ MOVES = [  # (what an organiser calls it, what moves it and says whether there w
     ("the times for problems and ideas", move_moments),
     ("the times of the teams", move_times),
     ("the rounds", move_rounds),
+    ("the plan of the day", move_plan),
     ("the lists of who came", move_lists),
 ]
 

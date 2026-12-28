@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import give_job
-from events.models import Event, EventKind
+from events.models import EventKind
 from helpdesk import services
 from helpdesk.models import Call
 from helpdesk.selectors import can_call, open_calls
@@ -17,15 +17,9 @@ from helpdesk.services import HelpError
 from mailer.models import OutboxEmail
 from teams.models import Room
 from teams.services import join, move_to_room, set_mentor
+from tests.clock import at_hours
 from tests.mailbag import read_by
 from tests.reading import words
-
-
-def at_hours(event, start, end) -> Event:
-    """The same event, from this many hours after now until that many."""
-    now = timezone.now()
-    Event.objects.filter(pk=event.pk).update(starts_at=now + timedelta(hours=start), ends_at=now + timedelta(hours=end))
-    return Event.objects.get(pk=event.pk)
 
 
 @pytest.fixture

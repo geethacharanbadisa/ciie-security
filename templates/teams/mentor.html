@@ -12,6 +12,7 @@
     </div>
   </header>
 
+  {% include "programme/_today.html" %}
   {% if calls or can_call and teams %}
   <section class="mb-5" id="calls" aria-labelledby="calls-title" hx-get="{{ request.path }}" hx-trigger="every 20s [document.visibilityState === 'visible']" hx-select="#calls" hx-swap="outerHTML">
     <h2 class="heading-5 mb-3" id="calls-title">Who needs you</h2>

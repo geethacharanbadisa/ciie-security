@@ -17,6 +17,7 @@ helpdesk/_own.html need comes along.{% endcomment %}
     </div>
   </header>
 
+  {% include "programme/_today.html" %}
   {% if unanswered %}
   <section class="next-step mb-4" data-testid="unanswered">
     <div><h2 class="heading-5">{{ unanswered|length }} question{{ unanswered|length|pluralize }} for you</h2><p>The organisers ask everyone at this event. It takes a minute.</p></div>

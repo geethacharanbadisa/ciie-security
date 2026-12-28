@@ -12,6 +12,7 @@ from events.models import Event
 from judging import services as judging
 from notices import services as notices
 from ops.words import counted
+from programme import services as programme
 from teams import services as teams
 from teams.selectors import rules_of
 from uploads import services as uploads
@@ -23,7 +24,7 @@ from .moving import how_far
 def once_more(old, by, **values) -> Event:
     """A new draft with everything that was set up for the old event. values: its name, when it is and where."""
     event = events.make_event(by, kind=old.kind, summary=old.summary, description=old.description, **values)
-    for module in (events, details, teams, judging, certificates, notices, uploads):
+    for module in (events, details, teams, judging, programme, certificates, notices, uploads):
         module.set_up_like(event, old, how_far(old, event))
     return event
 
@@ -33,6 +34,7 @@ def set_up_at(event) -> list[str]:
     many = [
         (event.rooms.count(), "room", ""),
         (event.rounds.count() if event.has("judges") else 0, "round with its mark sheet", "rounds with their mark sheets"),
+        (event.plan.count() if event.has("plan") else 0, "line in the plan of the day", "lines in the plan of the day"),
         (event.questions.filter(is_hidden=False).count(), "question at sign-up", "questions at sign-up"),
         (event.detail_fields.filter(builtin="").count(), "more thing to note about people", "more things to note about people"),
         (event.signers.count() if event.has("certificates") else 0, "name under the certificates", "names under the certificates"),

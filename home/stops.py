@@ -25,6 +25,7 @@ from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from ops.moments import in_words
 from ops.words import counted
+from programme.selectors import news_of, plan_of
 from registrations.answers import unanswered
 from reports.selectors import report_of, what_is_left
 from results.selectors import prizes
@@ -48,15 +49,26 @@ class Stop:
     signup: str = ""  # "open" or "closed", where whoever runs the event can switch it
     missing: bool = False  # the event can't go well before something is done here
     now: bool = False  # the one to go to next
+    on_the_day: bool = False  # somebody needs it while the event is on
+
+
+def in_groups(event, stops) -> list[tuple[str, list[Stop]]]:
+    """While the event is on, what somebody needs on that day comes first, under a heading of its own."""
+    today = [stop for stop in stops if stop.on_the_day] if event.is_on and event.status == Event.Status.PUBLISHED else []
+    return [("Today", today), ("Everything else", [stop for stop in stops if not stop.on_the_day])] if today else [("", stops)]
 
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _emails, _help, _who_came,
-              _winners, _certificates, _how_was_it, _report]
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _plan, _emails, _news, _help,
+              _who_came, _winners, _certificates, _how_was_it, _report]
     if event.status == Event.Status.CANCELLED:
-        makers = [_page, _who_does_what, _people, _teams, _emails]
-    stops = [stop for make in makers if (stop := make(event, rights))]
+        makers = [_page, _who_does_what, _people, _teams, _emails, _news]
+    stops = []
+    for make in makers:
+        if stop := make(event, rights):
+            stop.on_the_day = make in (_judging, _times, _plan, _news, _help, _who_came)
+            stops.append(stop)
     if event.status == Event.Status.PUBLISHED:
         next_up = [stop for stop in stops if stop.now] or [stop for stop in stops if stop.missing]
         for stop in stops:
@@ -276,6 +288,30 @@ def _times(event, rights) -> Stop | None:
     return stop
 
 
+def _plan(event, rights) -> Stop | None:
+    if not event.has("plan"):
+        return None
+    n, plan = event.plan.count(), plan_of(event)
+    if not n:
+        stop = Stop("Plan of the day", "calendar-check", "Nothing is planned yet. Type it once, and everyone can read it.")
+        if rights.can("edit_event"):
+            stop.url, stop.button = _to("day_plan_change", event), "Write the plan"
+        return None if event.is_over else stop
+    on_now, next_up = [line.words for line in plan.on_now], plan.next_up if event.is_on else []
+    says = [f"On now: {', '.join(on_now)}."] if on_now else []
+    says += [f"Next: {next_up[0].words}, {next_up[0].when}."] if next_up else []
+    return Stop("Plan of the day", "calendar-check", " ".join(says) or f"{counted(n, 'line')}, from {moment(plan.lines[0].starts_at)}.",
+                _to("day_plan", event), "See the plan")
+
+
+def _news(event, rights) -> Stop | None:
+    if not event.has("news") or not rights.can("edit_event"):
+        return None
+    news = news_of(event)
+    says = f"“{news[0].words}” ({news[0].when})" if news else "One line for everyone, at the top of the event's page. Nobody gets an email."
+    return Stop("News", "megaphone", says, _to("event_news", event), "Write a line")
+
+
 def _emails(event, rights) -> Stop | None:
     if not rights.can("email_people"):
         return None
@@ -302,6 +338,8 @@ def _help(event, rights) -> Stop | None:
         stop.says = f"{counted(len(calls), 'team needs', 'teams need')} help. " + (f"Nobody is on the way to {waiting} of them yet." if waiting else "Somebody is on the way.")
     elif n := Call.objects.filter(team__event=event).count():
         stop.says = f"{counted(n, 'call')} for help, and nobody waits any more."
+    elif event.is_over:
+        return None
     stop.now = waiting > 0
     return stop
 

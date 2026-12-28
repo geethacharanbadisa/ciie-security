@@ -60,6 +60,8 @@ NAMES = {
     "certificates.CertificateRules": ("rules for certificates", "rules for certificates", ("event",)),
     "certificates.Signer": ("signer of certificates", "signers of certificates", ()),
     "reports.Report": ("report", "reports", ("event",)),
+    "programme.Point": ("line of the plan", "lines of the plan", ()),
+    "programme.News": ("line of news", "lines of news", ()),
     "notices.Notice": ("message", "messages", ()),
     "notices.EmailRules": ("rules for emails", "rules for emails", ("event",)),
     "events.Question": ("question at sign-up", "questions at sign-up", ()),

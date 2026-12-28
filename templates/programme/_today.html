@@ -1,0 +1,19 @@
+{% comment %}At the top of an event's pages, for everyone: news and, on the day, what is on now and what comes next. On the day it looks for something
+newer by itself. today: programme.selectors.Today.{% endcomment %}
+{% if today %}{% with event=today.event %}
+<div id="today"{% if event.is_on %} hx-get="{% url 'event_today' event.slug %}?seen={{ today.seen }}{% if today.only_news %}&amp;only=news{% endif %}" hx-trigger="every 60s [document.visibilityState === 'visible']" hx-swap="outerHTML"{% endif %}>
+  {% if today.news or today.on_now or today.next_up %}
+  <section class="today" aria-label="{% if today.news %}News{% if today.on_now or today.next_up %}, and what is on{% endif %}{% else %}What is on{% endif %}" data-testid="today">
+    {% for line in today.news|slice:":2" %}{% include "programme/_news.html" %}{% endfor %}
+    {% if today.news|length > 2 %}<details><summary>{{ today.news|length|add:"-2" }} older</summary>{% for line in today.news|slice:"2:" %}{% include "programme/_news.html" %}{% endfor %}</details>{% endif %}
+    {% if today.on_now or today.next_up %}
+    <dl class="detail-list">
+      {% if today.on_now %}<div data-testid="on-now"><dt><span class="dot dot-live" aria-hidden="true"></span> On now</dt>{% for line in today.on_now %}<dd><strong>{{ line.words }}</strong>{% if line.until %}, until {{ line.until }}{% endif %}</dd>{% endfor %}</div>{% endif %}
+      {% if today.next_up %}<div data-testid="next-up"><dt>Next: {{ today.next_up.0.when }}</dt>{% for line in today.next_up %}<dd><strong>{{ line.words }}</strong></dd>{% endfor %}</div>{% endif %}
+    </dl>
+    <a class="small" href="{{ event.get_absolute_url }}#plan">The whole plan</a>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endwith %}{% endif %}

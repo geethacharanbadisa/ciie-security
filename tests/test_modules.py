@@ -9,7 +9,7 @@ from tests.source import source_files
 
 ORDER = [
     "ops", "mailer", "people", "spreadsheets", "details", "access", "events", "results", "registrations", "teams", "judging",
-    "attendance", "checkin", "times", "helpdesk", "certificates", "feedback", "notices", "reports", "uploads", "home", "hackathon",
+    "attendance", "checkin", "times", "programme", "helpdesk", "certificates", "feedback", "notices", "reports", "uploads", "home", "hackathon",
     "sqlconsole", "admins",
 ]
 # What a module takes from a later one all the same, and why. This list only gets shorter.

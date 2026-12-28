@@ -15,6 +15,8 @@ from attendance.services import list_to_tick, note
 from events.models import Question
 from helpdesk.services import call
 from judging.models import Assignment, Score
+from programme.models import Point
+from programme.services import tell
 from teams import ideas
 from teams.models import Problem, Room
 from teams.services import join
@@ -73,6 +75,9 @@ class BigEvent:
                 self.come(self.place_of(self.event, f"Person {number}"))
         if self.event.has("times"):
             give_times(self.event, self.round, start=self.event.starts_at, minutes=5, places=["Hall"])
+        for number in numbers if self.event.has("plan") else ():
+            Point.objects.create(event=self.event, words=f"Talk {number}", starts_at=self.event.starts_at + timedelta(minutes=number))
+            tell(self.event, self.organiser, f"Talk {number} is over.")
 
     def come(self, place):
         self.student = self.student or place.person

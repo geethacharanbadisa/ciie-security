@@ -28,6 +28,8 @@ BLOCKS = {
     "teams": Block("People come in teams", "Each team has a name and its members."),
     "problems": Block("Teams pick a problem to solve", "From a list that the organisers make.", needs="teams"),
     "ideas": Block("Teams send in their idea or slides", "Before a date that the organisers choose.", needs="teams"),
+    "plan": Block("A plan of the day", "On the day, the event's page says what is on now and what comes next."),
+    "news": Block("News on the event's page", "One line for everyone, at once and without any emails."),
     "pass": Block("Everyone gets a QR pass", "To show at the door, where someone scans it."),
     "names": Block("Tick names on a list", "Organisers and volunteers mark who came."),
     "rooms": Block("Every team gets a room", "Volunteers look after rooms, and take attendance room by room.", needs="teams"),
@@ -60,8 +62,8 @@ FIRST_KINDS = [
     },
     {
         "slug": "hackathon", "name": "Hackathon", "summary": "Teams build something, in rooms, with mentors and judges.", "kl_only": True,
-        "blocks": ["signup", "excel", "questions", "yes", "teams", "problems", "ideas", "names", "rooms", "times", "mentors",
-                   "help", "judges", "rounds", "winners", "certificates", "report"],
+        "blocks": ["signup", "excel", "questions", "yes", "teams", "problems", "ideas", "plan", "news", "names", "rooms", "times",
+                   "mentors", "help", "judges", "rounds", "winners", "certificates", "report"],
     },
     {
         "slug": "normal", "name": "Event", "summary": "Sign-up, a QR pass and check-in at the door.", "kl_only": False, "is_offered": False,

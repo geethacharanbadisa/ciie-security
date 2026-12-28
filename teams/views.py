@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from details.fields import details_of
 from helpdesk.selectors import can_call, open_call_of, open_calls_for
 from judging.selectors import rounds_for_students
+from programme.selectors import today_at
 from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
 from times.selectors import next_time, times_of, times_of_each
@@ -37,7 +38,8 @@ def _team_page(request, place, *, start=None, mate=None):
     others_ask = looking.can_ask(event)  # people without a team
     questions, times, work = list(event.questions_asked()), times_of(team) if team else {}, work_of(event)
     return render(request, "teams/own_team.html", {
-        "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
+        "event": event, "today": today_at(event), "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0),
+        "locked": locked, "leads": leads,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if can_add else None,
@@ -185,6 +187,7 @@ def mentor_teams(request, slug):
     teams = teams_to_mentor(job, "members__registration__person")
     times = times_of_each(job.event, teams)
     return render(request, "teams/mentor.html", {
-        "event": job.event, "rounds": job.event.rounds.all(), "calls": open_calls_for(job), "can_call": can_call(job.event),
+        "event": job.event, "today": today_at(job.event, only_news=True), "rounds": job.event.rounds.all(),
+        "calls": open_calls_for(job), "can_call": can_call(job.event),
         "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk]) for team in teams],
     })

@@ -1,0 +1,12 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}The box with the whole plan. rounds: the ones that are in it by themselves, as lines of the plan.{% endcomment %}
+{% block lead %}<p>Take a line out, and it is gone. Move one by typing another time.</p>{% endblock %}
+{% block below %}
+{% if rounds %}
+<section class="panel mt-4" aria-labelledby="rounds">
+  <h2 class="panel-title" id="rounds">{% include "ui/icon.html" with name="star-four" %}Don't type the rounds</h2>
+  <p>They are in the plan by themselves, with the times that they have for the judges:</p>
+  <ul class="mb-0">{% for line in rounds %}<li>{{ line.words }}, {{ line.starts_at|date:"D j M, g:i A" }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}
