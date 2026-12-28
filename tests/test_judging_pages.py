@@ -813,8 +813,12 @@ def test_what_goes_for_all_the_mark_sheets(client, ideathon, make_event, boss, j
     settings = rubric.settings_for(ideathon)
     settings.refresh_from_db()
     assert (settings.guidance, settings.eliminate_teams) == ("Be kind.", False)
-    everything = reverse("hackathon_rubric_settings", args=[ideathon.slug])
-    assert f'href="{everything}?all=1"' in page and "Scoring bands" in client.get(everything, {"all": 1}).content.decode()
+    everything = reverse("rubric_settings", args=[ideathon.slug])
+    assert f'href="{everything}"' in page and "Scoring bands" in client.get(everything).content.decode()
+    answer = client.post(everything, {"guidance": "Be kind.", "bands": "Good 60\nWeak 0", "red_flags": "Copied from somewhere"})
+    assert answer["Location"] == address("mark_sheets", ideathon)
+    settings.refresh_from_db()
+    assert (settings.red_flags, settings.guidance) == (["Copied from somewhere"], "Be kind.")
     one_round = make_event(kind="pitching", blocks=["teams", "names", "judges"])
     assert "Only some teams go on" not in page_of(client, "mark_sheets", one_round)
 
@@ -830,7 +834,7 @@ def test_every_kind_of_event_has_its_own_pages(client, make_event, two_rounds, b
     hack = make_event(kind="hackathon", title="Hack")
     judge_at(hack), make_teams(hack, "Rocket"), make_round(hack, "First look"), make_round(hack, "Final")
     ours = {"rounds": "manage_rounds", "round_add": "manage_round_add", "round": "manage_round_edit", "who_goes_on": "advance",
-            "mark_sheets": "rubric_settings", "judges": "manage_allocations", "marks": "marks"}
+            "judges": "manage_allocations", "marks": "marks"}
     for event in (hack, two_rounds):
         first = event.rounds.first().pk
         for name, theirs in ours.items():
@@ -839,5 +843,6 @@ def test_every_kind_of_event_has_its_own_pages(client, make_event, two_rounds, b
             leads, stays = (new, old) if event == hack else (old, new)
             assert client.get(leads)["Location"] == stays, (name, event)
             assert client.get(stays).status_code == 200, (name, event)
+    assert client.get(address("mark_sheets", hack))["Location"] == reverse("rubric_settings", args=[hack.slug])
     for name, args in (("round_do", [hack.rounds.first().pk, "close"]), ("round_delete", [hack.rounds.first().pk]), ("judges_clear", [])):
         assert client.post(address(name, hack, *args)).status_code == 404, name

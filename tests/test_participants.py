@@ -301,7 +301,7 @@ def test_nothing_happens_without_a_tick_or_by_a_link(ask, client, ideathon):
 def test_an_admin_can_remove_everyone(client, ideathon, admin_user, place):
     place(ideathon, "Asha Rao", "Rockets"), place(ideathon, "Dr. Sita", kind="faculty")
     client.force_login(admin_user)
-    url = reverse("hackathon_manage_students_clear", args=[ideathon.slug])
+    url = reverse("event_clear", args=[ideathon.slug])
     assert "Remove everyone and all teams" in main_words(client.get(url)) and "2 people" in main_words(client.get(url))
     page = client.post(url, {"confirm": "remove all"}, follow=True)
     assert page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug]) and said(page) == ["Everyone was removed, and every team."]

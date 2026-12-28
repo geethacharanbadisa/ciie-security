@@ -16,6 +16,7 @@ from attendance.selectors import where_to_tick
 from events.models import Event
 from judging.allocation import RoomsRefused, set_volunteer_rooms, still_to_mark
 from judging.selectors import judged_teams
+from notices import logins
 from people.decorators import admins_only
 from people.finder import find_or_create, search
 from people.forms import box_for
@@ -82,8 +83,8 @@ def _add_teams(rows, event) -> None:
 
 
 def _may_send_login(job, rights, event) -> bool:
-    """Whether they may email the people with this job a temporary password (hackathon.manage_views.login_details)."""
-    return event.has("teams") and (rights.is_admin or (job == Job.JUDGE and rights.can("make_logins")))
+    """Whether they may email the people with this job a temporary password (notices/login_views.py)."""
+    return logins.may_send(rights, event, "faculty" if job == Job.JUDGE else "people")
 
 
 def _add_logins(rows, rights, event, by) -> None:

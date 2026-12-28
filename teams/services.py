@@ -126,6 +126,11 @@ def delete_teams(teams) -> tuple[list[Team], list[Team]]:
     return gone, stay
 
 
+def delete_all_teams(event) -> None:
+    """For when everyone is taken out of an event for good (home/clearing.py). No judge may have a team then."""
+    event.teams.all().delete()
+
+
 def drop_if_empty(team) -> bool:
     """Delete a team that nobody is in any more, unless something is recorded for it. True if it is gone."""
     if team.members.exists() or is_used(team):

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import manage_views, views
+from . import manage_views, rubric_views, views
 
 urlpatterns = [
     path("manage/<slug:slug>/rounds/", manage_views.rounds, name="event_rounds"),
@@ -10,6 +10,9 @@ urlpatterns = [
     path("manage/<slug:slug>/rounds/<int:pk>/who-goes-on/", manage_views.who_goes_on, name="event_who_goes_on"),
     path("manage/<slug:slug>/rounds/<int:pk>/<slug:action>/", manage_views.round_do, name="event_round_do"),
     path("manage/<slug:slug>/mark-sheets/", manage_views.mark_sheets, name="event_mark_sheets"),
+    path("manage/<slug:slug>/rubric/", rubric_views.settings, name="rubric_settings"),
+    path("manage/<slug:slug>/rubric/download/", rubric_views.download, name="rubric_download"),
+    path("manage/<slug:slug>/rubric/import/", rubric_views.bring_in, name="rubric_import"),
     path("manage/<slug:slug>/judges/", manage_views.judges, name="event_judges"),
     path("manage/<slug:slug>/judges/clear/", manage_views.judges_clear, name="event_judges_clear"),
     path("manage/<slug:slug>/judges/<int:pk>/", manage_views.judge, name="event_judge"),

@@ -13,6 +13,7 @@ urlpatterns = [
     path("", include("attendance.urls")),
     path("door/", include("checkin.urls")),
     path("", include("access.urls")),
+    path("", include("details.urls")),
     path("", include("hackathon.urls")),
     path("", include("judging.urls")),
     path("", include("uploads.urls")),

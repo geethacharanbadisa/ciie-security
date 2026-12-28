@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load hackathon_nav %}
+{% comment %}Sends login details to one group of the people of an event. so_far: how far that is (notices/logins.py); skipped: whom it leaves out, and why.{% endcomment %}
+{% block title %}Email login details · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}{{ title }}</a>
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }} · {{ title }}</span>
+    <h1 class="heading-3">Email login details</h1>
+    <p>Each person gets an email with their login (their email) and a new temporary password, valid for {{ days }} days. They choose their own password the first time they sign in. If they forget it, the sign-in page emails them a code, so this normally goes to each person once.</p>
+  </div>
+</header>
+{% hackathon_nav section %}
+
+<div class="stat-grid mb-4">
+  <div class="stat-card"><div class="stat-value">{{ so_far.emailable|length }}</div><div class="stat-label">with an email</div></div>
+  <div class="stat-card"><div class="stat-value">{{ so_far.already|length }}</div><div class="stat-label">already have login details</div></div>
+  <div class="stat-card"><div class="stat-value">{{ so_far.remaining|length }}</div><div class="stat-label">not sent yet</div></div>
+  <div class="stat-card{% if so_far.no_email %} stat-red{% endif %}"><div class="stat-value">{{ so_far.no_email|length }}</div><div class="stat-label">no email</div></div>
+</div>
+
+<form method="post" class="panel mb-4">{% csrf_token %}
+  {% if so_far.already %}
+    <h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}{{ so_far.already|length }} of {{ so_far.emailable|length }} already have their login details</h2>
+    <p class="mb-2">{% if so_far.own_password %}{{ so_far.own_password }} {{ so_far.own_password|pluralize:"has,have" }} set their own password. {% endif %}{% if so_far.emailed_before %}{{ so_far.emailed_before }} {{ so_far.emailed_before|pluralize:"was,were" }} emailed before. {% endif %}{% if so_far.remaining %}Send only to the {{ so_far.remaining|length }} remaining, or to everyone again?{% else %}Everyone has them. Send to everyone again only if they've lost them.{% endif %}</p>
+    <p class="caption-2 text-secondary">Sending to everyone gives the {{ so_far.already|length }} who already have them a new temporary password: the one they were sent, or the one they chose, stops working.</p>
+  {% else %}
+    <h2 class="panel-title">Nobody has been sent login details yet</h2>
+  {% endif %}
+  {% if so_far.only_temporary %}<p class="caption-2 text-secondary">{{ so_far.only_temporary }} of those not sent yet have a temporary password from the passwords Excel; the email replaces it.</p>{% endif %}
+  {% if so_far.failed %}<p class="caption-2 text-danger">{{ so_far.failed }} email{{ so_far.failed|pluralize }} failed to send before; they're counted as not sent.</p>{% endif %}
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    {% if so_far.remaining %}<button class="btn btn-primary" type="submit" name="scope" value="remaining">{% include "ui/icon.html" with name="mail" %}Send to the {{ so_far.remaining|length }} {% if so_far.already %}remaining{% else %}{{ many }}{% endif %}</button>{% endif %}
+    {% if so_far.already %}<button class="btn btn-quiet" type="submit" name="scope" value="all" onclick="return confirm('Email new temporary passwords to all {{ so_far.emailable|length }}? The {{ so_far.already|length }} who already have login details get new ones, and their current passwords stop working.');">Send to all {{ so_far.emailable|length }}</button>{% endif %}
+    <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
+  </div>
+  {% if not so_far.emailable %}<p class="mb-0 mt-2">There's nobody with an email to send to.</p>{% endif %}
+</form>
+
+{% if skipped %}
+<section class="panel mb-4">
+  <h2 class="panel-title">Not included</h2>
+  <ul class="mb-0">{% for person, why in skipped %}<li>{{ person.display_name }}: {{ why }}.</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2 class="panel-title">Everyone</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Name</th><th>Email</th><th>Login details</th></tr></thead>
+    <tbody>{% for person, state in so_far.rows %}<tr>
+      <td>{{ person.display_name }}</td><td>{{ person.email|default:"—" }}</td>
+      <td><span class="tag {{ state.tag }}">{{ state.label }}</span>{% if state.times_sent > 1 %} <span class="caption-2 text-secondary">({{ state.times_sent }} times)</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

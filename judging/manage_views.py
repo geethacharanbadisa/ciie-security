@@ -177,7 +177,7 @@ def mark_sheets(request, slug):
     """The few things that go for all the mark sheets. The hackathon's page for them (rubric_settings) has every one."""
     event = event_for(request.user, slug, "manage_fields", "judges")
     if event.is_hackathon:
-        return redirect("hackathon_rubric_settings", slug)
+        return redirect("rubric_settings", slug)
     form = SheetsForm(request.POST or None, instance=rubric.settings_for(event))
     if request.method == "POST" and form.is_valid():
         services.save_settings(form.save(commit=False), form.weights())

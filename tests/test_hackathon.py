@@ -479,7 +479,7 @@ def test_the_pages_of_a_hackathon_open(client, setup, organiser, admin_user):
     give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
     row, _ = give_job(event, organiser, "organiser")
     slug = event.slug
-    lists = [*(f"hackathon_manage_{name}" for name in ("students", "teams", "rooms", "faculty", "rounds", "allocations", "fields")), "event_people"]
+    lists = [*(f"hackathon_manage_{name}" for name in ("students", "teams", "rooms", "faculty", "rounds", "allocations")), "event_fields", "event_people"]
     edits = [
         ("hackathon_manage_team_edit", setup["teams"]["Alpha"].pk), ("hackathon_manage_room_edit", setup["rooms"][0].pk),
         ("hackathon_manage_round_edit", setup["rounds"][0].pk), ("hackathon_manage_faculty_edit", setup["faculty"][0].pk),
@@ -490,19 +490,34 @@ def test_the_pages_of_a_hackathon_open(client, setup, organiser, admin_user):
         assert client.get(reverse(name, args=[slug])).status_code == 200, name
     for name, pk in [*edits, ("event_job", row.pk)]:
         assert client.get(reverse(name, args=[slug, pk])).status_code == 200, name
-    for name in ("student", "team", "room", "faculty", "round", "field"):
-        assert client.get(reverse(f"hackathon_manage_{name}_add", args=[slug])).status_code == 200, name
-    assert client.get(reverse("event_people_add", args=[slug])).status_code == 200
+    adds = [*(f"hackathon_manage_{name}_add" for name in ("student", "team", "room", "faculty", "round")), "event_field_add", "event_people_add"]
+    for name in adds:
+        assert client.get(reverse(name, args=[slug])).status_code == 200, name
     assert reverse("admin:index") not in client.get(reverse("hackathon_dashboard", args=[slug])).content.decode()
     # An organiser with the switches everyone starts with opens the lists, but not every page that changes something.
     client.force_login(organiser)
     for name in lists:
         assert client.get(reverse(name, args=[slug])).status_code == 200, name
     assert client.get(reverse("event_job", args=[slug, row.pk])).status_code == 403
-    assert client.get(reverse("hackathon_manage_field_add", args=[slug])).status_code == 403
+    assert client.get(reverse("event_field_add", args=[slug])).status_code == 403
     assert client.get(reverse("hackathon_manage_faculty_add", args=[slug])).status_code == 403
     assert client.get(reverse("hackathon_manage_team_add", args=[slug])).status_code == 200
     assert event.title.encode() in client.get(reverse("manage")).content
+
+
+def test_the_old_addresses_of_pages_that_every_event_has_now(client, setup, admin_user):
+    """They stand in emails and bookmarks."""
+    client.force_login(admin_user)
+    slug = setup["event"].slug
+    client.get(reverse("event_fields", args=[slug]))  # the first look at it makes the fields that every event has
+    field = setup["event"].detail_fields.first()
+    for before, name, *args in (
+        ("fields/", "event_fields"), ("fields/add/", "event_field_add"), (f"fields/{field.pk}/", "event_field", field.pk),
+        ("rubric/", "rubric_settings"), ("rubric/download/", "rubric_download"), ("rubric/import/", "rubric_import"),
+        ("students/clear/", "event_clear"), ("faculty/login-details/", "event_login_details", "faculty"),
+    ):
+        page = client.get(f"/manage/{slug}/hackathon/{before}", follow=True)
+        assert (page.redirect_chain, page.status_code) == ([(reverse(name, args=[slug, *args]), 302)], 200), before
 
 
 def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
@@ -729,11 +744,11 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
         "publish": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "publish"])),
         "make_logins": lambda: client.post(reverse("hackathon_logins", args=[slug]), {"which": "all", "expires_at": expiry}),
         "import": lambda: wizard(client, slug, "faculty", xlsx([["Name", "Email"], ["Dr. Z", "z@kluniversity.in"]])),
-        "manage_fields": lambda: client.post(reverse("hackathon_manage_field_add", args=[slug]), {"applies_to": "student", "label": "T-shirt", "kind": "text", "position": 9}),
+        "manage_fields": lambda: client.post(reverse("event_field_add", args=[slug]), {"applies_to": "student", "label": "T-shirt", "kind": "text", "position": 9}),
         "approve_requests": lambda: client.get(reverse("faculty_requests")),
         "add_judges": lambda: client.post(reverse("hackathon_add_faculty", args=[slug]), {"who": "applicant@example.com"}),
         "give_jobs": lambda: client.post(reverse("event_give_job", args=[slug]), {"person": applicant.pk, "job": "volunteer"}),
-        "email_people": lambda: client.get(reverse("hackathon_invites", args=[slug])),
+        "email_people": lambda: client.get(reverse("event_invites", args=[slug])),
         "take_attendance": lambda: client.post(reverse("hackathon_attendance_mark", args=[slug]), {"round": round1.pk, "faculty": a.pk, "present": "1"}),
         "see_floors": lambda: client.get(reverse("hackathon_floors", args=[slug])),
     }
@@ -781,16 +796,16 @@ def test_builtin_fields_come_first_and_name_email_stay_required(client, hack, ad
     assert [d.builtin for d in fields_of(hack, "faculty")] == ["name", "email", "employee_id", "designation", "department", "phone"]
     client.force_login(admin_user)
     email = FieldDefinition.objects.get(event=hack, applies_to="student", builtin="email")
-    client.post(reverse("hackathon_manage_field_edit", args=[hack.slug, email.pk]), {"label": "Email ID", "position": 1})
+    client.post(reverse("event_field", args=[hack.slug, email.pk]), {"label": "Email ID", "position": 1})
     email.refresh_from_db()
     assert email.label == "Email ID" and email.required  # can't be made optional
-    assert client.post(reverse("hackathon_manage_field_delete", args=[hack.slug, email.pk])).status_code == 404
-    client.post(reverse("hackathon_manage_field_add", args=[hack.slug]), {
+    assert client.post(reverse("event_field_delete", args=[hack.slug, email.pk])).status_code == 404
+    client.post(reverse("event_field_add", args=[hack.slug]), {
         "applies_to": "student", "label": "T-shirt size", "kind": "choice", "choices": "S\nM\nL", "required": "on", "position": 10,
     })
     shirt = FieldDefinition.objects.get(event=hack, key="t-shirt-size")
     assert shirt.choices == ["S", "M", "L"] and shirt.required
-    bad = client.post(reverse("hackathon_manage_field_add", args=[hack.slug]), {"applies_to": "student", "label": "X", "kind": "choice", "choices": "only", "position": 1})
+    bad = client.post(reverse("event_field_add", args=[hack.slug]), {"applies_to": "student", "label": "X", "kind": "choice", "choices": "only", "position": 1})
     assert b"at least two choices" in bad.content
 
 

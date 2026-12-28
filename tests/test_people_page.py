@@ -436,7 +436,7 @@ def test_adding_judges_needs_its_switch(client, page, ideathon, make_person):
 def test_judges_get_their_login_details_from_that_page(client, page, ideathon, admin_user, django_capture_on_commit_callbacks):
     event = ideathon["event"]
     client.force_login(admin_user)
-    html, url = page(event).html(), reverse("hackathon_login_details", args=[event.slug, "faculty"])
+    html, url = page(event).html(), reverse("event_login_details", args=[event.slug, "faculty"])
     assert "Email the judges their login details" in html and url in html
     details = client.get(url).content.decode()
     assert "Send to the 1 " in details and f'href="{page(event).url()}"' in details
@@ -508,7 +508,7 @@ def test_an_admin_emails_them_their_login_details(client, page, hack, talk, admi
     html = page(event).html()
     assert "Email login details" in html and html.count(">Email login</button>") == 2
     assert "Email login" not in page(talk).html()
-    url = reverse("hackathon_login_details", args=[event.slug, "people"])
+    url = reverse("event_login_details", args=[event.slug, "people"])
     details = client.get(url).content.decode()
     assert "Send to the 2 " in details and f'href="{page(event).url()}"' in details
     with django_capture_on_commit_callbacks(execute=True):

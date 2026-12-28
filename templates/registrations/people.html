@@ -60,8 +60,8 @@ show: the key of this one; total: how many have a place.{% endcomment %}
   {% if can.download %}<a href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
   {% if "questions" in event.blocks and can.edit_event %}<a href="{% url 'event_answers' event.slug %}">What they answered</a>{% endif %}
   {% if can.email_people %}<a href="{% url 'event_emails' event.slug %}">Emails</a>{% endif %}
-  {% if "teams" in event.blocks and can.is_admin %}<a href="{% url 'hackathon_login_details' event.slug 'students' %}">Email login details</a>{% endif %}
-  {% if can.is_admin %}<a class="text-danger" href="{% url 'hackathon_manage_students_clear' event.slug %}">Remove everyone</a>{% endif %}
+  {% if "teams" in event.blocks and can.is_admin %}<a href="{% url 'event_login_details' event.slug 'students' %}">Email login details</a>{% endif %}
+  {% if can.is_admin %}<a class="text-danger" href="{% url 'event_clear' event.slug %}">Remove everyone</a>{% endif %}
 </div>
 {% endif %}
 </div>

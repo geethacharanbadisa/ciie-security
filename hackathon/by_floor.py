@@ -1,11 +1,9 @@
-"""Whether the faculty of a hackathon are here, and what happens in its rooms, floor by floor."""
+"""What happens in the rooms of a hackathon, floor by floor: which teams and faculty are in each, who is here, and how far the
+marking is."""
 
 from collections import defaultdict
 
-from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.db.models import Prefetch
-from django.utils import timezone
 
 from attendance.selectors import last_taken
 from judging.models import Assignment, Round
@@ -13,32 +11,6 @@ from judging.rubric import eligible_team_ids
 from teams.models import Room, Team
 
 from .models import Attendance
-
-
-# --- Whether the faculty are here -----------------------------------------------------------------
-
-
-@transaction.atomic
-def mark_attendance(round_, by, present, faculty):
-    """Record present/absent; a new mark replaces the live one (which is kept as undone, with the reason)."""
-    for old in Attendance.objects.select_for_update().filter(round=round_, undone_at__isnull=True, faculty=faculty):
-        old.undone_at, old.undone_by, old.undo_reason = timezone.now(), by, "Replaced by a new mark"
-        old.save(update_fields=["undone_at", "undone_by", "undo_reason"])
-    return Attendance.objects.create(round=round_, present=present, marked_by=by, faculty=faculty)
-
-
-@transaction.atomic
-def undo_attendance(mark, by, reason):
-    reason = (reason or "").strip()
-    if not reason:
-        raise ValidationError("Give a reason for undoing.")
-    if mark.undone_at:
-        raise ValidationError("That mark is already undone.")
-    mark.undone_at, mark.undone_by, mark.undo_reason = timezone.now(), by, reason
-    mark.save(update_fields=["undone_at", "undone_by", "undo_reason"])
-
-
-# --- By floor -----------------------------------------------------------------------------------------
 
 
 def floors(event, round_, block="", floor="", room_ids=None):

@@ -189,7 +189,7 @@ def test_mentors_get_login_details_like_everyone_else_with_a_job(client, page, h
     for person, job in ((asha, Job.JUDGE), (asha, Job.MENTOR), (bala, Job.MENTOR)):
         give_job(hack, person, job)
     assert page.html().count(">Email login</button>") == 2
-    details = client.get(page.url("hackathon_login_details", "people")).content.decode()
+    details = client.get(page.url("event_login_details", "people")).content.decode()
     assert "Dr. Asha" in details and "Dr. Bala" in details
     issued = services.issue_credentials(hack, timezone.now() + datetime.timedelta(days=1), by=admin_user)
     assert [(person.full_name, jobs) for person, jobs, _ in issued] == [("Dr. Asha", "Faculty, Mentor"), ("Dr. Bala", "Mentor")]

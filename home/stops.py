@@ -107,7 +107,7 @@ def _people(event, rights) -> Stop:
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload an Excel sheet", f"{_to('upload_start', event)}?kind=students"))
     if event.is_hackathon and rights.can("email_people"):
-        stop.links.append(("Email them how to sign in", _to("hackathon_invites", event)))
+        stop.links.append(("Email them how to sign in", _to("event_invites", event)))
     return stop
 
 

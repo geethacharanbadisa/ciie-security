@@ -3,12 +3,12 @@
 {% block title %}Import rubric · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'hackathon_rubric_settings' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rubric settings</a>
+<a class="back-link" href="{% url 'rubric_settings' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rubric settings</a>
 <header class="tool-head">
   <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">Import rubric from a file</h1>
     <p>Choose a rubric file (.json). You'll see what it holds before anything is saved. Rounds are matched by their order; round times stay as they are.</p></div>
 </header>
-{% hackathon_nav section %}
+{% hackathon_nav "rounds" %}
 
 {% if problems %}
 <div class="alert alert-danger" role="alert"><strong>This file can't be imported:</strong><ul class="mb-0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
@@ -18,7 +18,7 @@
 <form method="post" enctype="multipart/form-data" class="form-card mb-4">{% csrf_token %}<input type="hidden" name="action" value="preview">
   <div class="mb-3"><label class="form-label" for="rubric-file">Rubric file (.json)</label><input id="rubric-file" name="file" type="file" accept=".json,application/json" class="form-control" required></div>
   <button class="btn btn-primary" type="submit">Show what's in it</button>
-  <a class="btn btn-quiet" href="{% url 'hackathon_rubric_settings' event.slug %}">Cancel</a>
+  <a class="btn btn-quiet" href="{% url 'rubric_settings' event.slug %}">Cancel</a>
 </form>
 {% else %}
   {% for w in plan.warnings %}<div class="alert alert-warning">{{ w }}</div>{% endfor %}
@@ -43,10 +43,10 @@
     <input type="hidden" name="content" value="{{ content }}">
     <label class="d-flex gap-2 align-items-center mb-3"><input type="checkbox" class="form-check-input" name="confirm" value="1"> Replace this event's rubric with this file</label>
     <button class="btn btn-primary" type="submit">Import the rubric</button>
-    <a class="btn btn-quiet" href="{% url 'hackathon_rubric_import' event.slug %}">Choose another file</a>
+    <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">Choose another file</a>
   </form>
   {% else %}
-  <a class="btn btn-quiet" href="{% url 'hackathon_rubric_import' event.slug %}">Choose another file</a>
+  <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">Choose another file</a>
   {% endif %}
 {% endif %}
 {% endblock %}

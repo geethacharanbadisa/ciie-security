@@ -19,7 +19,7 @@ PAGES = [  # (section, label, page, what someone must be allowed to do here to s
     ("rounds", "Rounds and rubric", "hackathon_manage_rounds", RUN_EVENT),
     ("allocations", "Allocations", "hackathon_manage_allocations", RUN_EVENT),
     ("attendance", "Attendance", "classroom_lists", ADMINS),
-    ("fields", "Fields", "hackathon_manage_fields", RUN_EVENT),
+    ("fields", "Fields", "event_fields", RUN_EVENT),
     ("floors", "By floor", "hackathon_floors", "see_floors"),
     ("marks", "Marks", "hackathon_marks", "see_marks"),
 ]

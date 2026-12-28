@@ -14,7 +14,7 @@
   {% if can.is_admin %}
   <div class="tool-actions">
     {% if "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=people">{% include "ui/icon.html" with name="download" %}Import from Excel</a>{% endif %}
-    {% if "teams" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_login_details' event.slug 'people' %}">{% include "ui/icon.html" with name="mail" %}Email login details</a>{% endif %}
+    {% if "teams" in event.blocks %}<a class="btn btn-quiet" href="{% url 'event_login_details' event.slug 'people' %}">{% include "ui/icon.html" with name="mail" %}Email login details</a>{% endif %}
   </div>
   {% endif %}
 </header>
@@ -66,7 +66,7 @@
   {% elif job.value == "judge" %}<div class="link-row mb-3">
     {% if rows %}<a href="{% url 'event_judges' event.slug %}">Who marks which team</a>{% endif %}
     {% if can.import and "excel" in event.blocks %}<a href="{% url 'upload_start' event.slug %}?kind=faculty">Upload an Excel sheet of judges</a>{% endif %}
-    {% if may_send_logins and rows %}<a href="{% url 'hackathon_login_details' event.slug 'faculty' %}">Email the judges their login details</a>{% endif %}
+    {% if may_send_logins and rows %}<a href="{% url 'event_login_details' event.slug 'faculty' %}">Email the judges their login details</a>{% endif %}
   </div>{% endif %}
   {% if rows %}
   <ul class="reg-list">
@@ -82,7 +82,7 @@
       {% if may_give %}
       <div class="person-actions">
         {% if row.may_send %}
-        <form method="post" action="{% if job.value == 'judge' %}{% url 'hackathon_login_details' event.slug 'faculty' %}{% else %}{% url 'hackathon_login_details' event.slug 'people' %}{% endif %}"{% if row.login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if row.login.done or row.login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
+        <form method="post" action="{% if job.value == 'judge' %}{% url 'event_login_details' event.slug 'faculty' %}{% else %}{% url 'event_login_details' event.slug 'people' %}{% endif %}"{% if row.login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if row.login.done or row.login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
         {% endif %}
         {% if may_change %}<a class="btn btn-quiet btn-sm" href="{% url 'event_job' event.slug row.pk %}">{% if job.value == "volunteer" and not can.is_admin %}Rooms{% else %}Change{% endif %}</a>{% endif %}
         <form method="post" action="{% url 'event_job_remove' event.slug row.pk %}" onsubmit="return confirm('Remove {{ person.display_name|escapejs }} as {{ job.label|lower }}?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Remove</button></form>

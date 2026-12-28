@@ -112,7 +112,7 @@ def test_import_emails_people_new_to_the_event_only_when_ticked(client, hack, ad
 def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user, organiser, make_person):
     for i in range(3):
         register(event=hack, person=make_person(email=f"s{i}@example.com"))
-    url = reverse("hackathon_invites", args=[hack.slug])
+    url = reverse("event_invites", args=[hack.slug])
     row, _ = give_job(hack, organiser, "organiser")
     client.force_login(organiser)
     assert client.get(url).status_code == 403
@@ -132,9 +132,11 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     assert "/signin/" in mail.text_body and f"your email ({mail.to_email})" in mail.text_body
     client.force_login(make_person())
     assert client.get(url).status_code == 403
-    client.force_login(admin_user)
-    normal = Event.objects.create(title="Talk", slug="talk", starts_at=hack.starts_at, ends_at=hack.ends_at)
-    assert client.get(reverse("hackathon_invites", args=[normal.slug])).status_code == 200
+    talk = Event.objects.create(title="Talk", slug="talk", starts_at=hack.starts_at, ends_at=hack.ends_at)
+    give_job(talk, organiser, "organiser", switches={"email_people": True})
+    for person in (admin_user, organiser):  # any event has the page, for whoever may write to its people
+        client.force_login(person)
+        assert client.get(reverse("event_invites", args=[talk.slug])).status_code == 200
 
 
 # --- Marks for students ----------------------------------------------------------------------

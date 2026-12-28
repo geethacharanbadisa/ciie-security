@@ -75,7 +75,7 @@ def test_rubric_settings_bands_and_weights_must_add_up(client, setup, admin_user
     event = setup["event"]
     r1, r2 = setup["rounds"]
     client.force_login(admin_user)
-    url = reverse("hackathon_rubric_settings", args=[event.slug])
+    url = reverse("rubric_settings", args=[event.slug])
     base = {"bands": "Top 80\nLow 0", "red_flags": "Copied idea", "self_score_max": "50",
             "recommendations": "Pursue as a startup"}
     bad = client.post(url, {**base, f"w_{r1.pk}": "0.5", f"w_{r2.pk}": "0.4"})
@@ -132,7 +132,7 @@ def test_copying_a_rubric_leaves_a_round_with_marks_alone(client, setup, make_ev
         Criterion.objects.create(round=Round.objects.create(event=other, name=f"New {position}", position=position), label="Courage", max_marks=7)
 
     client.force_login(admin_user)
-    page = client.post(reverse("hackathon_rubric_settings", args=[event.slug]), {"action": "copy", "source": other.pk}, follow=True)
+    page = client.post(reverse("rubric_settings", args=[event.slug]), {"action": "copy", "source": other.pk}, follow=True)
     assert "Copied 1 round(s)" in page.content.decode()
     names = {r.position: (r.name, [c.label for c in r.criteria.all()]) for r in event.rounds.all()}
     assert names == {1: (round1.name, ["Idea", "Demo"]), 2: ("New 2", ["Courage"])}
@@ -346,5 +346,5 @@ def test_without_elimination_every_team_goes_through_every_round(client, setup, 
     data = {"eliminate_teams": "on", "bands": "Strong 85\nAdequate 60\nWeak 30\nMissing 0", "self_score_max": "50",
             "red_flags": "", "recommendations": "", "guidance": ""}
     data.update({f"w_{r.pk}": "0.5" for r in rounds})
-    client.post(reverse("hackathon_rubric_settings", args=[event.slug]), data)
+    client.post(reverse("rubric_settings", args=[event.slug]), data)
     assert rubric.eliminating(event) and beta.pk not in rubric.eligible_team_ids(round2)

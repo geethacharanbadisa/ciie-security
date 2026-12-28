@@ -81,10 +81,10 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     })
     asha, bala = (event.jobs.judges().get(person__email=e) for e in ("asha.judge@kluniversity.in", "bala.judge@kluniversity.in"))
     assert asha.person.employee_id == "KLF1001" and bala.person.employee_id == "KLF1002"
-    page = client.post(reverse("hackathon_rubric_import", args=[event.slug]),
+    page = client.post(reverse("rubric_import", args=[event.slug]),
                        {"action": "preview", "file": SAMPLE.open("rb")}).content.decode()
     assert "Import the rubric" in page
-    client.post(reverse("hackathon_rubric_import", args=[event.slug]),
+    client.post(reverse("rubric_import", args=[event.slug]),
                 {"action": "import", "content": SAMPLE.read_text(), "confirm": "1"})
     round1, round2, round3 = Round.objects.filter(event=event)
     assert round1.name == "Sample round one" and not round1.is_open()
@@ -110,7 +110,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
 
     # 3. Login details are emailed; the first sign-in asks for a new password, then lands on My events.
     passwords = emailed_passwords(django_capture_on_commit_callbacks, client,
-                                  reverse("hackathon_login_details", args=[event.slug, "faculty"]), {"scope": "remaining"})
+                                  reverse("event_login_details", args=[event.slug, "faculty"]), {"scope": "remaining"})
     assert set(passwords) == {"asha.judge@kluniversity.in", "bala.judge@kluniversity.in"}
     response = first_sign_in(client, "asha.judge@kluniversity.in", passwords["asha.judge@kluniversity.in"])
     assert response["Location"] == reverse("my_events")
@@ -249,10 +249,10 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     client.force_login(a.person)
     slug = event.slug
     for name, args in (("hackathon_dashboard", [slug]), ("hackathon_marks", [slug]), ("hackathon_manage_teams", [slug]),
-                       ("hackathon_manage_faculty", [slug]), ("hackathon_rubric_settings", [slug]),
-                       ("hackathon_rubric_download", [slug]), ("upload_start", [slug]),
+                       ("hackathon_manage_faculty", [slug]), ("rubric_settings", [slug]),
+                       ("rubric_download", [slug]), ("upload_start", [slug]),
                        ("hackathon_advance", [slug, round1.pk]), ("event_export", [slug, "marks"]),
-                       ("hackathon_login_details", [slug, "faculty"]), ("faculty_requests", [])):
+                       ("event_login_details", [slug, "faculty"]), ("faculty_requests", [])):
         assert client.get(reverse(name, args=args)).status_code == 403, name
     assert client.get("/admin/").status_code in (302, 403)
     # Another faculty member's team: not found, and marks can't be posted to it.

@@ -42,3 +42,8 @@ def show(event, by) -> None:
 def hide(event) -> None:
     """Take the winners off the event's page. Before they are on it again, someone looks at them once more."""
     event.results.update(status=Status.DRAFT, checked_by=None, checked_at=None, published_at=None)
+
+
+def forget(registrations) -> None:
+    """Delete what these people won, for when they are taken out of an event for good."""
+    Result.objects.filter(registration__in=registrations).delete()

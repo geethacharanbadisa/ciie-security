@@ -1,9 +1,11 @@
-"""Admins can remove every student and team of a hackathon; faculty, rounds and the rubric stay."""
+"""An admin can take everyone who takes part out of an event, and every team; faculty, rounds and the rubric stay. Before that, and
+before every allocation goes, the page asks for a phrase."""
 
 from django.urls import reverse
 
-from access.services import give_job
+from access.services import give_job, let_start_events
 from judging.models import Assignment, Criterion, Round, Score
+from people.accounts import Level, give_level
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -12,7 +14,7 @@ from tests.test_final_marks import marked  # noqa: F401
 
 
 def url(event):
-    return reverse("hackathon_manage_students_clear", args=[event.slug])
+    return reverse("event_clear", args=[event.slug])
 
 
 def test_needs_the_phrase(client, marked, admin_user):
@@ -56,6 +58,24 @@ def test_clears_only_this_hackathon(client, marked, admin_user, make_event):
     assert Team.objects.filter(event=other).count() == 1
     assert Registration.objects.filter(event=other).count() == 1
     assert Person.objects.filter(employee_id="KLF0001").exists()
+
+
+def test_whoever_is_needed_elsewhere_keeps_the_account(client, make_event, make_person, admin_user):
+    """A student who is nowhere else on the website goes completely. Anything else that is theirs protects the account."""
+    event, other = make_event(title="Open Day"), make_event(title="Other Day")
+    nowhere_else, helps, starts, runs_it, teaches, noted = people = [make_person(full_name=name, **more) for name, more in (
+        ("Nowhere else", {}), ("Helps elsewhere", {}), ("May start events", {}), ("Is an admin", {}), ("Teaches", {"kind": "faculty"}), ("Added somebody", {}))]
+    for person in people:
+        register(event=event, person=person)
+    give_job(other, helps, "volunteer")
+    let_start_events(starts, by=admin_user)
+    give_level(runs_it, Level.ADMIN)
+    register(event=other, person=make_person(), created_by=noted)
+    client.force_login(admin_user)
+    client.post(url(event), {"confirm": "REMOVE ALL"})
+    assert not event.registrations.exists()
+    assert {person.full_name for person in people} - set(Person.objects.values_list("full_name", flat=True)) == {nowhere_else.full_name}
+    assert event.__class__.objects.get(pk=event.pk).seats_taken == 0
 
 
 def test_button_on_students_tab_for_admins(client, marked, admin_user):

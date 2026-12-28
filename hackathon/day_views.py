@@ -25,7 +25,8 @@ from judging.rooms import apply_plan, move_group, plan_rooms
 from spreadsheets.writing import Book, download
 from teams.models import Room, Team
 
-from .by_floor import default_round, floors, mark_attendance, undo_attendance
+from . import services
+from .by_floor import default_round, floors
 from .forms import RandomForm
 from .models import Attendance
 
@@ -206,7 +207,7 @@ def attendance_mark(request, slug):
     faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
     if not _may_mark(request.user, event, round_, faculty):
         raise PermissionDenied  # not judging in one of their rooms
-    mark_attendance(round_, request.user, present, faculty=faculty)
+    services.mark_attendance(round_, request.user, present, faculty=faculty)
     messages.success(request, f"{faculty}: {'present' if present else 'absent'}.")
     return redirect(request.POST.get("next") or f"{reverse('hackathon_floors', args=[slug])}?round={round_.pk}")
 
@@ -220,7 +221,7 @@ def attendance_undo(request, slug, pk):
     if not _may_mark(request.user, event, mark.round, mark.faculty):
         raise PermissionDenied
     try:
-        undo_attendance(mark, request.user, request.POST.get("reason", ""))
+        services.undo_attendance(mark, request.user, request.POST.get("reason", ""))
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
     else:

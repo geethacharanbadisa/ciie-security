@@ -27,7 +27,7 @@ def faculty(event, name, **kw):
 
 
 def url(event, who):
-    return reverse("hackathon_login_details", args=[event.slug, who])
+    return reverse("event_login_details", args=[event.slug, who])
 
 
 def login_emails(person=None):

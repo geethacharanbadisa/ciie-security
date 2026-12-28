@@ -1,9 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
-from math import ceil
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -16,19 +14,16 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from access.models import EventJob
-from access.rules import Rights, can, is_admin, must
+from access.rules import Rights, is_admin, must
 from access.selectors import event_for, requests_to_answer
 from access.services import give_job
 from details.fields import details_of
-from events.models import Event
 from judging import allocation, rubric, services as marking
 from judging.models import Assignment, Round
 from judging.rooms import put_in_room, why_not_move
 from judging.selectors import rounds_for_students
-from mailer.models import OutboxEmail
 from people.finder import clean_id, find
 from registrations.models import Registration
-from registrations.notify import send_invite
 from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
@@ -324,74 +319,6 @@ def add_faculty(request, slug):
     else:
         messages.error(request, f"Nobody on the portal matches \"{text}\". Upload them in the faculty Excel, or ask them to register as faculty.")
     return redirect("hackathon_dashboard", slug)
-
-
-# --- Sign-in invites (any event) -----------------------------------------------------------------
-
-
-def _invite_event(request, slug):
-
-    event = get_object_or_404(Event, slug=slug)
-    if is_admin(request.user) or (event.has("teams") and can(request.user, "email_people", event)):
-        return event
-    raise PermissionDenied
-
-
-def _invite_status(event):
-    """{registration id: (attempts, latest status)} from the invite emails in the outbox."""
-    status = {}
-    for key, state in OutboxEmail.objects.filter(dedupe_key__startswith=f"invite-{event.pk}-").order_by("created_at").values_list("dedupe_key", "status"):
-        _, _, reg_id, attempt = key.split("-")
-        status[int(reg_id)] = (max(int(attempt), status.get(int(reg_id), (0, ""))[0]), state)
-    return status
-
-
-@never_cache
-@login_required
-def invites(request, slug):
-    """Preview, then email every participant that they can sign in. Never sends twice without a confirm."""
-    event = _invite_event(request, slug)
-    regs = list(Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
-                .select_related("person", "team_membership__team__room", "team_membership__team__mentor").order_by("person__full_name"))
-    status = _invite_status(event)
-    if request.method == "POST":
-        action = request.POST.get("action")
-        if event.is_draft:
-            messages.error(request, "The event isn't on the website yet, so nobody hears of it.")
-            return redirect("hackathon_invites", slug)
-        if not request.POST.get("confirm"):
-            messages.error(request, "Tick the box to confirm before sending.")
-            return redirect("hackathon_invites", slug)
-        if action == "send_new":
-            targets = [r for r in regs if r.pk not in status]
-        elif action == "resend_failed":
-            targets = [r for r in regs if status.get(r.pk, (0, ""))[1] == OutboxEmail.Status.FAILED]
-        elif action == "resend_chosen":
-            chosen = {int(x) for x in request.POST.getlist("chosen") if x.isdigit()}
-            targets = [r for r in regs if r.pk in chosen]
-        else:
-            raise Http404
-        sent = sum(send_invite(r, status.get(r.pk, (0, ""))[0] + 1) for r in targets)
-        messages.success(request, f"{sent} invite(s) queued. They go out within the sending limits; sign-in codes go first.")
-        return redirect("hackathon_invites", slug)
-    teams = [getattr(r, "team_membership", None) for r in regs]
-    counts = {"students": len(regs), "no_email": sum(1 for r in regs if not r.person.email)}
-    counts.update(
-        no_team=sum(1 for m in teams if m is None),
-        no_room=sum(1 for m in teams if m is not None and m.team.room_id is None),
-        no_mentor=sum(1 for m in teams if m is not None and not (m.team.mentor_id or m.team.mentor_name)),
-    )
-    states = [status[r.pk][1] for r in regs if r.pk in status]
-    progress = {"queued": states.count(OutboxEmail.Status.QUEUED) + states.count("sending"), "sent": states.count(OutboxEmail.Status.SENT),
-                "failed": states.count(OutboxEmail.Status.FAILED), "never": sum(1 for r in regs if r.pk not in status)}
-    rate = max(1, settings.MAIL_RATE_PER_MINUTE)
-    return render(request, "hackathon/invites.html", {
-        "event": event, "regs": regs, "status": status, "counts": counts, "progress": progress,
-        "allocated": Assignment.objects.filter(round__event=event).exists(),
-        "rounds_set": event.rounds.exclude(opens_at=None).exists(),
-        "minutes": ceil(max(progress["never"], 1) / rate), "rate": rate,
-        "rows": [(r, status.get(r.pk)) for r in regs],
-    })
 
 
 # --- Advancing teams between rounds -------------------------------------------------------------

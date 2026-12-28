@@ -307,7 +307,7 @@ def test_the_emails_about_signing_in_are_found_there_too(pitching, writer, make_
     hackathon, session = make_event(kind="hackathon", slug="hack-week"), make_event(kind="session", slug="talk")
     give_job(hackathon, organiser, Job.ORGANISER, switches={"email_people": True, "make_logins": True})
     give_job(session, organiser, Job.ORGANISER, switches={"email_people": True})
-    pages = {"how to sign in": ["hackathon_invites"], **{who: ["hackathon_login_details", who] for who in ("students", "faculty", "people")}}
+    pages = {"how to sign in": ["event_invites"], **{who: ["event_login_details", who] for who in ("students", "faculty", "people")}}
     for person, slug, links in (
         (admin_user, "hack-week", ["how to sign in", "students", "faculty", "people"]), (admin_user, "pitch-night", ["students", "faculty", "people"]),
         (organiser, "hack-week", ["how to sign in", "faculty"]), (writer, "pitch-night", []), (admin_user, "talk", []), (organiser, "talk", []),

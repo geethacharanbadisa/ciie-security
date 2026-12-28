@@ -1,5 +1,5 @@
-"""Accounts: which one a password or an emailed code opens, which email its owner signs in with, their password, and
-whether they are faculty.
+"""Accounts: which one a password or an emailed code opens, which email its owner signs in with, their password, whether they
+are faculty, and when an account goes.
 
 people/finder.py says who someone is. An address that is only written down for someone can say who a row of a sheet is
 about, but only an address that is really theirs may open their account: that is decided here, for every page that sends
@@ -11,6 +11,7 @@ import secrets
 
 from allauth.account.models import EmailAddress
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from ops.models import SiteSettings
@@ -192,6 +193,22 @@ def _forget_unproved(email: str) -> None:
     """Drop notes of an address that is nobody's: a code nobody used, or a mistyped email since corrected."""
     if owner_of(email) is None:
         EmailAddress.objects.filter(email=email, verified=False).delete()
+
+
+# --- Accounts that nobody needs any more ----------------------------------------------------------
+
+
+def delete_if_unused(person: Person) -> bool:
+    """Delete an account that nothing on the website belongs to. A place or a job at an event, a certificate, and whatever they
+    noted about others protect it, and an admin's account always stays. True if it is gone."""
+    if person.is_portal_admin:
+        return False
+    try:
+        with transaction.atomic():
+            person.delete()
+    except ProtectedError:
+        return False
+    return True
 
 
 # --- Student or faculty ---------------------------------------------------------------------------

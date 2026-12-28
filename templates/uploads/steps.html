@@ -28,7 +28,7 @@ choice can still be changed after the rows were checked.{% endcomment %}
 
   <section class="panel mb-4">
     <h2 class="panel-title">Your columns</h2>
-    <p class="caption-2 text-secondary">Guessed from the column names{% if upload.mapping %} and your last choices{% endif %}. Change any of them, or choose Skip. Fields marked * must be used.{% if sees_fields %} To change the fields themselves, see <a href="{% url 'hackathon_manage_fields' event.slug %}">Fields</a>.{% endif %}</p>
+    <p class="caption-2 text-secondary">Guessed from the column names{% if upload.mapping %} and your last choices{% endif %}. Change any of them, or choose Skip. Fields marked * must be used.{% if sees_fields %} To change the fields themselves, see <a href="{% url 'event_fields' event.slug %}">Fields</a>.{% endif %}</p>
     <div class="row g-2 d-none d-md-flex caption-2 text-secondary pb-2" aria-hidden="true"><div class="col-md-3">Name in your file</div><div class="col-md-5">What is in it</div><div class="col-md-4">Use it as</div></div>
     <ul class="list-unstyled mb-0">{% for column in columns %}
       <li class="border-top py-3"><div class="row g-2 align-items-center">

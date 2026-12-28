@@ -1,3 +1,8 @@
+{% extends "layouts/form.html" %}
+{% load ui %}
+{% comment %}One round of a hackathon, with its rubric below the other boxes. formset: a line for each thing to mark; locked: marks are given, so the rubric
+stays as it is; can_rubric: whether this person may change it at all; round_total: what the lines should add up to.{% endcomment %}
+{% block more_boxes %}
 <h2 class="heading-6 mt-4">Rubric for this round</h2>
 {% if locked %}
   <div class="alert alert-warning">Faculty have given marks in this round, so the rubric is locked.
@@ -9,16 +14,16 @@
 {% for e in formset.non_form_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
 <div class="table-responsive mb-2"><table class="table table-sm align-top" data-criteria>
   <thead><tr><th style="width:4.5rem">Order</th><th>Criterion and tag</th><th style="width:6.5rem">Out of</th><th>Strong looks like</th><th>Weak looks like</th><th>Delete</th></tr></thead>
-  <tbody>{% for f in formset %}<tr>
-    <td>{% for h in f.hidden_fields %}{{ h }}{% endfor %}{{ f.position }}</td>
-    <td>{{ f.label }}{% for e in f.label.errors %}<div class="field-error">{{ e }}</div>{% endfor %}<div class="mt-1">{{ f.tag }}</div><div class="mt-1">{{ f.description }}</div></td>
-    <td>{{ f.max_marks }}{% for e in f.max_marks.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</td>
-    <td>{{ f.strong_text }}</td><td>{{ f.weak_text }}</td>
-    <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+  <tbody>{% for line in formset %}<tr>
+    <td>{% for hidden in line.hidden_fields %}{{ hidden }}{% endfor %}{{ line.position|in_style }}</td>
+    <td>{{ line.label|in_style }}{% for e in line.label.errors %}<div class="field-error">{{ e }}</div>{% endfor %}<div class="mt-1">{{ line.tag|in_style }}</div><div class="mt-1">{{ line.description|in_style }}</div></td>
+    <td>{{ line.max_marks|in_style }}{% for e in line.max_marks.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</td>
+    <td>{{ line.strong_text|in_style }}</td><td>{{ line.weak_text|in_style }}</td>
+    <td>{% if line.instance.pk %}{{ line.DELETE|in_style }}{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 <p class="mb-1"><strong>Total of max marks: <span data-criteria-total>0</span></strong> <span class="caption-2 text-secondary">(the round is out of <span data-round-total>{{ round_total }}</span>)</span> <span class="text-danger caption-2" data-criteria-warning hidden>These should add up to the round total.</span></p>
-<p class="caption-2 text-secondary">Leave a row empty to skip it. Save to get two more empty rows. Per-hackathon settings (bands, red flags, weights, recommendations) are on <a href="{% url 'hackathon_rubric_settings' event.slug %}">Rubric settings</a>.</p>
+<p class="caption-2 text-secondary">Leave a row empty to skip it. Save to get two more empty rows. Per-hackathon settings (bands, red flags, weights, recommendations) are on <a href="{% url 'rubric_settings' event.slug %}">Rubric settings</a>.</p>
 <script>
   (function () {
     var table = document.querySelector("[data-criteria]");
@@ -39,3 +44,4 @@
     sum();
   })();
 </script>
+{% endblock %}

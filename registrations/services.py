@@ -164,6 +164,14 @@ def cancel(registration: Registration, *, by):
     return leave_team(registration)
 
 
+@transaction.atomic
+def delete_places(event, registrations) -> None:
+    """These places at the event never were. Teams, results and what was noted about these people have to go before that."""
+    registrations.delete()
+    taken = event.registrations.with_a_place().filter(source__in=Registration.SEAT_SOURCES).count()
+    Event.objects.filter(pk=event.pk).update(seats_taken=taken)
+
+
 def cancel_all(registrations, *, by) -> tuple[int, list[str]]:
     """Take these people out of the event: how many went, and why the others stayed."""
     gone, stayed = 0, []

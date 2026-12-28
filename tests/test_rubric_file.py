@@ -36,14 +36,14 @@ def import_sample(event, data=None):
 
 
 def preview(client, event, data):
-    return client.post(reverse("hackathon_rubric_import", args=[event.slug]), {"action": "preview", "file": as_file(data)})
+    return client.post(reverse("rubric_import", args=[event.slug]), {"action": "preview", "file": as_file(data)})
 
 
 def confirm(client, event, data, tick=True):
     body = {"action": "import", "content": json.dumps(data)}
     if tick:
         body["confirm"] = "1"
-    return client.post(reverse("hackathon_rubric_import", args=[event.slug]), body, follow=True)
+    return client.post(reverse("rubric_import", args=[event.slug]), body, follow=True)
 
 
 def test_preview_then_confirm_imports_the_whole_rubric(client, hack, admin_user):
@@ -87,7 +87,7 @@ def test_download_then_import_gives_the_same_rubric(client, hack, admin_user, ma
 
     import_sample(hack)
     client.force_login(admin_user)
-    response = client.get(reverse("hackathon_rubric_download", args=[hack.slug]))
+    response = client.get(reverse("rubric_download", args=[hack.slug]))
     assert response.status_code == 200 and response["Content-Disposition"].endswith('-rubric.json"')
     downloaded = json.loads(response.content)
     assert downloaded == sample()  # the file that was imported comes back the same
@@ -191,7 +191,7 @@ def test_bad_file_shows_the_errors_on_the_page(client, hack, admin_user):
     bad["round_weights"] = [0.2, 0.3, 0.4]
     page = preview(client, hack, bad).content.decode()
     assert "This file can't be imported" in page and "must add up to 1" in page
-    page = client.post(reverse("hackathon_rubric_import", args=[hack.slug]), {"action": "preview"}).content.decode()
+    page = client.post(reverse("rubric_import", args=[hack.slug]), {"action": "preview"}).content.decode()
     assert "Choose a rubric file" in page
 
 
@@ -199,16 +199,16 @@ def test_only_admins_and_organisers_with_the_rubric_switch(client, setup, organi
     event = setup["event"]
     row, _ = give_job(event, organiser, "organiser")
     client.force_login(organiser)
-    for name in ("hackathon_rubric_import", "hackathon_rubric_download"):
+    for name in ("rubric_import", "rubric_download"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 403
     assert preview(client, event, sample()).status_code == 403
     change_job(row, switches={"manage_fields": True})
-    assert client.get(reverse("hackathon_rubric_download", args=[event.slug])).status_code == 200
-    assert "Download this rubric as a file" in client.get(reverse("hackathon_rubric_settings", args=[event.slug])).content.decode()
+    assert client.get(reverse("rubric_download", args=[event.slug])).status_code == 200
+    assert "Download this rubric as a file" in client.get(reverse("rubric_settings", args=[event.slug])).content.decode()
     volunteer = make_person(full_name="Vol Example")
     give_job(event, volunteer, "volunteer")
     client.force_login(volunteer)
-    assert client.get(reverse("hackathon_rubric_download", args=[event.slug])).status_code == 403
+    assert client.get(reverse("rubric_download", args=[event.slug])).status_code == 403
 
 
 def test_guidance_and_band_meanings_show_on_the_marksheet(client, setup):
@@ -231,7 +231,7 @@ def test_rubric_settings_form_keeps_meanings_and_allows_no_self_score(client, ha
     data = {"guidance": "Changed sample guidance", "bands": "Bright 80\nFair 50\nDim 0", "red_flags": "",
             "self_score_max": "", "recommendations": ""}
     data.update({f"w_{r.pk}": str(r.weight) for r in rounds})
-    response = client.post(reverse("hackathon_rubric_settings", args=[hack.slug]), data)
+    response = client.post(reverse("rubric_settings", args=[hack.slug]), data)
     assert response.status_code == 302
     settings_row = rubric.settings_for(hack)
     assert settings_row.self_score_max is None and settings_row.guidance == "Changed sample guidance"
