@@ -110,6 +110,7 @@ def test_how_long_letters_to_many_people_take(db, settings):
     assert in_words[300] == "The emails go out one after another, for about 15 minutes."
     assert in_words[301] == "The website can only send so many a day: 300 of them go out today, the rest tomorrow."
     assert in_words[738].endswith("300 of them go out today, the rest in the next 2 days.")
+    assert outlook(738, "login").today == 350  # they come before letters to many people
     enqueue_email(to="a@example.com", subject="x", text="x", kind="message", send_now=False)
     assert outlook(300).today == 299 and outlook(10).says == "The emails go out in the next minutes."
     OutboxEmail.objects.bulk_create(OutboxEmail(to_email="a@example.com", subject="x", text_body="x", kind="message") for _ in range(299))

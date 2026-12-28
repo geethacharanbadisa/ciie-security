@@ -8,7 +8,6 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_safe
 
@@ -16,7 +15,7 @@ from access.rules import Rights
 from access.selectors import event_for
 from events.models import Event
 from events.selectors import places
-from ops.words import counted
+from ops.words import counted, in_whatsapp
 
 from . import services
 from .forms import LaterForm, NewsForm, PlanForm
@@ -107,7 +106,7 @@ def news(request, slug):
     shown, every = news_of(event), list(event.news.select_related("written_by"))
     for line in every:
         words = f"*{event.title}*\n{line.words}\n{settings.SITE_URL}{event.get_absolute_url()}"
-        line.whatsapp, line.is_shown = f"https://wa.me/?{urlencode({'text': words})}", line in shown
+        line.whatsapp, line.is_shown = in_whatsapp(words), line in shown
     return render(request, "programme/news.html", {
         "event": event, "form": form, "shown": [line for line in every if line.is_shown], "gone": [line for line in every if not line.is_shown]})
 

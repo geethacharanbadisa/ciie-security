@@ -11,8 +11,10 @@ from django.views.decorators.http import require_POST
 from details.fields import details_of
 from helpdesk.selectors import can_call, open_call_of, open_calls_for
 from judging.selectors import rounds_for_students
+from ops.words import in_whatsapp
 from programme.selectors import today_at
 from registrations.answers import unanswered
+from registrations.notify import how_to_sign_in
 from registrations.selectors import signup_state, why_they_stay
 from times.selectors import next_time, times_of, times_of_each
 
@@ -49,6 +51,8 @@ def _team_page(request, place, *, start=None, mate=None):
         "work": work, "missing": work.missing_links(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place), "call": open_call_of(team) if team else None, "can_call": can_call(event),
+        "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if member and member.is_leader else [],
+        "way_in": in_whatsapp(how_to_sign_in(place)),
     })
 
 

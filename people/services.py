@@ -10,6 +10,7 @@ import logging
 import secrets
 
 from allauth.account.models import EmailAddress
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
@@ -26,10 +27,20 @@ log = logging.getLogger(__name__)
 # No 0/O, 1/I/L or U, so a password copied from a printout or a phone works first time.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
 MAX_FAILED_SIGNINS = 8  # after that an account is locked
+# How much work it is to check a temporary password, or to make one. A password that somebody chose takes fifty times as much, because
+# whoever got hold of the table would try the words that people like. Twelve random characters can't be found that way, and 700
+# people can get theirs with one press of a button. At the first sign-in Django stores it again with all of the work.
+TEMPORARY_ROUNDS = 20_000
 
 
 def _random(n: int) -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(n))
+
+
+def _quickly_stored(raw: str) -> str:
+    """What the table holds about a temporary password."""
+    hasher = PBKDF2PasswordHasher()
+    return hasher.encode(raw, hasher.salt(), TEMPORARY_ROUNDS)
 
 
 def has_own_password(person: Person) -> bool:
@@ -45,7 +56,7 @@ def issue_temp_password(person: Person, expires_at) -> str:
         while taken_by("login_id", person.login_id, besides=person):
             person.login_id = "S" + _random(6)
     raw = f"{_random(4)}-{_random(4)}-{_random(4)}"
-    person.set_password(raw)
+    person.password = _quickly_stored(raw)
     person.must_change_password = True
     person.temp_password_expires_at = expires_at
     person.failed_password_signins = 0

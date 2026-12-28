@@ -2,6 +2,7 @@
 {% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
 they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
 teammate; work: what the team can still do about its problem and its idea; can_look: others can ask its leader to join, while it has places;
+never_in: for whoever leads it, those who have never signed in, and way_in: what opens WhatsApp with the way in for them;
 about_you: what the organisers noted about them. What teams/_find.html, teams/_who_asks.html and
 helpdesk/_own.html need comes along.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
@@ -57,6 +58,13 @@ helpdesk/_own.html need comes along.{% endcomment %}
       </li>
       {% endwith %}{% endfor %}
     </ul>
+    {% if never_in %}
+    <div class="mt-4" data-testid="never-in">
+      <h3 class="heading-6 mb-1">{% for person in never_in %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}{{ person.display_name }}{% endfor %} {{ never_in|pluralize:"hasn't,haven't" }} signed in yet</h3>
+      <p class="form-text mt-0 mb-3">Send them the way to this page. The first time, they type their email there and get a code.</p>
+      <a class="btn btn-quiet" href="{{ way_in }}" target="_blank" rel="noopener">Send it in WhatsApp</a>
+    </div>
+    {% endif %}
     {% if mate %}
     <form class="mt-4" method="post" action="{% url 'own_team_add' event.slug %}" novalidate data-validate data-testid="add-teammate">{% csrf_token %}
       <h3 class="heading-6 mb-1">Add a teammate</h3>

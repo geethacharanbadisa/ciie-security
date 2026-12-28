@@ -1,24 +1,18 @@
 """The email that tells everyone who has a place how to sign in: who had it, who gets it now, and what is still missing at the
 event before it goes out. The email itself is in registrations/notify.py."""
 
-from math import ceil
-
-from django.conf import settings
-
 from judging.models import Assignment
 from mailer.models import OutboxEmail
-from registrations.notify import send_invite
-from registrations.selectors import everyone_at
+from registrations.notify import for_the_others, send_invite
 
 Status = OutboxEmail.Status
 
 
 class Invites:
-    """The invites of an event, as far as they are."""
+    """The invites of an event to these people (notices/who_hears.py), as far as they are."""
 
-    def __init__(self, event):
-        self.event = event
-        self.places = list(everyone_at(event).select_related("team_membership__team__room", "team_membership__team__mentor"))
+    def __init__(self, event, hears):
+        self.event, self.places, self.only_leaders = event, hears.places, hears.only_leaders
         self.had = self._had()
 
     def _had(self) -> dict[int, tuple[int, str]]:
@@ -51,10 +45,6 @@ class Invites:
             "no_times": not self.event.rounds.exclude(opens_at=None).exists(),
         }
 
-    def minutes(self) -> int:
-        """So long it takes until the emails to everyone who never had one are out."""
-        return ceil(max(self.progress()["never"], 1) / settings.MAIL_RATE_PER_MINUTE)
-
     def for_whom(self, action, ticked=()) -> list | None:
         """The places that this button of the page is for. None: there is no such button."""
         if action == "send_new":
@@ -66,4 +56,5 @@ class Invites:
         return None
 
     def send(self, places) -> int:
-        return sum(send_invite(place, self.had.get(place.pk, (0, ""))[0] + 1) for place in places)
+        return sum(send_invite(place, self.had.get(place.pk, (0, ""))[0] + 1, for_the_others(place) if self.only_leaders else "")
+                   for place in places)

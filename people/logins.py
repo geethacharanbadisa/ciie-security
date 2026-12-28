@@ -132,10 +132,11 @@ def _what_they_see(event, role) -> str:
     return f"Once signed in you can see your team{room}, round timings and, once released, your marks."
 
 
-def send_login_details(person: Person, *, event=None, role="student") -> bool:
+def send_login_details(person: Person, *, event=None, role="student", more="", send_now=None) -> bool:
     """Give this person a new temporary password and email it with their login. False if not sent.
 
     role: "student", "faculty" (judges and mentors) or "staff" (organisers and volunteers), for the line on what they find inside.
+    more: what else to tell them. send_now=False: it is one of many, and the worker sends it.
     Not sent when they have no email or were sent one moments ago (a double-click).
     """
     with transaction.atomic():
@@ -158,6 +159,7 @@ def send_login_details(person: Person, *, event=None, role="student") -> bool:
             Button("Sign in", with_next("signin", _home(event, role))),
             f"When you sign in you'll choose your own password straight away. The temporary one works until {until}.",
             _what_they_see(event, role),
+            more,
             "Forgot your password later, or this one expired? Get a code on the sign-in page, then choose a new one.",
-            kind=OutboxEmail.Kind.LOGIN, event=event, about="login", no_use_after=expires_at,
+            kind=OutboxEmail.Kind.LOGIN, event=event, about="login", no_use_after=expires_at, send_now=send_now,
         )

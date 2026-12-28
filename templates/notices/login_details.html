@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% comment %}Login details for one group of the people of an event (who), by email or in an Excel file. so_far: how far that is (notices/logins.py); many:
 how many people are in the group; skipped: whom it leaves out, and why; days: how long an emailed password works; file_works_until: how long one from
-the file does.{% endcomment %}
+the file does; outlook: how long the emails take. For those who take part, hears: the leader of each team, or everyone (notices/who_hears.py), and lists and
+show for ui/list_tabs.html.{% endcomment %}
 {% block title %}Login details · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -11,9 +12,11 @@ the file does.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Login details of the {{ who }}</h1>
-    <p>Everyone gets a temporary password. The first time they sign in with it, they choose their own. Whoever forgets theirs later gets a code by email from the sign-in page, so this goes to everyone once.</p>
+    <p>{% if hears.only_leaders %}The leader of each team gets a temporary password, and tells the others in the team. Those can sign in too: the first time, they type their email on the sign-in page and get a code.{% else %}Everyone gets a temporary password. The first time they sign in with it, they choose their own. Whoever forgets theirs later gets a code by email from the sign-in page, so this goes to everyone once.{% endif %}</p>
   </div>
 </header>
+{% include "ui/list_tabs.html" with what="Who gets it" %}
+{% include "notices/_no_leader.html" %}
 
 <div class="stat-grid mb-4">
   <div class="stat-card"><div class="stat-value">{{ so_far.already|length }}</div><div class="stat-label">have their login details</div></div>
@@ -28,6 +31,7 @@ the file does.{% endcomment %}
   <p class="mb-2">Each email has a password that works for {{ days }} days.{% if so_far.already %} {{ so_far.already|length }} of {{ so_far.emailable|length }} already have their login details:{% if so_far.own_password %} {{ so_far.own_password }} {{ so_far.own_password|pluralize:"has,have" }} set their own password{% endif %}{% if so_far.own_password and so_far.emailed_before %}, and{% endif %}{% if so_far.emailed_before %} {{ so_far.emailed_before }} got an email{% endif %}.{% else %} Nobody has been sent one yet.{% endif %}</p>
   {% if so_far.only_temporary %}<p class="caption-2 text-secondary mb-2">{{ so_far.only_temporary }} of those not sent yet {{ so_far.only_temporary|pluralize:"has,have" }} a password from the Excel file. The email replaces it.</p>{% endif %}
   {% if so_far.failed %}<p class="caption-2 text-danger mb-2">{{ so_far.failed }} email{{ so_far.failed|pluralize }} didn't go out before. They count as not sent.</p>{% endif %}
+  <p class="mb-2">{{ outlook.says }}</p>
   <div class="d-flex flex-wrap gap-2 mt-3">
     {% if so_far.remaining %}<button class="btn btn-primary" type="submit" name="scope" value="remaining">Send to {% if so_far.already %}the {{ so_far.remaining|length }} without{% elif so_far.remaining|length == 1 %}the only one{% else %}all {{ so_far.remaining|length }}{% endif %}</button>{% endif %}
     {% if so_far.already %}<button class="btn btn-quiet" type="submit" name="scope" value="all" onclick="return confirm('Email a new password to all {{ so_far.emailable|length }}? The passwords that {{ so_far.already|length }} of them have now stop working.');">Send to all {{ so_far.emailable|length }}</button>{% endif %}

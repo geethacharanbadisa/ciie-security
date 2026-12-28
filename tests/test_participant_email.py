@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import unquote_plus
 
 import pytest
 from django.core.management import call_command
@@ -17,7 +18,10 @@ from registrations.models import Registration
 from registrations.notify import notify_added
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
+from teams.services import join
 from tests.excel import xlsx
+from tests.mailbag import read_by, told
+from tests.reading import main_words, words
 from tests.test_team_import import choose, upload
 from uploads.sheet import person_from_row
 
@@ -118,7 +122,7 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     assert client.get(url).status_code == 403
     change_job(row, switches={"email_people": True})
     page = client.get(url).content.decode()
-    assert "3 people without a team." in page and "No judge has a team yet." in page and "3 never invited" in page
+    assert "3 people without a team." in page and "No judge has a team yet." in page and "Send it to all 3" in page
     assert client.post(url, {"action": "send_new"}).status_code == 302
     assert not OutboxEmail.objects.filter(dedupe_key__startswith="invite-").exists()  # no confirm tick
     client.post(url, {"action": "send_new", "confirm": "1"})
@@ -137,6 +141,41 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     for person in (admin_user, organiser):  # any event has the page, for whoever may write to its people
         client.force_login(person)
         assert client.get(reverse("event_invites", args=[talk.slug])).status_code == 200
+
+
+def test_only_the_leader_of_each_team_is_told_and_tells_the_others(client, hack, admin_user, team_of, place_of):
+    rockets, asha = team_of(hack, "Asha Rao", "Rockets")
+    ravi, noor, url = place_of(hack, "Ravi Kumar"), place_of(hack, "Noor Khan"), reverse("event_invites", args=[hack.slug])
+    join(ravi, rockets)
+    client.force_login(admin_user)
+    page = main_words(client.get(url))
+    assert "The leader of each team 1 Everyone 3" in page and "1 person is in no team, so no leader tells them. See who" in page
+    assert "1 is in a team without a room." in page and "Send it to one leader" in page and "Noor Khan" not in page
+    assert "1 email is on the way." in words(client.post(url, {"action": "send_new", "confirm": "1"}, follow=True).content.decode())
+    letter = read_by(asha.person, "invite")
+    assert "Only you get this email for Rockets, so please tell Ravi Kumar. They can sign in too" in letter and told("invite") == {asha.person.email}
+    assert "Everyone here has had it." in main_words(client.get(url))
+    # The second button, for everyone. The leader had theirs.
+    page = main_words(client.get(f"{url}?show=everyone"))
+    assert "Send it to the 2 who never got it" in page and "Asha Rao Rockets · " in page and "no leader tells them" not in page
+    client.post(f"{url}?show=everyone", {"action": "send_new", "confirm": "1"})
+    assert told("invite") == {place.person.email for place in (asha, ravi, noor)} and "Only you" not in read_by(ravi.person, "invite")
+
+
+def test_a_leader_sees_who_never_signed_in_and_sends_them_the_way(client, hack, team_of, place_of):
+    rockets, asha = team_of(hack, "Asha Rao", "Rockets")
+    ravi, meena, page = place_of(hack, "Ravi Kumar"), place_of(hack, "Meena Iyer"), reverse("own_team", args=[hack.slug])
+    for place in (ravi, meena):
+        join(place, rockets)
+    client.force_login(asha.person)
+    html = client.get(page)
+    assert "Ravi Kumar and Meena Iyer haven't signed in yet" in main_words(html)
+    text = unquote_plus(html.content.decode().split("https://wa.me/?text=")[1].split('"')[0])
+    assert f"/signin/code/?next={page}" in text and "The first time, you type your KL email there and get a code." in text
+    client.force_login(ravi.person)
+    assert "signed in yet" not in main_words(client.get(page))  # only the leader is asked to
+    client.force_login(asha.person)
+    assert "Meena Iyer hasn't signed in yet" in main_words(client.get(page))
 
 
 # --- Marks for students ----------------------------------------------------------------------

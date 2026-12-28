@@ -19,7 +19,7 @@ Kind, Status = OutboxEmail.Kind, OutboxEmail.Status
 
 @dataclass(frozen=True)
 class Outlook:
-    """What becomes of letters to many people that are put in the queue now."""
+    """What becomes of letters that are put in the queue now, one for each of many people."""
 
     count: int
     today: int  # how many of them still go out today
@@ -46,14 +46,21 @@ def budget() -> Budget:
     return current_budget()
 
 
+def in_a_day(kind) -> int:
+    """How many emails of this kind can go out in a day. All leave some for sign-in codes, and letters to many people leave a few more
+    for whoever needs an email now."""
+    left_for_one = settings.MAIL_SINGLE_RESERVE if kind in FOR_MANY else 0
+    return max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - left_for_one)
+
+
 def for_many_a_day() -> int:
     """How many letters to many people can go out in a day."""
-    return max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE)
+    return in_a_day(Kind.MESSAGE)
 
 
-def outlook(count: int) -> Outlook:
-    """For this many letters. The ones that wait already go first."""
-    waiting, a_day = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count(), for_many_a_day()
+def outlook(count: int, kind=Kind.MESSAGE) -> Outlook:
+    """For this many letters of one kind. The ones that wait already go first."""
+    waiting, a_day = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count(), in_a_day(kind)
     today = max(0, min(count, a_day - budget().sent_last_day - waiting))
     return Outlook(count, today, minutes=ceil((waiting + today) / settings.MAIL_RATE_PER_MINUTE), days=ceil((count - today) / a_day),
                    is_paused=SiteSettings.load().email_paused)

@@ -5,7 +5,6 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -13,7 +12,7 @@ from access.rules import Rights
 from access.selectors import event_for
 from mailer.selectors import Outlook, outlook
 from mailer.services import try_again
-from ops.words import counted
+from ops.words import counted, in_whatsapp
 
 from . import services
 from .forms import LineForm, NoticeForm
@@ -76,7 +75,7 @@ def message(request, slug, pk):
         "event": event, "notice": notice, "group": group_at(event, notice.to_group), "people": people, "outlook": _by_email(people),
         "letter": services.as_an_email(notice, request.user), "words": services.to_share(notice),
         "went_out": one_that_went_out(event, notice.about) if notice.sent_at else None,
-        "whatsapp": f"https://wa.me/?{urlencode({'text': services.to_share(notice)})}"})
+        "whatsapp": in_whatsapp(services.to_share(notice))})
 
 
 @login_required

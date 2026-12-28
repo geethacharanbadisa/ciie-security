@@ -3,14 +3,20 @@
 import re
 
 import pytest
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
+from django.core import mail
 from django.urls import reverse
+from django.utils import timezone
 
 from access.services import change_job, give_job
 from mailer.models import OutboxEmail
-from mailer.services import LOGIN_BODY_REMOVED
+from mailer.services import LOGIN_BODY_REMOVED, send_pending
 from people.logins import login_states
 from people.models import Person
+from people.services import issue_temp_password
 from registrations.services import register
+from teams.services import join
+from tests.reading import main_words
 
 PASSWORD = "Correct-Horse-Battery-9"
 
@@ -37,8 +43,6 @@ def login_emails(person=None):
 
 def sent_password(capture, client, *args, **kwargs):
     """Post, run the on-commit sends, and return the temporary passwords in the emails sent."""
-    from django.core import mail
-
     before = len(mail.outbox)
     with capture(execute=True):
         response = client.post(*args, **kwargs)
@@ -131,8 +135,6 @@ def test_students_get_login_details_and_only_admins_send_them(client, hack, orga
     client.force_login(admin_user)
     _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "students"), {"scope": "remaining"})
     assert len(passwords) == 2
-    from django.core import mail
-
     assert reverse("own_team", args=[hack.slug]) in mail.outbox[-1].body
     assert client.get(url(hack, "students")).content.decode().count("Sent ") >= 2
 
@@ -164,3 +166,62 @@ def test_login_details_are_never_resent_as_copies_from_the_outbox(client, hack, 
     sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "remaining"})
     client.post(reverse("admin_email", args=[login_emails().get().pk]), {"do": "again"})
     assert login_emails().count() == 1
+
+
+# --- Only the leaders of the teams ---------------------------------------------------------------
+
+
+@pytest.fixture
+def teams(hack, team_of, place_of):
+    """Asha leads the Rockets with Ravi and Meena, Kabir is alone in a team, and Noor is in none. Returns their places by first name."""
+    rockets, asha = team_of(hack, "Asha Rao", "Rockets")
+    _, kabir = team_of(hack, "Kabir Das", "Comets")
+    others = {name: place_of(hack, name) for name in ("Ravi Kumar", "Meena Iyer", "Noor Khan")}
+    join(others["Ravi Kumar"], rockets)
+    join(others["Meena Iyer"], rockets)
+    return {"asha": asha, "kabir": kabir, "ravi": others["Ravi Kumar"], "meena": others["Meena Iyer"], "noor": others["Noor Khan"]}
+
+
+def test_one_email_for_each_team_and_its_leader_tells_the_others(client, hack, teams, admin_user, django_capture_on_commit_callbacks):
+    client.force_login(admin_user)
+    page = client.get(url(hack, "students"))
+    assert "Login details of the team leaders" in main_words(page) and "The leader of each team 2 Everyone 5" in main_words(page)
+    assert "1 person is in no team, so no leader tells them. See who" in main_words(page) and "Send to all 2" in main_words(page)
+    _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "students"), {"scope": "remaining"})
+    texts = {message.to[0]: " ".join(message.body.split()) for message in mail.outbox}
+    assert set(texts) == {teams["asha"].person.email, teams["kabir"].person.email} and len(passwords) == 2
+    assert ("Only you get this email for Rockets, so please tell Meena Iyer and Ravi Kumar. They can sign in too: the first time, they type their "
+            "own KL email at ") in texts[teams["asha"].person.email]
+    assert "Only you" not in texts[teams["kabir"].person.email]  # there is nobody else to tell
+
+
+def test_everyone_stays_as_a_second_button(client, hack, teams, admin_user, django_capture_on_commit_callbacks):
+    client.force_login(admin_user)
+    everyone = url(hack, "students") + "?show=everyone"
+    page = main_words(client.get(everyone))
+    assert "Login details of the people who take part" in page and "Send to all 5" in page and "no leader tells them" not in page
+    _, passwords = sent_password(django_capture_on_commit_callbacks, client, everyone, {"scope": "remaining"})
+    assert len(passwords) == 5 and not any("Only you" in message.body for message in mail.outbox)
+
+
+def test_many_emails_leave_the_page_to_the_worker(client, hack, make_person, admin_user, django_capture_on_commit_callbacks):
+    for _ in range(6):
+        register(event=hack, person=make_person())
+    client.force_login(admin_user)
+    _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "students"), {"scope": "remaining"})
+    assert passwords == [] and login_emails().filter(status=OutboxEmail.Status.QUEUED).count() == 6
+    send_pending()
+    assert login_emails().filter(status=OutboxEmail.Status.SENT).count() == 6
+
+
+def test_a_temporary_password_is_quick_to_make_and_stored_again_at_the_first_sign_in(client, make_person):
+    def rounds():
+        return int(Person.objects.get(pk=person.pk).password.split("$")[1])
+
+    person = make_person(email="asha@example.com")
+    password = issue_temp_password(person, timezone.now() + timezone.timedelta(days=1))
+    assert rounds() == 20_000 and not person.check_password(password.lower())
+    client.post(reverse("signin"), {"login": "asha@example.com", "password": password})
+    assert rounds() == PBKDF2PasswordHasher.iterations
+    client.post(reverse("password_change"), {"password": PASSWORD})
+    assert rounds() == PBKDF2PasswordHasher.iterations and Person.objects.get(pk=person.pk).check_password(PASSWORD)

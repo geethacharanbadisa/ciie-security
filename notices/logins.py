@@ -13,9 +13,10 @@ from access.selectors import own_password_only
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from people.services import issue_temp_password
-from registrations.selectors import everyone_at
+from registrations.notify import for_the_others
 
 DAYS_AFTER = 2  # so long after the event a password from the Excel file still works
+A_FEW = 5  # emails that go out while somebody waits for the page. The worker sends more than that
 
 
 # The people of an event who get their login details together, and what they are in the email that tells them what they find inside.
@@ -40,10 +41,11 @@ def may_send(rights, event, who) -> bool:
     return event.has("teams") and who in GROUPS and (rights.is_admin or (who == "faculty" and rights.can("make_logins")))
 
 
-def who_can_get_them(event, who, by) -> tuple[list[Person], list[tuple[Person, str]]]:
-    """(the people of this group to whom this person may send login details, [(somebody else, why not)])"""
+def who_can_get_them(event, who, by, hears=None) -> tuple[list[Person], list[tuple[Person, str]]]:
+    """(the people of this group to whom this person may send login details, [(somebody else, why not)]). hears: which of those who
+    take part (notices/who_hears.py)."""
     if who == "students":
-        people = [place.person for place in everyone_at(event)]
+        people = [place.person for place in hears.places]
     else:
         teaches = Q(job__in=EventJob.FOR_FACULTY)
         jobs = event.jobs.active().filter(teaches if who == "faculty" else ~teaches)
@@ -52,10 +54,12 @@ def who_can_get_them(event, who, by) -> tuple[list[Person], list[tuple[Person, s
     return [person for person in people if person.pk not in left_out], [(person, left_out[person.pk]) for person in people if person.pk in left_out]
 
 
-def send(event, who, people) -> int:
+def send(event, who, people, hears=None) -> int:
     """A new temporary password for each of these people. Returns how many emails are on their way: nobody gets one without an
-    address, or a second one within a few minutes."""
-    return sum(send_login_details(person, event=event, role=GROUPS[who]) for person in people)
+    address, or a second one within a few minutes. hears: if only the leaders of the teams get one, it says so."""
+    more = {place.person_id: for_the_others(place) for place in hears.places} if hears and hears.only_leaders else {}
+    send_now = None if len(people) <= A_FEW else False
+    return sum(send_login_details(person, event=event, role=GROUPS[who], more=more.get(person.pk, ""), send_now=send_now) for person in people)
 
 
 def send_to(event, who, rows, *, by) -> tuple[list, list[tuple[Person, str]]]:

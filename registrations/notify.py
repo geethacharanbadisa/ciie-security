@@ -6,6 +6,7 @@ All of them go through the queue of the mailer app, so the limits of a day and a
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import get_text_list
 
 from events.notify import when_and_where
 from mailer.letters import Button, Facts, Words, send_letter, send_letters
@@ -136,12 +137,32 @@ def _remember(registration) -> None:
     registration.save(update_fields=["added_email_at"])
 
 
+def _their_address(event) -> str:
+    return "KL email" if event.needs_kl_ids else "email"
+
+
+def how_to_sign_in(registration) -> str:
+    """What a leader sends to the others in the team, in a chat."""
+    event = registration.event
+    page = settings.SITE_URL + with_next("signin_code", reverse("own_team", args=[event.slug]))
+    return f"*{event.title}*\nOur team's page: {page}\nThe first time, you type your {_their_address(event)} there and get a code."
+
+
+def for_the_others(registration) -> str:
+    """What to say to the only one of a team who hears how to sign in."""
+    others = [member.registration.person.display_name for member in registration.team.members.all() if member.registration_id != registration.pk]
+    if not others:
+        return ""
+    return (f"Only you get this email for {registration.team.name}, so please tell {get_text_list(others, 'and')}. They can sign in too: the "
+            f"first time, they type their own {_their_address(registration.event)} at {settings.SITE_URL}{reverse('signin_code')} and get a code.")
+
+
 def invite_key(registration, attempt: int) -> str:
     return f"invite-{registration.event_id}-{registration.pk}-{attempt}"
 
 
-def send_invite(registration, attempt: int = 1) -> bool:
-    """Queue the "you can sign in now" email. attempt > 1 is a confirmed resend."""
+def send_invite(registration, attempt: int = 1, more: str = "") -> bool:
+    """Queue the "you can sign in now" email, for the worker to send. attempt > 1 is a confirmed resend. more: what else to tell them."""
     event = registration.event
     if event.has("judges"):
         room = ", room" if event.has("rooms") else ""
@@ -155,5 +176,6 @@ def send_invite(registration, attempt: int = 1) -> bool:
     return send_letter(
         registration.person, f"{event.title}: sign in to see {about}",
         f"You can now sign in to the {settings.CLUB_NAME} portal to see your place in {event.title}: {sees}.",
-        *own_page(registration), event=event, about="invite", dedupe_key=invite_key(registration, attempt),
+        *own_page(registration), more, kind=OutboxEmail.Kind.MESSAGE, event=event, about="invite",
+        dedupe_key=invite_key(registration, attempt), send_now=False,
     )

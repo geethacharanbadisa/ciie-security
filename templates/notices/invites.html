@@ -1,55 +1,70 @@
 {% extends "base.html" %}
-{% comment %}Emails everyone who has a place how to sign in. rows, progress, missing, minutes: how far that is, and what is still missing (notices/invites.py).{% endcomment %}
-{% block title %}Sign-in invites · {{ event.title }}{% endblock %}
+{% comment %}An email that tells the people of an event how to sign in, without a password in it. hears: the leader of each team, or everyone
+(notices/who_hears.py); lists, show: ui/list_tabs.html; rows, progress, missing: who had one, and what they would not find yet (notices/invites.py);
+outlook: how long the emails take that nobody has had yet.{% endcomment %}
+{% block title %}How to sign in · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
+<div class="page-mid">
 {% include "home/_back.html" %}
 <header class="tool-head">
   <div>
-    <span class="eyebrow">Email participants</span>
-    <h1 class="heading-3">Send sign-in invites</h1>
-    <p>Everyone who has a place gets an email: they can sign in to see {% if "teams" in event.blocks %}their team{% if "rooms" in event.blocks %}, room{% endif %} and timings, whether their marks are submitted, and their marks once released{% else %}their registration{% endif %}.</p>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Tell them how to sign in</h1>
+    <p>{% if hears.only_leaders %}The leader of each team gets an email, and tells the others in the team.{% else %}Everyone who has a place gets an email.{% endif %} On their page they see {% if "teams" in event.blocks %}their team{% if "rooms" in event.blocks %}, the room{% endif %} and the times{% else %}when and where it is{% endif %}{% if "judges" in event.blocks %}, and their marks once an admin releases them{% endif %}.</p>
   </div>
 </header>
+{% include "ui/list_tabs.html" with what="Who gets it" %}
+{% include "notices/_no_leader.html" %}
 
 <div class="stat-grid mb-4">
-  <div class="stat-card"><div class="stat-value">{{ rows|length }}</div><div class="stat-label">{{ rows|length|pluralize:"person,people" }}</div></div>
-  <div class="stat-card"><div class="stat-value">{{ progress.sent }}</div><div class="stat-label">sent</div></div>
-  <div class="stat-card"><div class="stat-value">{{ progress.queued }}</div><div class="stat-label">waiting to send</div></div>
-  <div class="stat-card{% if progress.failed %} stat-red{% endif %}"><div class="stat-value">{{ progress.failed }}</div><div class="stat-label">failed</div></div>
+  <div class="stat-card"><div class="stat-value">{{ progress.sent }}</div><div class="stat-label">got it</div></div>
+  <div class="stat-card"><div class="stat-value">{{ progress.queued }}</div><div class="stat-label">on the way</div></div>
+  <div class="stat-card"><div class="stat-value">{{ progress.never }}</div><div class="stat-label">not sent yet</div></div>
+  {% if progress.failed %}<div class="stat-card stat-red"><div class="stat-value">{{ progress.failed }}</div><div class="stat-label">didn't go out</div></div>{% endif %}
 </div>
 
+{% if "teams" in event.blocks or missing.no_email %}
 <section class="panel mb-4">
-  <h2 class="panel-title">Before you send</h2>
-  <ul class="mb-0">
-    {% if "teams" in event.blocks %}<li>{% if missing.no_team %}<span class="text-danger">{{ missing.no_team }} {{ missing.no_team|pluralize:"person,people" }} without a team.</span>{% else %}Everyone is in a team.{% endif %}</li>{% endif %}
-    {% if "rooms" in event.blocks %}<li>{% if missing.no_room %}<span class="text-danger">{{ missing.no_room }} in teams without a room.</span>{% else %}Every team has a room.{% endif %}</li>{% endif %}
-    {% if "mentors" in event.blocks %}<li>{% if missing.no_mentor %}{{ missing.no_mentor }} in teams without a mentor.{% else %}Every team has a mentor.{% endif %}</li>{% endif %}
+  <h2 class="panel-title">{% include "ui/icon.html" with name="info" %}What they would find now</h2>
+  <ul class="mb-2">
+    {% if "teams" in event.blocks and not hears.only_leaders %}<li>{% if missing.no_team %}<span class="text-danger">{{ missing.no_team }} {{ missing.no_team|pluralize:"person,people" }} without a team.</span>{% else %}Everyone is in a team.{% endif %}</li>{% endif %}
+    {% if "rooms" in event.blocks %}<li>{% if missing.no_room %}<span class="text-danger">{{ missing.no_room }} {{ missing.no_room|pluralize:"is,are" }} in a team without a room.</span>{% else %}Every team has a room.{% endif %}</li>{% endif %}
+    {% if "mentors" in event.blocks %}<li>{% if missing.no_mentor %}{{ missing.no_mentor }} {{ missing.no_mentor|pluralize:"is,are" }} in a team without a mentor.{% else %}Every team has a mentor.{% endif %}</li>{% endif %}
     {% if "judges" in event.blocks %}<li>{% if missing.no_judges %}<span class="text-danger">No judge has a team yet.</span>{% else %}The judges have their teams.{% endif %}</li>
-    <li>{% if missing.no_times %}<span class="text-danger">No round times set yet.</span>{% else %}Round times are set.{% endif %}</li>
-    {% endif %}
-    {% if missing.no_email %}<li class="text-danger">{{ missing.no_email }} with no email, so they can't be invited.</li>{% endif %}
-    <li>{{ progress.never }} never invited. At {{ a_minute }} a minute that takes about {{ minutes }} minute{{ minutes|pluralize }}. Sign-in codes always go first.</li>
+    <li>{% if missing.no_times %}<span class="text-danger">No round has a time yet.</span>{% else %}The rounds have their times.{% endif %}</li>{% endif %}
+    {% if missing.no_email %}<li class="text-danger">{{ missing.no_email }} {{ missing.no_email|pluralize:"has,have" }} no email, so nothing goes to them.</li>{% endif %}
   </ul>
-  <p class="caption-2 text-secondary mt-2 mb-0">These are warnings: you can still send.</p>
+  <p class="caption-2 text-secondary mb-0">You can send it anyway. What comes later is on their page as soon as it is there.</p>
 </section>
+{% endif %}
 
 <form method="post" class="panel mb-4">{% csrf_token %}
-  {% if event.is_draft %}<p class="mb-0">The event isn't on the website yet, so nobody hears of it. You can send the invites once it is.</p>{% else %}
-  <label class="d-flex gap-2 align-items-center mb-3"><input type="checkbox" name="confirm" value="1" class="form-check-input"> I've checked the above and want to send</label>
+  <h2 class="panel-title">{% include "ui/icon.html" with name="mail" %}Send the email</h2>
+  {% if event.is_draft %}<p class="mb-0">The event isn't on the website yet, so nobody hears of it. You can send the email once it is.</p>
+  {% elif not progress.never and not progress.failed %}<p class="mb-0">{{ rows|yesno:"Everyone here has had it. You can send it once more to a few of them below.,Nobody has a place yet." }}</p>
+  {% else %}
+  {% if progress.never %}<p class="mb-3">{{ outlook.says }}</p>{% endif %}
+  <label class="d-flex gap-2 align-items-center mb-3"><input type="checkbox" name="confirm" value="1" class="form-check-input">Yes, I want to send it</label>
   <div class="d-flex flex-wrap gap-2">
-    <button class="btn btn-primary" type="submit" name="action" value="send_new">Invite the {{ progress.never }} never invited</button>
-    {% if progress.failed %}<button class="btn btn-quiet" type="submit" name="action" value="resend_failed">Resend to the {{ progress.failed }} failed</button>{% endif %}
-    <button class="btn btn-quiet" type="submit" name="action" value="resend_chosen">Send again to the people ticked below</button>
+    {% if progress.never %}<button class="btn btn-primary" type="submit" name="action" value="send_new">Send it to {% if progress.never == rows|length %}{{ progress.never|pluralize:"one,all" }}{% if progress.never > 1 %} {{ progress.never }}{% endif %}{% if hears.only_leaders %} leader{{ progress.never|pluralize }}{% endif %}{% else %}the {{ progress.never }} who never got it{% endif %}</button>{% endif %}
+    {% if progress.failed %}<button class="btn btn-quiet" type="submit" name="action" value="resend_failed">Try the {{ progress.failed }} once more that didn't go out</button>{% endif %}
   </div>
   {% endif %}
-  <div class="table-responsive mt-3"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th></th><th>Name</th><th>Email</th><th>Invite</th></tr></thead>
-    <tbody>{% for place, invite in rows %}<tr>
-      <td><input type="checkbox" name="chosen" value="{{ place.pk }}" class="form-check-input" aria-label="Choose {{ place.person.display_name }}"></td>
-      <td>{{ place.person.display_name }}</td><td>{{ place.person.email|default:"—" }}</td>
-      <td>{% if invite %}<span class="tag{% if invite.1 == 'sent' %} tag-green{% elif invite.1 == 'failed' %} tag-red{% endif %}">{{ invite.1 }}</span>{% if invite.0 > 1 %} <span class="caption-2 text-secondary">({{ invite.0 }} times)</span>{% endif %}{% else %}<span class="caption-2 text-secondary">not yet</span>{% endif %}</td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
 </form>
+
+{% if rows and not event.is_draft %}
+<h2 class="heading-5 mb-1">One by one</h2>
+<p class="text-secondary mb-3">Somebody can't find it? Tick them, and it goes out to them again.</p>
+<form class="people mb-4" method="post" onsubmit="return confirm('Send it to the people you ticked?');">{% csrf_token %}<input type="hidden" name="confirm" value="1">
+  <ul class="names">
+    {% for place, invite in rows %}
+    <li class="place"><label class="place-tick"><input class="form-check-input" type="checkbox" name="chosen" value="{{ place.pk }}" aria-label="Tick {{ place.person.display_name }}"></label>
+      <div class="place-who"><span class="place-text"><span class="tick-name">{{ place.person.display_name }}<small>{% if place.is_in_a_team %}{{ place.team.name }} · {% endif %}{{ place.person.email|default:"no email" }}</small></span><span class="place-tags">{% if invite %}<span class="tag{% if invite.1 == 'sent' %} tag-green{% elif invite.1 == 'failed' %} tag-red{% else %} tag-amber{% endif %}">{% if invite.1 == 'sent' %}Got it{% elif invite.1 == 'failed' %}Didn't go out{% elif invite.1 == 'cancelled' %}Taken back{% else %}On the way{% endif %}</span>{% if invite.0 > 1 %} <span class="caption-2 text-secondary">{{ invite.0 }} times</span>{% endif %}{% else %}<span class="tag">Not sent</span>{% endif %}</span></span></div></li>
+    {% endfor %}
+  </ul>
+  <div class="ticked-bar" role="group" aria-label="The people you ticked"><strong data-ticked>To the ticked people</strong><button class="btn btn-quiet btn-sm" type="submit" name="action" value="resend_chosen">Send it</button></div>
+</form>
+{% endif %}
+</div>
 {% endblock %}

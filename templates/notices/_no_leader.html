@@ -1,0 +1,2 @@
+{% comment %}The people whom no leader tells how to sign in, because they are in no team. hears: WhoHears in notices/who_hears.py.{% endcomment %}
+{% if hears.only_leaders and hears.no_team %}<div class="alert alert-info" data-testid="no-leader">{{ hears.no_team }} {{ hears.no_team|pluralize:"person is,people are" }} in no team, so no leader tells them. <a href="{% url 'participants' event.slug %}?show=no_team">See who</a></div>{% endif %}
