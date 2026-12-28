@@ -11,7 +11,7 @@ from access.models import FacultyRequest
 from attendance.models import ChangeRequest
 from events.models import Event
 from home.words import moment
-from judging.selectors import rounds_to_decide
+from judging.selectors import rounds_to_decide, without_a_mark_sheet
 from results.selectors import waiting_to_be_shown
 
 NAMED = 2  # of the people who ask to be faculty
@@ -27,7 +27,7 @@ class Waiting:
 
 
 def waiting_for(admin) -> list[Waiting]:
-    return [*_who_goes_on(), *_attendance_changes(), *_events(), *_winners(admin), *_faculty()]
+    return [*_who_goes_on(), *_attendance_changes(), *_events(), *_mark_sheets(), *_winners(admin), *_faculty()]
 
 
 def _who_goes_on():
@@ -48,6 +48,13 @@ def _events():
         asker = event.asked_by.display_name if event.asked_by else "An organiser"
         yield Waiting(event.title, "calendar", f"{asker} asks for your yes. It starts {moment(event.starts_at)}.",
                       reverse("event_check", args=[event.slug]), "Yes or no?")
+
+
+def _mark_sheets():
+    for event, rounds in without_a_mark_sheet().items():
+        names = get_text_list([round_.name for round_ in rounds], "and")
+        yield Waiting(event.title, "star-four", f"{names} {'has' if len(rounds) == 1 else 'have'} no mark sheet yet, so the judges can't give marks.",
+                      reverse("event_round", args=[event.slug, rounds[0].pk]), "Make the mark sheet")
 
 
 def _winners(admin):

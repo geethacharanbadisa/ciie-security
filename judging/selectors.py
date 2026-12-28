@@ -92,6 +92,15 @@ def rounds_to_decide() -> list[tuple[Round, Round]]:
     return [found for event in events if (found := waiting_to_go_on(list(event.rounds.all())))]
 
 
+def without_a_mark_sheet() -> dict[Event, list[Round]]:
+    """{a coming event: its rounds that have no mark sheet yet}, where none of its organisers may make one."""
+    missing, coming = defaultdict(list), Event.objects.upcoming().filter(status=Event.Status.PUBLISHED)
+    for round_ in Round.objects.filter(criteria=None, event__in=coming).select_related("event").order_by("event__starts_at", "event", "position", "pk"):
+        missing[round_.event].append(round_)
+    return {event: rounds for event, rounds in missing.items()
+            if not any(job.allows("manage_fields") for job in event.jobs.organisers().active())}
+
+
 def rounds_ahead(event):
     """The rounds in which no judge has begun yet."""
     return event.rounds.exclude(pk__in=Assignment.objects.filter(round__event=event).begun().values("round"))
