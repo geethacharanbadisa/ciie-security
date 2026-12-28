@@ -1,0 +1,20 @@
+{% comment %}Floor by floor, every room that has teams: who mentors them, and who marks them. plan: judging.plan.Plan{% endcomment %}
+{% for floor, rooms in plan.floors %}
+<section class="mb-4">
+  <h2 class="heading-5">{{ floor }}</h2>
+  <ul class="reg-list">
+    {% for row in rooms %}{% with fits=row.room.capacity many=row.teams|length %}
+    <li class="reg-row" data-testid="room">
+      <div class="person room-plan">
+        <div><span class="r-title">{{ row.room }}</span> <span class="tag{% if fits and many > fits %} tag-red{% endif %}">{{ many }} team{{ many|pluralize }}{% if fits %}, {{ fits }} fit{% endif %}</span></div>
+        <dl>
+          <div><dt>Teams</dt><dd>{{ row.teams|join:", " }}</dd></div>
+          {% if row.mentors %}<div><dt>Mentor{{ row.mentors|length|pluralize }}</dt><dd>{% for who, teams in row.mentors %}{% include "judging/_who_has.html" %}{% endfor %}</dd></div>{% endif %}
+          {% for round, judges in row.judges %}{% if judges %}<div><dt>{% if round %}Judges, {{ round }}{% else %}Judges{% endif %}</dt><dd>{% for who, teams in judges %}{% include "judging/_who_has.html" %}{% endfor %}</dd></div>{% endif %}{% endfor %}
+        </dl>
+      </div>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+</section>
+{% endfor %}

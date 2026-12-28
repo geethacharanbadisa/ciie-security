@@ -13,7 +13,7 @@ from .sheet import Report, job_of
 def bring_in_marking(sheet, only, by) -> Report:
     """Rows of (round, judge, team or room). A sheet may give a judge teams in two rooms of a hackathon, with a warning; nobody gets a
     team that they mentor or are in, and whoever gets the other teams of a room gets those."""
-    event, report, rules = sheet.event, Report(), {}
+    event, report, rules = sheet.event, Report(), Rules(sheet.event)
     for row, data, _ in sheet.rows(only):
         round_, judge = _round(event, data.get("round") or ""), job_of(event.jobs.judges(), data.get("faculty"))
         if not round_:
@@ -26,8 +26,7 @@ def bring_in_marking(sheet, only, by) -> Report:
         if problem:
             report.skip(row, problem)
             continue
-        rules[round_] = rules.get(round_) or Rules(round_)
-        given, refused = give(round_, [(judge, team) for team in teams], FROM_A_SHEET, rules[round_])
+        given, refused = give(round_, [(judge, team) for team in teams], FROM_A_SHEET, rules)
         report.created += given
         for one in refused:
             (report.skip if len(refused) == len(teams) else report.warn)(row, str(one))

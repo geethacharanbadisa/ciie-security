@@ -242,6 +242,14 @@ def set_mentor(team, person, name="", *, by=None) -> None:
 
 
 @transaction.atomic
+def set_mentor_of_many(teams, person, *, by=None) -> None:
+    """The same for a few teams of an event at once."""
+    Team.objects.filter(pk__in=[team.pk for team in teams]).update(mentor=person, mentor_name="")
+    if person:
+        give_job(teams[0].event, person, EventJob.Job.MENTOR, by=by)
+
+
+@transaction.atomic
 def claim_teams(job) -> list[Team]:
     """A new mentor gets the teams that already named them: a list of students can come before the list of mentors, and
     then a team's mentor is only a name, an email or an employee ID that was in the sheet."""

@@ -1,0 +1,2 @@
+{% comment %}Someone, and which of the teams in a room are theirs, unless they have all of them. many: how many teams are in the room.{% endcomment %}
+<span>{{ who }}{% if teams|length != many %} <small>{{ teams|join:", " }}</small>{% endif %}</span>

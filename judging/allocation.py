@@ -15,6 +15,7 @@ from teams.models import Team, TeamMember, team_number_order
 
 from .models import Assignment
 from .rubric import eligible_team_ids, eligible_teams, sheets_of
+from .selectors import floors_of_people
 
 BY_HAND, FROM_A_SHEET, SHARED_OUT = Assignment.Source.WEBSITE, Assignment.Source.IMPORT, Assignment.Source.RANDOM
 
@@ -27,17 +28,18 @@ class AllocationError(Exception):
 
 
 class Rules:
-    """Which judges may mark which teams in a round. What it takes to know that is fetched once, for all of them."""
+    """Which judges may mark which teams at an event. What it takes to know that is fetched once, for all of them."""
 
-    def __init__(self, round_):
-        event = round_.event
-        self.round, self.still_in = round_, eligible_team_ids(round_)
+    def __init__(self, event):
         self.members = set(TeamMember.objects.filter(team__event=event).values_list("registration__person", "team"))
         self.volunteers = set(event.jobs.volunteers().active().values_list("person", "rooms"))
+        self.still_in = {}  # {round: the numbers of the teams that go through it, or None for all of them}
 
-    def is_in(self, team) -> bool:
+    def is_in(self, team, round_) -> bool:
         """Whether this team goes through the round."""
-        return self.still_in is None or team.pk in self.still_in
+        if round_ not in self.still_in:
+            self.still_in[round_] = eligible_team_ids(round_)
+        return self.still_in[round_] is None or team.pk in self.still_in[round_]
 
     def why_never(self, judge, team) -> str:
         """Why this judge marks this team in no round at all ("they mentor this team"), or ""."""
@@ -49,8 +51,8 @@ class Rules:
             return f"they volunteer in {team.room.name}, where they take the attendance of this team"
         return ""
 
-    def why_not(self, judge, team) -> str:
-        return self.why_never(judge, team) or ("" if self.is_in(team) else f"it did not go on to {self.round.name}")
+    def why_not(self, judge, team, round_) -> str:
+        return self.why_never(judge, team) or ("" if self.is_in(team, round_) else f"it did not go on to {round_.name}")
 
 
 @dataclass(frozen=True)
@@ -72,19 +74,28 @@ class Refused:
 def give(round_, pairs, source, rules=None) -> tuple[int, list[Refused]]:
     """Give judges teams in a round. pairs: [(judge, team)]. Returns how many of these are new, and the ones that aren't allowed.
     What the judges have already stays as it is."""
-    rules, there, new, refused = rules or Rules(round_), set(round_.assignments.values_list("faculty", "team")), [], []
+    rules, there, new, refused = rules or Rules(round_.event), set(round_.assignments.values_list("faculty", "team")), [], []
     for judge, team in pairs:
         if {judge.event_id, team.event_id} != {round_.event_id}:
             raise ValueError("The round, the judge and the team belong to different events.")
         if (judge.pk, team.pk) in there:
             continue
-        if why := rules.why_not(judge, team):
+        if why := rules.why_not(judge, team, round_):
             refused.append(Refused(judge, team, why))
             continue
         there.add((judge.pk, team.pk))
         new.append(Assignment(round=round_, faculty=judge, team=team, source=source))
     Assignment.objects.bulk_create(new, ignore_conflicts=True)  # someone else may give the same team in the same moment
     return len(new), refused
+
+
+@transaction.atomic
+def give_only(round_, pairs, source, rules=None) -> None:
+    """The same, but every other team of the round is taken away from its judges, as far as they have not begun with it."""
+    wanted = {(judge.pk, team.pk) for judge, team in pairs}
+    others = [pk for pk, *pair in round_.assignments.values_list("pk", "faculty", "team") if tuple(pair) not in wanted]
+    take_away(Assignment.objects.filter(pk__in=others))
+    give(round_, pairs, source, rules)
 
 
 @transaction.atomic
@@ -139,8 +150,8 @@ def set_teams(judge, round_, teams) -> list[Team]:
 @transaction.atomic
 def copy_teams(round_, to) -> int:
     """In the round "to", the judges get the teams that they have in this one, as far as those go on to it. Returns how many."""
-    rules, sheets = Rules(to), round_.assignments.filter(faculty__is_active=True).select_related("faculty__person", "team__room")
-    return give(to, [(sheet.faculty, sheet.team) for sheet in sheets if rules.is_in(sheet.team)], SHARED_OUT, rules)[0]
+    rules, sheets = Rules(to.event), round_.assignments.filter(faculty__is_active=True).select_related("faculty__person", "team__room")
+    return give(to, [(sheet.faculty, sheet.team) for sheet in sheets if rules.is_in(sheet.team, to)], SHARED_OUT, rules)[0]
 
 
 # --- Sharing the teams out --------------------------------------------------------------------------
@@ -162,8 +173,8 @@ class Shared:
 class _Sharing:
     """Who has which teams in a round, while the rest of them is given out."""
 
-    def __init__(self, round_, judges):
-        self.round, self.rules = round_, Rules(round_)
+    def __init__(self, round_, judges, rules):
+        self.round, self.rules = round_, rules
         self.has = defaultdict(set)  # {team: its judges}
         self.many, self.room = Counter(), {}  # {judge: how many teams they have}, and the room of the last one
         self.pairs = []
@@ -217,13 +228,13 @@ def share_out(rounds, per_team: int, *, in_groups=False, most: int | None = None
     stay together in groups of this many, and a team without judges gets one whole group (again: one with judges too, on top).
     most: a group gets no more teams than this, all from one room.
     """
-    judges = list(rounds[0].event.jobs.judges().active().select_related("person"))
+    judges, rules = list(rounds[0].event.jobs.judges().active().select_related("person")), Rules(rounds[0].event)
     shared, known = Shared(), {}
     for round_ in rounds:
-        sharing = _Sharing(round_, judges)
+        sharing = _Sharing(round_, judges, rules)
         if not shared.groups:
             shared.groups = _groups(judges, per_team, sharing.has.values()) if in_groups else [[judge] for judge in judges]
-        for team in _hard_ones_first(round_, shared.groups, sharing.rules, by_room=bool(most)):
+        for team in _hard_ones_first(round_, shared.groups, rules, by_room=bool(most)):
             has = sharing.has[team.pk]
             wanted = max(per_team - len(has), 0) if not in_groups else 1 if again or not has else 0
             chosen = sharing.best(team, shared.groups, known.get(team.pk, frozenset()), most)[:wanted]
@@ -273,19 +284,25 @@ def _hard_ones_first(round_, groups, rules, by_room) -> list[Team]:
 
 @transaction.atomic
 def pass_on(judge, rounds, to=None) -> Shared:
-    """For a judge who can't come: each team that they haven't begun with goes to the judge with the fewest teams who may mark it.
-    to: only to one of these judges. Without any, its other judges go on without this one."""
+    """For a judge who can't come: each team that they haven't begun with goes to a judge who may mark it, to somebody on the same
+    floor if there is one, and there to the one with the fewest teams. to: only to one of these judges. Without any, its other
+    judges go on without this one."""
     others = list(judge.event.jobs.judges().active().exclude(pk=judge.pk).select_related("person") if to is None else to)
-    shared, groups = Shared(), [[other] for other in others]
+    shared, groups, rules, floors = Shared(), [[other] for other in others], Rules(judge.event), floors_of_people(judge.event)
+
+    def is_far(group) -> bool:
+        there = floors[group[0].person_id]
+        return bool(there and team.room and team.room.floor) and team.room.on_floor not in there
+
     for round_ in rounds:
-        theirs, sharing = round_.assignments.filter(faculty=judge), _Sharing(round_, others)
+        theirs, sharing = round_.assignments.filter(faculty=judge), _Sharing(round_, others, rules)
         begun = theirs.begun()
         shared.kept += [sheet.team for sheet in begun.filter(submitted_at=None).select_related("team") if sheet.team not in shared.kept]
-        teams = [sheet.team for sheet in theirs.exclude(pk__in=begun).select_related("team__room") if sharing.rules.is_in(sheet.team)]
+        teams = [sheet.team for sheet in theirs.exclude(pk__in=begun).select_related("team__room") if rules.is_in(sheet.team, round_)]
         take_away(theirs)
         for team in sorted(teams, key=lambda team: len(sharing.best(team, groups))):  # the ones that few may mark come first
             if best := sharing.best(team, groups):
-                sharing.put(team, best[0])
+                sharing.put(team, min(best, key=is_far))
             elif team not in shared.short:
                 shared.short.append(team)
         shared.given += sharing.save()[0]
@@ -325,9 +342,8 @@ def two_rooms(event) -> list[str]:
 
 def not_theirs_any_more(event) -> list[str]:
     """The judges who got a team first, and then became its mentor, a member of it or a volunteer in its room."""
-    found = []
+    found, rules = [], Rules(event)
     for round_ in event.rounds.all():
-        rules = Rules(round_)
         for sheet in round_.assignments.select_related("faculty__person", "team__room").order_by("faculty__person__full_name", "team__name"):
             if why := rules.why_never(sheet.faculty, sheet.team):
                 found.append(f"{sheet.faculty} should not mark {sheet.team.name} in {round_}: {why}.")

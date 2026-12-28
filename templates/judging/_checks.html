@@ -1,0 +1,13 @@
+{% comment %}What is right about a plan of who goes where, and what isn't. checks: judging.plan.Plan.checks{% endcomment %}
+<ul class="answers checks" data-testid="checks">
+  {% for check in checks %}
+  <li{% if not check.is_fine %} class="is-wrong" data-testid="wrong"{% endif %}>
+    <span class="answer-mark{% if not check.is_fine %} is-warning{% endif %}">{% if check.is_fine %}{% include "ui/icon.html" with name="check-circle" %}{% else %}{% include "ui/icon.html" with name="warning" %}{% endif %}</span>
+    <div>
+      <p>{{ check.says }}</p>
+      {% if check.about|length > 3 %}<details><summary>See which</summary><ul>{% for one in check.about %}<li>{{ one }}</li>{% endfor %}</ul></details>
+      {% elif check.about %}<p class="answer-warning">{{ check.about|join:", " }}</p>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>

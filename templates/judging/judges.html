@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% load letters %}{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.
-groups: [(a group whose judges mark all of its teams together, these judges)], or everyone under none, each with their own teams.
+{% load letters %}{% comment %}The judges of an event, each with the teams they mark in one round. is_ready: there are teams, judges and a round. form: shares the teams out,
+where they don't go to rooms. given: some judge has teams. walking: how many people have to change floors. groups: [(a group whose judges mark all of its teams together, these judges)], or everyone under none, each with their own teams.
 undecided: the round before this one, while nobody knows yet who goes on.{% endcomment %}
 {% block title %}Who marks which team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -13,11 +13,11 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
     <h1 class="heading-3">Who marks which team</h1>
     <p>A judge sees and marks only the teams that are given to them here.</p>
   </div>
-  {% if form and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
+  {% if is_ready and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
 </header>
 {% letter_hint "marks" %}
 
-{% if not form %}
+{% if not is_ready %}
 <div class="empty-state">
   <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
   <h2>First {% if not teams %}the teams{% elif not judges %}the judges{% else %}a round{% endif %}</h2>
@@ -30,8 +30,14 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
 {% elif alone %}<div class="alert alert-warning" data-testid="alone">{{ alone|length }} of {{ teams }} teams {{ alone|length|pluralize:"has,have" }} no judge in {{ round.name }}: {{ alone|join:", " }}.</div>
 {% else %}<div class="alert alert-success">Every team has a judge in {{ round.name }}.</div>{% endif %}
 {% if clashes %}<div class="alert alert-warning" data-testid="clashes">{{ clashes.0 }}{% if clashes|length > 1 %} {{ clashes|length|add:-1 }} more judge{{ clashes|length|add:-1|pluralize:" has,s have" }} that too.{% endif %} <a href="{% url 'event_times' event.slug %}?round={{ round.pk }}">See the times</a></div>{% endif %}
+{% if walking %}<div class="alert alert-warning" data-testid="walking">{{ walking }} {{ walking|pluralize:"person has,people have" }} to change floors. <a href="{% url 'event_who_goes_where' event.slug %}">See who goes where</a></div>{% endif %}
 
-{% if can.edit_allocations %}
+{% if not form %}
+<section class="next-step is-quiet mb-5">
+  <div><h2 class="heading-6">Share the teams out</h2><p>Together with the rooms and the mentors, so that nobody has to change floors.</p></div>
+  <a class="btn btn-primary" href="{% url 'event_who_goes_where' event.slug %}">Who goes where</a>
+</section>
+{% elif can.edit_allocations %}
 <details class="form-card share-out mb-5"{% if alone or form.errors %} open{% endif %}>
   <summary><h2 class="heading-5">Share the teams out</h2></summary>
   <form method="post">{% csrf_token %}
@@ -63,7 +69,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
   {% endwith %}{% endfor %}
 </ul>
 {% endfor %}
-{% if form.afresh and can.edit_allocations %}<form method="post" action="{% url 'event_judges_clear' event.slug %}" onsubmit="return confirm('Take the teams away from all the judges, in every round? Marks that a judge has given stay.');">{% csrf_token %}<button class="btn btn-quiet" type="submit">Take all the teams away again</button></form>{% endif %}
+{% if given and can.edit_allocations %}<form method="post" action="{% url 'event_judges_clear' event.slug %}" onsubmit="return confirm('Take the teams away from all the judges, in every round? Marks that a judge has given stay.');">{% csrf_token %}<button class="btn btn-quiet" type="submit">Take all the teams away again</button></form>{% endif %}
 {% endif %}
 </div>
 {% endblock %}

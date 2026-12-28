@@ -60,7 +60,7 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
     assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
     timed = ["Judges and marks", "Times", "Who came", "Winners", "Certificates", "Report"]
     assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed]
-    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *timed]
+    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Who goes where", *timed]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
 
@@ -211,7 +211,7 @@ def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
     assert next_up(ideathon) == ["Problems"]
     ideathon.problems.create(title="Food waste")
     assert next_up(ideathon) == ["Judges and marks"]
-    assert next_up(run("hackathon")) == ["Rooms"]
+    assert next_up(run("hackathon")) == ["Who goes where"]
     on = {"starts_at": now - timedelta(hours=1), "ends_at": now + timedelta(hours=1)}
     assert next_up(run("ideathon", **on)) == ["Who came"]  # while it is on, the people come first
     over = {"starts_at": now - timedelta(days=2), "ends_at": now - timedelta(days=1)}

@@ -61,6 +61,22 @@ def judges_with(judge: EventJob, round_, teams) -> list[str]:
     return [str(other) for other in others.order_by("person__full_name") if other.same == len(teams)]
 
 
+def floors_of_people(event) -> dict[int, set[tuple[str, str]]]:
+    """{the number of a judge or a mentor: the floors on which they have teams}, for the rooms of which the floor is known."""
+    judged = Assignment.objects.filter(round__event=event).values_list("faculty__person", "team__room__block", "team__room__floor")
+    mentored = event.teams.exclude(mentor=None).values_list("mentor", "room__block", "room__floor")
+    floors = defaultdict(set)
+    for person, block, floor in [*judged.distinct(), *mentored.distinct()]:
+        if floor:
+            floors[person].add((block, floor))
+    return floors
+
+
+def many_change_floors(event) -> int:
+    """How many judges and mentors have teams on more than one floor."""
+    return sum(len(floors) > 1 for floors in floors_of_people(event).values())
+
+
 def round_to_mark(rounds: list[JudgedRound]) -> JudgedRound | None:
     """The round that a judge looks at now: an open one with teams left to mark, or another open one; else the next one to
     open; else the last."""

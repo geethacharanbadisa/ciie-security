@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% comment %}A plan of who goes where, to look at before it is saved. plan: judging.plan.Plan. answers: what it was made from, with its number. again, change:
+the addresses of another plan from the same answers, and of the questions.{% endcomment %}
+{% block title %}The plan · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{{ change }}">{% include "ui/icon.html" with name="arrow-left" %}Change the answers</a>
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">The plan</h1>
+    <p>Nothing is saved yet. Look at it first.</p>
+  </div>
+</header>
+<div class="form-card mb-5">
+  {% include "judging/_checks.html" with checks=plan.checks %}
+  {% include "judging/_save_plan.html" %}
+</div>
+{% include "judging/_rooms_in_plan.html" %}
+{% if plan.not_used %}<p class="text-secondary" data-testid="not-used">Nobody needs {{ plan.not_used|join:", " }}.</p>{% endif %}
+{% include "judging/_save_plan.html" %}
+</div>
+{% endblock %}

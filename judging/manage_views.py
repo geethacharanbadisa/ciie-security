@@ -38,8 +38,8 @@ from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm
 from .models import Assignment, Round
 from .ready_made import lines_to_start_with, usual_lines
 from .selectors import (
-    chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, missing_sheets, ranking, rounds_with_counts,
-    standings,
+    chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, many_change_floors, missing_sheets, ranking,
+    rounds_with_counts, standings,
 )
 
 
@@ -219,9 +219,10 @@ def judges(request, slug):
     before = rubric.previous_round(round_)
     undecided = before if before and rubric.eliminating(event) and not before.outcomes.exists() else None
     teams, rows = 0 if undecided else rubric.eligible_teams(round_).count(), _judges_of(round_)
-    form = ShareOutForm(request.POST or None, round_=round_, judges=working, teams=teams, rounds=len(all_rounds),
-                        given=any(row.sheets for row in rows))
-    if request.method == "POST":
+    shown |= {"is_ready": True, "given": any(row.sheets for row in rows)}
+    form = None if event.has("rooms") else ShareOutForm(  # with rooms, the judges get their teams in a plan: plan_views.py
+        request.POST or None, round_=round_, judges=working, teams=teams, rounds=len(all_rounds), given=shown["given"])
+    if request.method == "POST" and form:
         must(request.user, "edit_allocations", event)
         if form.is_valid():
             _share_out(request, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data)
@@ -230,6 +231,7 @@ def judges(request, slug):
         **shown, "form": form, "undecided": undecided, "teams": teams, "groups": _in_groups(round_, rows), "many": len(rows),
         "alone": [] if undecided else sorted(allocation.without_a_judge(round_), key=team_number_order),
         "clashes": judges_with_two_at_once(queues(event, round_)) if event.has("times") else [],
+        "walking": many_change_floors(event) if event.has("rooms") else 0,
     })
 
 
@@ -313,7 +315,7 @@ def judge(request, slug, pk):
         ticked = [team for team in teams if str(team.pk) in request.POST.getlist("teams") or team.pk in marked]
         _set_teams(request, judge, all_rounds if request.POST.get("every_round") else [round_], ticked)
         return redirect(_judges_in(round_))
-    rules, elsewhere = allocation.Rules(round_), [set(given[other.pk]) for other in all_rounds if other != round_]
+    rules, elsewhere = allocation.Rules(event), [set(given[other.pk]) for other in all_rounds if other != round_]
     return render(request, "judging/judge.html", {
         "event": event, "can": Rights(request.user, event), "judge": judge, "round": round_, "rounds": all_rounds, "back": _judges_in(round_),
         "has_teams_left": bool(allocation.still_to_mark(judge)),

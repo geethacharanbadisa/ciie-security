@@ -252,7 +252,7 @@ def copy_rubric(source_event, target_event) -> int:
         dst.save(update_fields=["key_criterion"])
         made += 1
     src_settings, dst_settings = settings_for(source_event), settings_for(target_event)
-    same = ["bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams"]
+    same = ["bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams", "judges_per_team", "judges_change"]
     for field in same + ([] if target_event.is_hackathon else ["all_rounds_count"]):  # at a hackathon they always do
         setattr(dst_settings, field, getattr(src_settings, field))
     dst_settings.save()

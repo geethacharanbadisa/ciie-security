@@ -18,7 +18,7 @@ from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, sheets_of
-from judging.selectors import a_round_is_over, marking_is_over, waiting_to_go_on
+from judging.selectors import a_round_is_over, many_change_floors, marking_is_over, waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from ops.moments import in_words
@@ -165,11 +165,19 @@ def _ideas(event, rights) -> Stop | None:
 def _rooms(event, rights) -> Stop | None:
     if not event.has("rooms"):
         return None
-    n, without = event.rooms.count(), event.teams.filter(room=None).count()
-    says = f"{counted(n, 'room')}." if n else "No rooms yet."
-    if n and without:
-        says += f" {counted(without, 'team has', 'teams have')} no room."
-    return Stop("Rooms", "door", says, _to("event_rooms", event), "See the rooms", missing=not event.is_over and (not n or bool(without)))
+    n, teams, without = event.rooms.count(), event.teams.count(), event.teams.filter(room=None).count()
+    rooms = _to("event_rooms", event), "See the rooms"
+    if not n or not teams:
+        says = f"{counted(n, 'room')}." if n else "No rooms yet."
+        return Stop("Who goes where", "door", says, *rooms, missing=not event.is_over and not n)
+    says = f"{counted(n, 'room')}, and {f'{counted(without, "team has", "teams have")} none yet' if without else 'every team has one'}."
+    if walking := many_change_floors(event):
+        says += f" {counted(walking, 'person has', 'people have')} to change floors."
+    return Stop("Who goes where", "door", says, *_who_goes_where(event), links=[rooms[::-1]], missing=not event.is_over and bool(without or walking))
+
+
+def _who_goes_where(event) -> tuple[str, str]:
+    return _to("event_who_goes_where", event), "See who goes where"
 
 
 # --- Judging ----------------------------------------------------------------------------------------
@@ -232,8 +240,8 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
         return f"{over.name} is over. Which teams go on to {next_up.name}?", [ADMIN], _to("event_who_goes_on", event, over.pk), "Choose who goes on"
     teams, alone = eligible_teams(round_).count(), without_a_judge(round_).count()
     if alone and round_.state != "closed":
-        return (f"{round_.name}: {teams - alone} of {teams} teams have a judge.", ["edit_allocations"],
-                _to("event_judges", event), "Give them judges")
+        page = "event_who_goes_where" if event.has("rooms") else "event_judges"
+        return f"{round_.name}: {teams - alone} of {teams} teams have a judge.", ["edit_allocations"], _to(page, event), "Give them judges"
     if round_.state == "not scheduled":
         return f"{round_.name} has no time yet.", ["edit_rounds"], _to("event_round", event, round_.pk), "Choose the time"
     if round_.state == "upcoming":

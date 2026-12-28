@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% comment %}The room, the mentor and the judges of every team. plan: how it is now (judging.plan.Plan). form: the questions before a new plan. is_empty: nothing
+is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet.{% endcomment %}
+{% block title %}Who goes where · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Who goes where</h1>
+    <p>The room, the mentor and the judges of every team. The website can give them all out in one go, so that nobody has to change floors.</p>
+  </div>
+  <a class="btn btn-quiet" href="{% url 'event_rooms' event.slug %}">{% include "ui/icon.html" with name="door" %}The rooms</a>
+</header>
+
+{% if not plan.teams or not plan.rooms %}
+<div class="empty-state">
+  <div class="empty-icon">{% if plan.teams %}{% include "ui/icon.html" with name="door" %}{% else %}{% include "ui/icon.html" with name="users" %}{% endif %}</div>
+  <h2>First the {% if plan.teams %}rooms{% else %}teams{% endif %}</h2>
+  <p>{% if plan.teams %}There is no room at this event yet.{% else %}There is no team at this event yet.{% endif %}</p>
+  {% if plan.teams %}<a class="btn btn-primary" href="{% url 'event_rooms' event.slug %}">Add the rooms</a>{% else %}<a class="btn btn-primary" href="{% url 'event_teams' event.slug %}">See the teams</a>{% endif %}
+</div>
+{% else %}
+{% if not is_empty %}<div class="form-card mb-4">{% include "judging/_checks.html" with checks=plan.checks %}</div>{% endif %}
+{% if may_plan %}
+{% if no_round %}<div class="alert alert-info">There is no round yet, so the judges can't get their teams. <a href="{% url 'event_rounds' event.slug %}">Set up the judging</a> first, and they get them in the same go.</div>
+{% elif nobody %}<div class="alert alert-info">There is no judge and no mentor yet. <a href="{% url 'event_people' event.slug %}">Add them</a> first, and they get their teams in the same go.</div>{% endif %}
+<details class="form-card share-out mb-5"{% if is_empty or form.is_bound %} open{% endif %}>
+  <summary><h2 class="heading-5">{% if is_empty %}Let the website make a plan{% else %}Make a new plan{% endif %}</h2></summary>
+  <form method="get" action="{% url 'event_plan' event.slug %}" novalidate data-validate>
+    <p class="text-secondary">You see the plan first. Nothing is saved before you say so.</p>
+    {% for field in form.visible_fields %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Show me the plan</button>
+  </form>
+</details>
+{% elif is_empty %}<div class="empty-state mb-4"><div class="empty-icon">{% include "ui/icon.html" with name="door" %}</div><h2>Nothing is given out yet</h2></div>{% endif %}
+{% include "judging/_rooms_in_plan.html" %}
+{% endif %}
+</div>
+{% endblock %}

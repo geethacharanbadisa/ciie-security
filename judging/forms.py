@@ -1,7 +1,9 @@
 """The boxes on the pages about rounds, mark sheets and marks."""
 
 import re
+from collections import Counter
 from decimal import Decimal
+from math import ceil
 
 from django import forms
 from django.utils.text import capfirst, get_text_list
@@ -12,6 +14,8 @@ from people.fields import LinesField
 
 from . import rubric
 from .models import STAR_SCALE, Criterion, Round, RubricSettings, marks_for_rating
+from .plan import JUDGES, MENTORS, ROOMS
+from .planner import Wishes
 from .ready_made import MARKS, usual_lines
 
 
@@ -363,6 +367,89 @@ def _judges_and_teams(per_team: int, judges: int, teams: int):
         return name
     many = max(round(each), 1)
     return with_a_line(name, f"{'' if each == many else 'About '}{counted(many, 'team')} each")
+
+
+class PlanForm(forms.Form):
+    """What the website should know before it makes a plan of who goes where (planner.py). It asks only what matters at this event."""
+
+    per_team = forms.TypedChoiceField(label="How many judges look at each team?", coerce=int, widget=forms.RadioSelect)
+    judges_change = forms.TypedChoiceField(
+        label="Do the judges change?", coerce=lambda value: value == "True", widget=forms.RadioSelect, choices=[
+            (False, with_a_line("No, the same ones all the time", "They see a team from the first round to the last.")),
+            (True, with_a_line("Yes, other ones in every round", "After a round they go on to other teams, on the same floor."))])
+    who_mentors = forms.ChoiceField(label="Who mentors the teams?", required=False, widget=forms.RadioSelect)
+    most = forms.IntegerField(label="How many teams fit in a room?", min_value=1, max_value=999)
+    keep = forms.MultipleChoiceField(
+        label="What stays as it is?", required=False, widget=forms.CheckboxSelectMultiple,
+        help_text="Untick what the website should give out again. What the judges have begun with always stays.")
+    mix = forms.IntegerField(required=False, min_value=0, widget=forms.HiddenInput)
+
+    def __init__(self, data=None, *, now):
+        """now: the plan as it is before this one."""
+        super().__init__(data)
+        self.now, self.judges = now, now.event.jobs.judges().active().count() if now.rounds else 0
+        mentors, given_out = now.event.jobs.mentors().active().count(), now.given_out
+        self._ask_about_judges()
+        self._ask_who_mentors(mentors, given_out[MENTORS])
+        without = [room.name for room in now.rooms if room.capacity is None]
+        if without:
+            self.fields["most"].help_text = f"For {_a_few(without)}, which {'has' if len(without) == 1 else 'have'} no number yet."
+            self.fields["most"].initial = self._usual_size()
+        else:
+            del self.fields["most"]
+        self.fields["keep"].choices = [
+            (what, with_a_line(name, f"{counted(given_out[what], 'team has', 'teams have')} {one}"))
+            for what, name, one in ((ROOMS, "The rooms", "a room"), (MENTORS, "The mentors", "a mentor"), (JUDGES, "The judges", "judges"))
+            if given_out[what]]
+        self.fields["keep"].initial = [what for what, _ in self.fields["keep"].choices]
+        if not self.fields["keep"].choices:
+            del self.fields["keep"]
+
+    def _ask_about_judges(self) -> None:
+        if self.judges:
+            many = range(1, min(self.judges, 5) + 1)
+            self.fields["per_team"].choices = [(n, _judges_and_teams(n, self.judges, len(self.now.teams))) for n in many]
+            self.fields["per_team"].initial = min(self.now.per_team, self.judges)
+        else:
+            del self.fields["per_team"]
+        if self.judges and len(self.now.rounds) > 1:
+            self.fields["judges_change"].initial = self.now.judges_change
+        else:
+            del self.fields["judges_change"]
+
+    def _ask_who_mentors(self, mentors, given_out) -> None:
+        if not self.now.event.has("mentors") or not (mentors or self.judges):
+            del self.fields["who_mentors"]
+            return
+        def about(people) -> str:
+            return f"{counted(people, 'person', 'people')}, about {counted(max(round(len(self.now.teams) / people), 1), 'team')} each."
+        choices = [(MENTORS, with_a_line("The mentors", about(mentors)))] if mentors else []
+        if self.judges:
+            choices.append((JUDGES, with_a_line("The judges", f"{about(self.judges)} Nobody judges a team that they mentor.")))
+        choices.append(("", with_a_line("Leave that as it is", f"{counted(given_out, 'team has', 'teams have')} a mentor.") if given_out else
+                        with_a_line("Nobody for now", "You can add mentors later.")))
+        self.fields["who_mentors"].choices, self.fields["who_mentors"].initial = choices, choices[0][0]
+
+    def _usual_size(self) -> int:
+        """How many teams fit in most of the other rooms, or how many it takes in each room for all the teams."""
+        known = Counter(room.capacity for room in self.now.rooms if room.capacity is not None)
+        return known.most_common(1)[0][0] if known else ceil(len(self.now.teams) / len(self.now.rooms))
+
+    @property
+    def answers(self) -> list[tuple[str, str]]:
+        """[(a box, what was answered in it)], to ask for the same plan again. mix is not among them."""
+        return [(name, value) for name in self.fields if name != "mix" for value in self.data.getlist(name)]
+
+    def wishes(self) -> Wishes:
+        chosen = self.cleaned_data
+        return Wishes(per_team=chosen.get("per_team") or self.now.per_team, judges_change=chosen.get("judges_change", self.now.judges_change),
+                      who_mentors=chosen.get("who_mentors", ""), keep=frozenset(chosen.get("keep", ())), most=chosen.get("most"),
+                      mix=chosen["mix"] or 0)
+
+
+def _a_few(names) -> str:
+    """"R101 and R102", or "R101, R102, R103 and 9 more"."""
+    return get_text_list(names if len(names) < 5 else [*names[:3], f"{len(names) - 3} more"], "and")
 
 
 class AwayForm(forms.Form):

@@ -121,6 +121,22 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 [data-bs-theme="dark"] .answer-mark.is-warning { color: #fbbf24; }
 .answers .answer-warning { margin-top: var(--s-50); font-size: 14px; line-height: 20px; font-weight: 400; color: var(--text-2); }
 
+/* Who goes where: judging/who_goes_where.html. What is right about a plan and what isn't, and then its rooms */
+.checks li { padding: 10px 0; }
+.checks > li:last-child { padding-bottom: 0; border-bottom: 0; }
+.checks:last-child { margin-bottom: 0; }
+.checks > li:not(.is-wrong) p { font-weight: 400; }
+.checks summary { width: fit-content; font-size: 14px; line-height: 20px; color: var(--text-2); cursor: pointer; }
+.checks details ul { margin: var(--s-75) 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.checks details li { display: block; padding: 2px 0; border: 0; }
+.room-plan dl { margin: var(--s-75) 0 0; }
+.room-plan dl > div { padding-top: var(--s-50); }
+.room-plan dt { font-size: 14px; line-height: 24px; font-weight: 400; color: var(--muted); }
+.room-plan dd { margin: 0; }
+.room-plan dd span { display: block; }
+.room-plan dd small { color: var(--text-2); }
+@media (min-width: 768px) { .room-plan dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); } }
+
 /* What an event needs next, over its stops: home/event.html */
 .next-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-200); padding: var(--s-300); border: 1px solid var(--blue); border-radius: var(--r-3xl); background: var(--surface); }
 .next-step > div { flex: 1 1 280px; overflow-wrap: anywhere; }

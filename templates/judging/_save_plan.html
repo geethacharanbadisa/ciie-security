@@ -1,0 +1,7 @@
+{% comment %}The buttons of a plan of who goes where, over and under it: see plan.html{% endcomment %}
+<form class="d-flex flex-wrap gap-2" method="post" action="{% url 'event_plan' event.slug %}">{% csrf_token %}
+  {% for name, value in answers %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <input type="hidden" name="mark" value="{{ plan.mark }}">
+  <button class="btn btn-primary btn-lg" type="submit">Save this plan</button>
+  <a class="btn btn-quiet btn-lg" href="{{ again }}">Mix them again</a>
+</form>

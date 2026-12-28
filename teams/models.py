@@ -8,6 +8,7 @@ the names they got there.
 """
 
 import re
+from math import inf
 
 import pghistory
 from django.conf import settings
@@ -38,7 +39,7 @@ def clean_team_number(value) -> str:
 def team_number_order(team) -> tuple:
     """Sort key: numbered teams first, by number (2 before 10), then the rest by name."""
     number = team.number or ""
-    return (not number, int(number) if number.isdigit() else float("inf"), number.lower(), team.name.lower())
+    return (not number, int(number) if number.isdigit() else inf, number.lower(), team.name.lower())
 
 
 # The same normalisation in SQL, so the database itself refuses "Team  A" next to "team a".
@@ -148,6 +149,16 @@ class Room(models.Model):
             self.block, self.floor = parsed[0], parsed[1]
         self.code_unread = parsed is None and not (self.block and self.floor)
         super().save(*args, **kwargs)
+
+    @property
+    def on_floor(self) -> tuple[str, str]:
+        """Its block and floor: rooms for which this is the same are on one floor. Both are empty where nobody knows it."""
+        return self.block, self.floor
+
+
+def room_order(room) -> tuple:
+    """Sort key: block by block and floor by floor (2 before 10), and those of which nobody knows the floor at the end."""
+    return (not room.floor, room.block, int(room.floor) if room.floor.isdigit() else inf, room.floor, room.name)
 
 
 class TeamQuerySet(models.QuerySet):

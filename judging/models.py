@@ -262,7 +262,7 @@ DEFAULT_RECOMMENDATIONS = ["Pursue as a startup", "Refine and re-test", "Pivot t
 
 class RubricSettings(models.Model):
     """What goes for all the mark sheets of an event: bands, red flags, the self-score scale, the recommendations to pick from,
-    whether every team is in every round, and what makes the best one."""
+    whether every team is in every round, and what makes the best one. And how many judges a team gets, and whether these change."""
 
     event = models.OneToOneField("events.Event", on_delete=models.CASCADE, related_name="rubric_settings")
     bands = models.JSONField(default=list, help_text="Highest first: name and the lowest percentage, e.g. Strong from 85%.")
@@ -280,6 +280,11 @@ class RubricSettings(models.Model):
         help_text="On: the best team has the best marks in all rounds together. Off: in the last round.",
     )
     recommendations = models.JSONField(default=list, blank=True)
+    judges_per_team = models.PositiveSmallIntegerField("judges for each team", default=2, db_default=2)
+    judges_change = models.BooleanField(
+        "other judges in every round", default=False, db_default=False,
+        help_text="Off: the same judges stay with a team all the time.",
+    )
 
     class Meta:
         db_table = "hackathon_rubricsettings"
