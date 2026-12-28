@@ -15,7 +15,7 @@
 {% for name, rooms in floors %}
 <h2 class="heading-5 mt-4">{{ name }}</h2>
 {% for seen in rooms %}
-<table class="table table-sm table-bordered door-list">
+<table class="table table-sm table-bordered door-list stays-together">
   <caption class="caption-top"><strong>{{ seen.room.name }}</strong>{% if seen.judges %} · Judges: {% for judge, noted in seen.judges %}{{ judge }}{% if noted %} ({{ noted.present|yesno:"here,not here" }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</caption>
   <thead><tr><th style="width:2rem">In</th><th>Team</th><th>People</th><th>{{ event.idea_word|capfirst }}</th><th>Attendance</th>{% if can_progress %}<th>Marks missing from</th>{% endif %}</tr></thead>
   <tbody>

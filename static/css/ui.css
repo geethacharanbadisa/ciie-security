@@ -357,7 +357,11 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .turn time { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turn.is-on { background: var(--surface-2); }
 .turn-note { padding: var(--s-75) var(--s-200); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--muted); }
-@media print { .print-part + .print-part { break-before: page; } }
+@media print {
+  .print-part + .print-part { break-before: page; }
+  .stays-together { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
 :is(.tick, .turn).is-plain { grid-template-columns: minmax(0, 1fr) auto; }
 .turn .tick-name small { overflow-wrap: anywhere; }
 
