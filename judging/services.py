@@ -40,8 +40,9 @@ def set_up_rounds(event, rounds=(), lines=(), *, same_as=None) -> list[Round]:
 @transaction.atomic
 def set_up_like(event, old, how_far) -> None:
     """A new event has the rounds of another one, with their mark sheets. Each is open at the same time of the event as it was there,
-    to the nearest five minutes. One that was only open before the event or after it, to try it out, has no time yet; but the first
-    round opens with the event at the latest. When the teams see their marks is for somebody to choose again."""
+    to the nearest five minutes, and closes with the event at the latest where it did so there. One that was only open before the event
+    or after it, to try it out, has no time yet; but the first round opens with the event at the latest. When the teams see their marks is
+    for somebody to choose again."""
     if not old.has("judges"):
         return
     copy_rubric(old, event)
@@ -51,6 +52,8 @@ def set_up_like(event, old, how_far) -> None:
         if was.opens_at and old.starts_at <= was.opens_at < old.ends_at:
             far = how_far(was.opens_at)
             opens, closes = to_five_minutes(was.opens_at + far), was.closes_at and to_five_minutes(was.closes_at + far)
+            if closes and was.closes_at <= old.ends_at:
+                closes = min(closes, event.ends_at)
             round_.closes_at = closes if closes and closes > opens else None
         round_.opens_at = opens or (event.starts_at if n == 0 else None)
         round_.save(update_fields=["opens_at", "closes_at"])

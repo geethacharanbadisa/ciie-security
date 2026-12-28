@@ -43,12 +43,13 @@ def set_rules(event, **values) -> TeamRules:
 
 
 def set_up_like(event, old, how_far) -> None:
-    """A new event has the rooms of another one, and teams of the same size with as much time for their ideas. Whoever looked after
-    a room there doesn't come along. People can make their own teams until somebody locks them, as at every new event."""
+    """A new event has the rooms of another one, and teams of the same size with as much time for their ideas, but no longer than it goes
+    on. Whoever looked after a room there doesn't come along. People can make their own teams until somebody locks them, as at every
+    new event."""
     copy_to(event, old.rooms.all())
     if old.has("teams"):
         rules = rules_of(old)
-        moments = {name: at + how_far(at) for name in ("problems_from", "ideas_until") if (at := getattr(rules, name))}
+        moments = {name: min(at + how_far(at), event.ends_at) for name in ("problems_from", "ideas_until") if (at := getattr(rules, name))}
         same = {name: getattr(rules, name) for name in ("smallest", "largest", "categories", "asks_for_code", "asks_for_video", "people_can_ask")}
         set_rules(event, **same, **moments)
 

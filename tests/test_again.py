@@ -141,6 +141,17 @@ def test_an_event_that_takes_longer_keeps_the_hours_of_its_day(last, january, ad
     assert timezone.localtime(new.rounds.first().opens_at).hour == 14
 
 
+def test_an_event_that_ends_earlier_takes_its_rounds_and_ideas_along(last, january, admin_user):
+    """What went on until its end goes on until the end of the new one."""
+    set_rules(last, ideas_until=at(28, 9))
+    Round.objects.filter(event=last, position=2).update(opens_at=at(28, 6), closes_at=at(28, 8))
+    noon = january["starts_at"] + 22 * HOUR
+    new = once_more(last, admin_user, **january | {"ends_at": noon})
+    assert [round_.closes_at for round_ in new.rounds.all()] == [january["starts_at"] + 7 * HOUR, noon] and rules_of(new).ideas_until == noon
+    Round.objects.filter(event=last, position=2).update(closes_at=at(28, 11))  # there, marks could still come in after the event
+    assert once_more(last, admin_user, **january | {"ends_at": noon}).rounds.last().closes_at == january["starts_at"] + 26 * HOUR
+
+
 @pytest.mark.parametrize(("second", "nearest"), [(0, 0), (149, 0), (151, 300), (299, 300)])
 def test_the_nearest_five_minutes(second, nearest):
     noon = at(27, 12)
