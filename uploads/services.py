@@ -5,6 +5,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
+from ops.words import counted
 from registrations.models import Registration
 from registrations.notify import tell_all_added
 from spreadsheets.reading import Table, read_table, sheet_names
@@ -141,7 +142,7 @@ def finish(upload, sheet, *, by, tell) -> None:
 def _in_words(kind, report) -> str:
     """What it did: "36 people added. The sheet has 12 teams.\""""
     said = f"{kind.count(report.created)} added" + (f", {report.updated} updated" if report.updated else "")
-    teams = f" The sheet has {report.teams} team{'s' if report.teams != 1 else ''}." if report.teams else ""
+    teams = f" The sheet has {counted(report.teams, 'team')}." if report.teams else ""
     return said + "." + teams + (f" {kind.count(len(report.removed))} removed (not in the new sheet)." if report.removed else "")
 
 

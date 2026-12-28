@@ -134,10 +134,6 @@ def at(on, hour) -> datetime:
     return timezone.make_aware(datetime.combine(on, hour))
 
 
-def count(n, one, many) -> str:
-    return f"1 {one}" if n == 1 else f"{n} {many}"
-
-
 def named(teams) -> str:
     names = [team.name for team in sorted(teams, key=team_number_order)]
     return get_text_list(names if len(names) <= TEAMS_NAMED else [*names[:TEAMS_NAMED], f"{len(names) - TEAMS_NAMED} more"], "and")

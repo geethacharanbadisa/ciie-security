@@ -19,6 +19,7 @@ from access.selectors import event_for, volunteer_rooms
 from events.models import Event
 from judging.allocation import without_a_judge
 from ops.moments import CLOCK, in_words
+from ops.words import counted
 from teams.selectors import fetch_people
 
 from . import services
@@ -36,10 +37,6 @@ def _event_and_round(request, slug, right="edit_teams"):
 
 def _back_to_times(event, round_) -> str:
     return reverse("event_times", args=[event.slug]) + (f"?round={round_.pk}" if round_ else "")
-
-
-def _teams(number) -> str:
-    return f"{number} team{'' if number == 1 else 's'}"
 
 
 # --- For the organisers ---------------------------------------------------------------------------
@@ -87,7 +84,7 @@ def give(request, slug):
 
 def _say_how_it_went(request, given, places) -> None:
     first, last = min(time.starts_at for time in given), max(time.ends_at for time in given)
-    messages.success(request, f"{_teams(len(given))}, from {_clock(first)} to {_clock(last)}.")
+    messages.success(request, f"{counted(len(given), 'team')}, from {_clock(first)} to {_clock(last)}.")
     turns = len({time.starts_at for time in given})
     if len(places) > 1 and turns > -(-len(given) // len(places)):
         messages.info(request, "Some places are empty for a while, because the judges of the next team are with another one then. "
@@ -109,7 +106,7 @@ def give_the_rest(request, slug):
         messages.error(request, str(why))
     else:
         if given:
-            messages.success(request, f"{_teams(len(given))} more, until {_clock(max(time.ends_at for time in given))}.")
+            messages.success(request, f"{counted(len(given), 'team')} more, until {_clock(max(time.ends_at for time in given))}.")
     return redirect(_back_to_times(event, round_))
 
 
@@ -124,7 +121,7 @@ def move(request, slug):
         return redirect(_back_to_times(event, round_))
     way, minutes = "earlier" if request.POST.get("way") == "earlier" else "later", form.cleaned_data["minutes"]
     moved = services.move_from(form.first_chosen, -minutes if way == "earlier" else minutes, everywhere=form.cleaned_data.get("everywhere", True))
-    messages.success(request, f"{_teams(moved)} {'is' if moved == 1 else 'are'} on {minutes} minute{'' if minutes == 1 else 's'} {way} now. "
+    messages.success(request, f"{counted(moved, 'team is', 'teams are')} on {counted(minutes, 'minute')} {way} now. "
                               "They see it on their own page.")
     return redirect(_back_to_times(event, round_))
 
@@ -141,10 +138,10 @@ def place(request, slug):
     form = PlaceForm(request.POST or None, initial={"place": old})
     if request.method == "POST" and form.is_valid():
         services.rename_place(event, round_, old, form.cleaned_data["place"])
-        messages.success(request, f"{_teams(there)} {'is' if there == 1 else 'are'} on in {form.cleaned_data['place']} now.")
+        messages.success(request, f"{counted(there, 'team is', 'teams are')} on in {form.cleaned_data['place']} now.")
         return redirect(_back_to_times(event, round_))
     return render(request, "layouts/boxes.html", {
-        "form": form, "heading": old, "title": event.title, "lead": f"{_teams(there)} {'is' if there == 1 else 'are'} on here.",
+        "form": form, "heading": old, "title": event.title, "lead": f"{counted(there, 'team is', 'teams are')} on here.",
         "back_url": _back_to_times(event, round_), "back_name": "Times",
     })
 

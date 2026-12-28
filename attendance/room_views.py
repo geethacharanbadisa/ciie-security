@@ -17,6 +17,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import is_admin
 from access.selectors import event_for
+from ops.words import counted
 from people.services import issue_temp_password
 
 from . import services
@@ -62,7 +63,7 @@ def classroom_lists(request, slug):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         made = services.make_links(event, data["rooms"], data["name"], data["opens_at"] or timezone.now(), data["minutes"], by=request.user)
-        messages.success(request, f"{len(made)} attendance link{'s' if len(made) != 1 else ''} made. Copy each link for its "
+        messages.success(request, f"{counted(len(made), 'attendance link')} made. Copy each link for its "
                                   "classroom's attendance-takers; they also see open links on their page.")
         return redirect("classroom_lists", slug)
     waiting = ChangeRequest.objects.filter(list__event=event, status=ChangeRequest.Status.PENDING)

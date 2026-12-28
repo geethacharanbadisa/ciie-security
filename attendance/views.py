@@ -17,6 +17,7 @@ from access.parts import RUN_EVENT
 from access.rules import Rights
 from access.selectors import event_for
 from events.models import Event
+from ops.words import counted
 
 from . import services
 from .forms import AddSomeoneForm, ListForm
@@ -118,7 +119,7 @@ def _who_is_here(came) -> str:
     more = sum(is_new for _, is_new in came)
     if came and not more:
         return "They were all here already."
-    return f"{more} more {'person is' if more == 1 else 'people are'} here." if came else ""
+    return f"{counted(more, 'more person is', 'more people are')} here." if came else ""
 
 
 @login_required

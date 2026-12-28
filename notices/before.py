@@ -17,6 +17,7 @@ from judging.rubric import sheets_of
 from mailer.letters import Button, Facts
 from mailer.selectors import for_many_a_day
 from ops.moments import CLOCK, in_words
+from ops.words import counted
 from people.models import Person
 from registrations.answers import unanswered
 from registrations.models import Registration
@@ -25,7 +26,7 @@ from registrations.selectors import everyone_at, why_they_stay
 from teams.selectors import fetch_people, locked_reason, mentored_teams, not_in_a_team, rules_of, teams_with_people, who_speaks_for, work_of
 from times.selectors import next_time, round_to_plan, times_in, times_of_each
 
-from .letter import Addressee, Letter, at, count, day, in_short, named, today
+from .letter import Addressee, Letter, at, day, in_short, named, today
 
 Job = EventJob.Job
 EVENING = time(17)  # when a reminder goes out by itself
@@ -52,7 +53,7 @@ class Added(Letter):
         return [Addressee(place.person, place) for place in _with_their_teams(places)]
 
     def says(self, n):
-        return f"{count(n, "person hasn't", "people haven't")} heard that they have a place."
+        return f"{counted(n, "person hasn't", "people haven't")} heard that they have a place."
 
     def subject(self, to):
         return added_letter(to.place)[0]
@@ -76,7 +77,7 @@ class Jobs(Letter):
         return [Addressee(person, about=does, version=in_short(*does)) for person, does in what_they_do(self.event).items()]
 
     def says(self, n):
-        return f"{count(n, "person who helps hasn't", "people who help haven't")} heard what they do here, or what is new about it."
+        return f"{counted(n, "person who helps hasn't", "people who help haven't")} heard what they do here, or what is new about it."
 
     def subject(self, to):
         return f"What you do at {self.event.title}"
@@ -129,7 +130,7 @@ class Answers(Letter):
         return [Addressee(place.person, place, version=today()) for place in everyone_at(self.event) if unanswered(place, self.questions)]
 
     def says(self, n):
-        return f"{count(n, 'person still has', 'people still have')} questions to answer."
+        return f"{counted(n, 'person still has', 'people still have')} questions to answer."
 
     def subject(self, to):
         return f"Please answer a question: {self.event.title}"
@@ -150,7 +151,7 @@ class NoTeam(Letter):
         return [Addressee(place.person, place, version=today()) for place in not_in_a_team(self.event)]
 
     def says(self, n):
-        return f"{count(n, "person isn't", "people aren't")} in a team yet."
+        return f"{counted(n, "person isn't", "people aren't")} in a team yet."
 
     def subject(self, to):
         return f"You're not in a team yet: {self.event.title}"
@@ -187,7 +188,7 @@ class Ideas(Letter):
 
     def says(self, n):
         words = dict.fromkeys(words for to in self.everyone() for words in self.left_for(to.about))
-        return f"{count(n, 'team still has', 'teams still have')} to {' or '.join(words)}."
+        return f"{counted(n, 'team still has', 'teams still have')} to {' or '.join(words)}."
 
     def subject(self, to):
         what = "to pick a problem" if self.left_for(to.about) == ["pick a problem"] else "your project" if self.event.is_hackathon else "your idea"
@@ -223,14 +224,14 @@ class Times(Letter):
                 for own in ahead for member in own.team.members.all()]
 
     def says(self, n):
-        return f"{count(n, "person hasn't", "people haven't")} heard when their team is on, or that it is on at another time."
+        return f"{counted(n, "person hasn't", "people haven't")} heard when their team is on, or that it is on at another time."
 
     def subject(self, to):
         return f"Your team is on at {in_words(to.about.starts_at, CLOCK)}: {self.event.title}"
 
     def parts(self, to):
         own, to.place.event = to.about, self.event
-        facts = [("Team", own.team.name), ("When", f"{in_words(own.starts_at)}, for {count(own.minutes, 'minute', 'minutes')}"),
+        facts = [("Team", own.team.name), ("When", f"{in_words(own.starts_at)}, for {counted(own.minutes, 'minute')}"),
                  ("Where", own.where or self.event.venue)]
         return [f"This is when your team is on{f' in {own.round}' if own.round else ''} at {self.event.title}.",
                 Facts([(label, value) for label, value in facts if value]), *own_page(to.place), "If the time changes, you see it there."]
@@ -258,7 +259,7 @@ class DayBefore(Letter):
         return list(found.values())
 
     def says(self, n):
-        return f"{count(n, 'person', 'people')} can hear once more when and where it is."
+        return f"{counted(n, 'person', 'people')} can hear once more when and where it is."
 
     def subject(self, to):
         return f"{self.event.title} is on {day(self.event.starts_at)}"

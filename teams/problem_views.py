@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import Rights, is_admin
 from access.selectors import event_for
+from ops.words import counted
 from people.navigation import next_page
 
 from . import ideas
@@ -82,7 +83,7 @@ def problems_add(request, slug):
         given = form.cleaned_data["lines"]
         new = ideas.add_problems(event, given)
         if new:
-            messages.success(request, f"{new} problem{' is' if new == 1 else 's are'} on the list now.")
+            messages.success(request, f"{counted(new, 'problem is', 'problems are')} on the list now.")
         if new < len(given):
             messages.info(request, f"{len(given) - new} {'was' if len(given) - new == 1 else 'were'} on it already.")
         return redirect("event_problems", slug)

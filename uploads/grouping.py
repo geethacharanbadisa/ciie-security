@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from ops.words import counted
 from people.finder import clean_id, find
 from people.models import normalise_email
 from teams.models import Team, TeamMember, clean_team_name, clean_team_number
@@ -133,7 +134,7 @@ def preview(sheet, plan) -> Preview:
         return Preview()
     count, column = len(plan.groups), column_for(plan.mode)
     heading = sheet.table.headings[sheet.columns[column]] if column in sheet.columns else ""
-    summary = f"{count} team{'s' if count != 1 else ''} by {heading or MODES[plan.mode if plan.mode == BY_NAME else BY_NUMBER]}"
+    summary = f"{counted(count, 'team')} by {heading or MODES[plan.mode if plan.mode == BY_NAME else BY_NUMBER]}"
     names = _where_names_come_from(sheet, plan) if plan.mode != BY_NAME else []
     summary += (f": {', '.join(names)}" if names else "") + "."
     if plan.no_team:

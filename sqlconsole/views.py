@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
+from ops.words import counted
 from people.decorators import admins_only
 from spreadsheets.writing import Book, download
 
@@ -85,7 +86,7 @@ def _change(request, sql) -> dict:
     del request.session[TRIED]
     if error := services.make_change(request.user, sql, rows).error:
         return {"error": error}
-    messages.success(request, f"Changed {rows} row{'' if rows == 1 else 's'}. What changed says that it was you.")
+    messages.success(request, f"Changed {counted(rows, 'row')}. What changed says that it was you.")
     return {"sql": ""}
 
 

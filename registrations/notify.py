@@ -11,6 +11,7 @@ from events.notify import when_and_where
 from mailer.letters import Button, Facts, Words, send_letter, send_letters
 from mailer.models import OutboxEmail
 from ops.moments import CLOCK, in_words
+from ops.words import counted
 from people.models import is_kl_email
 from people.navigation import with_next
 from people.services import has_own_password
@@ -66,7 +67,7 @@ def their_questions(registration) -> list:
     if not missing:
         return []
     page = reverse("my_answers", args=[registration.event.slug])
-    return [f"The organisers have {missing} question{'s' if missing > 1 else ''} for you.",
+    return [f"The organisers have {counted(missing, 'question')} for you.",
             Button("Answer", way_in(registration.person, page))]
 
 

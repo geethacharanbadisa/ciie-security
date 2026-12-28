@@ -22,6 +22,7 @@ from judging.selectors import a_round_is_over, marking_is_over, waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from ops.moments import in_words
+from ops.words import counted
 from registrations.answers import unanswered
 from reports.selectors import report_of, what_is_left
 from results.selectors import prizes
@@ -65,10 +66,6 @@ def _to(name, event, *args) -> str:
     return reverse(name, args=[event.slug, *args])
 
 
-def _how_many(n, one, many="") -> str:
-    return f"{n} {one if n == 1 else many or one + 's'}"
-
-
 # --- Before the event -------------------------------------------------------------------------------
 
 
@@ -88,16 +85,16 @@ def _page(event, rights) -> Stop:
 
 def _who_does_what(event, rights) -> Stop:
     jobs = dict(event.jobs.active().values_list("job").annotate(n=Count("pk")))
-    counted = [_how_many(jobs[job.value], job.label.lower()) for job in Job if job.value in jobs]
-    return Stop("Who does what", "users", f"{get_text_list(counted, 'and')}." if counted else "Nobody helps yet.",
+    found = [counted(jobs[job.value], job.label.lower()) for job in Job if job.value in jobs]
+    return Stop("Who does what", "users", f"{get_text_list(found, 'and')}." if found else "Nobody helps yet.",
                 _to("event_people", event), "See who helps")
 
 
 def _people(event, rights) -> Stop:
     n, signs_up = places(event).count(), event.has("signup") and not event.is_walk_in and not event.is_over
-    says = f"{_how_many(n, 'person has', 'people have')} a place." if n else "Nobody has a place yet."
+    says = f"{counted(n, 'person has', 'people have')} a place." if n else "Nobody has a place yet."
     if event.is_walk_in:
-        says = f"Nobody signs up. {_how_many(n, 'person is', 'people are')} on the list." if n else "Nobody signs up. Whoever comes goes on the list."
+        says = f"Nobody signs up. {counted(n, 'person is', 'people are')} on the list." if n else "Nobody signs up. Whoever comes goes on the list."
     elif signs_up and event.status == Event.Status.PUBLISHED:
         is_open, why = event.registration_state()
         says += " Sign-up is open." if is_open else f" {why}"
@@ -117,10 +114,10 @@ def _questions(event, rights) -> Stop | None:
     questions, people = list(event.questions_asked()), places(event).only("event", "answers")
     change = _to("event_questions", event), "Change the questions"
     if not questions or not people:
-        return Stop("Questions at sign-up", "question", f"{_how_many(len(questions), 'question')}." if questions else "No extra questions.", *change)
-    says, missing = f"{_how_many(len(questions), 'question')}.", sum(bool(unanswered(place, questions)) for place in people)
+        return Stop("Questions at sign-up", "question", f"{counted(len(questions), 'question')}." if questions else "No extra questions.", *change)
+    says, missing = f"{counted(len(questions), 'question')}.", sum(bool(unanswered(place, questions)) for place in people)
     if missing:
-        says += f" {_how_many(missing, 'person still has', 'people still have')} to answer."
+        says += f" {counted(missing, 'person still has', 'people still have')} to answer."
     return Stop("Questions at sign-up", "question", says, _to("event_answers", event), "See the answers", links=[change[::-1]])
 
 
@@ -128,9 +125,9 @@ def _teams(event, rights) -> Stop | None:
     if not event.has("teams"):
         return None
     n, alone = event.teams.count(), places(event).filter(team_membership=None).count()
-    says = f"{_how_many(n, 'team')}." if n else "No teams yet."
+    says = f"{counted(n, 'team')}." if n else "No teams yet."
     if alone:
-        says += f" {_how_many(alone, 'person is', 'people are')} not in a team."
+        says += f" {counted(alone, 'person is', 'people are')} not in a team."
     stop = Stop("Teams", "users", says, _to("event_teams", event), "See the teams")
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload teams", f"{_to('upload_start', event)}?kind=teams"))
@@ -144,11 +141,11 @@ def _problems(event, rights) -> Stop | None:
     if not n:
         return Stop("Problems", "lightbulb", "No problems yet. Each team picks one from your list.", _to("event_problems", event),
                     "Make the list" if rights.can("edit_teams") else "See the problems", missing=not event.is_over and not event.is_hackathon)
-    says = f"{_how_many(n, 'problem')}."
+    says = f"{counted(n, 'problem')}."
     if not problems_are_out(event):
         says += f" Teams see them from {moment(rules_of(event).problems_from)}."
     elif teams:
-        says += f" {event.teams.exclude(problem=None).count()} of {_how_many(teams, 'team')} have picked one."
+        says += f" {event.teams.exclude(problem=None).count()} of {counted(teams, 'team')} have picked one."
     return Stop("Problems", "lightbulb", says, _to("event_problems", event), "See the problems")
 
 
@@ -157,7 +154,7 @@ def _ideas(event, rights) -> Stop | None:
         return None
     title, one = ("Projects", "project") if event.is_hackathon else ("Ideas", "idea")
     teams, sent = event.teams.count(), event.teams.with_an_idea().count()
-    says = f"{sent} of {_how_many(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
+    says = f"{sent} of {counted(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
     if event.is_hackathon and not rules_of(event).ideas_until:
         says = f"Teams can send in their {one} once you choose a last moment for it."
     elif not ideas_closed(event):
@@ -169,9 +166,9 @@ def _rooms(event, rights) -> Stop | None:
     if not event.has("rooms"):
         return None
     n, without = event.rooms.count(), event.teams.filter(room=None).count()
-    says = f"{_how_many(n, 'room')}." if n else "No rooms yet."
+    says = f"{counted(n, 'room')}." if n else "No rooms yet."
     if n and without:
-        says += f" {_how_many(without, 'team has', 'teams have')} no room."
+        says += f" {counted(without, 'team has', 'teams have')} no room."
     return Stop("Rooms", "door", says, _to("event_rooms", event), "See the rooms", missing=not event.is_over and (not n or bool(without)))
 
 
@@ -255,9 +252,9 @@ def _times(event, rights) -> Stop | None:
     times, rest = list(times_in(event, round_)), without_a_time(event, round_)
     is_over = event.is_over or (round_ is not None and round_.state == "closed")
     if times:
-        stop.says = f"{f'{round_}: ' if round_ else ''}{_how_many(len(times), 'team')}, from {moment(times[0].starts_at)}."
+        stop.says = f"{f'{round_}: ' if round_ else ''}{counted(len(times), 'team')}, from {moment(times[0].starts_at)}."
         if rest:
-            stop.says += f" {_how_many(len(rest), 'team has', 'teams have')} no time."
+            stop.says += f" {counted(len(rest), 'team has', 'teams have')} no time."
     elif is_over:
         stop.says = f"{round_ or 'This event'} had no times."
     elif rest and rights.can("edit_teams"):
@@ -269,9 +266,9 @@ def _times(event, rights) -> Stop | None:
 def _emails(event, rights) -> Stop | None:
     if not rights.can("email_people"):
         return None
-    counted = dict(event.emails.order_by().values_list("status").annotate(n=Count("pk")))
-    sent, failed, ready = counted.get(Status.SENT, 0), counted.get(Status.FAILED, 0), len(to_send(event))
-    says = f"{_how_many(sent, 'email')} went out." if sent else "No email went out yet."
+    by_status = dict(event.emails.order_by().values_list("status").annotate(n=Count("pk")))
+    sent, failed, ready = by_status.get(Status.SENT, 0), by_status.get(Status.FAILED, 0), len(to_send(event))
+    says = f"{counted(sent, 'email')} went out." if sent else "No email went out yet."
     if failed:
         says += f" {failed} didn't."
     if ready:
@@ -307,12 +304,12 @@ def _how_many_came(event) -> str:
     if event.is_over or room_by_room:
         came = everyone.who_came().count()
         if event.is_walk_in:
-            return f"{_how_many(came, 'person', 'people')} came."
+            return f"{counted(came, 'person', 'people')} came."
         says = f"{came} of {everyone.count()} were here."
         return f"Attendance is taken room by room. {says}" if room_by_room else says
     name, here, total = as_it_stands(event)
     if event.is_walk_in:
-        says = f"{_how_many(here, 'person', 'people')} came so far." if here else "nobody has come yet."
+        says = f"{counted(here, 'person', 'people')} came so far." if here else "nobody has come yet."
     else:
         says = f"{here} of {total} are here." if here else "nobody is ticked yet."
     return f"{name}: {says}" if name else capfirst(says)
@@ -326,7 +323,7 @@ def _winners(event, rights) -> Stop | None:
         return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
                     missing=event.is_over and event.has("judges"), now=not event.is_over and marking_is_over(event))
     is_shown = all(prize.is_shown for prize in chosen)
-    says = f"{_how_many(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
+    says = f"{counted(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
     return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown)
 
 
@@ -353,7 +350,7 @@ def _how_was_it(event, rights) -> Stop | None:
         return None
     how, page = how_it_was(event), _to("event_feedback", event)
     if how.said:
-        return Stop("How was it?", "star", f"{how.average} of 5 stars, from {_how_many(len(how.said), 'person', 'people')}.", page, "See what they said")
+        return Stop("How was it?", "star", f"{how.average} of 5 stars, from {counted(len(how.said), 'person', 'people')}.", page, "See what they said")
     if event.is_over:
         return Stop("How was it?", "star", "Nobody has said anything yet." if how.came else "Nobody was ticked as here, so nobody is asked.", page, "Look at it")
     return Stop("How was it?", "star", "Show a QR code at the end, and everyone who is there can say it.", page, "Open the QR code")

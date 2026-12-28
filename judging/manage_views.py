@@ -27,6 +27,7 @@ from access.parts import RUN_EVENT
 from access.rules import Rights, must
 from access.selectors import event_for
 from access.services import remove_job
+from ops.words import counted
 from teams.models import team_number_order
 from times.selectors import judges_with_two_at_once, queues
 
@@ -397,7 +398,7 @@ def judges_clear(request, slug):
     event = _event(request, slug, "edit_allocations")
     gone, kept = allocation.take_away(Assignment.objects.filter(round__event=event))
     messages.success(request, "The judges have no teams any more." if not kept else
-                     f"Done. The {kept} mark sheet{'s' if kept != 1 else ''} that a judge has begun with stayed.")
+                     f"Done. The {counted(kept, 'mark sheet')} that a judge has begun with stayed.")
     return redirect("event_judges", slug)
 
 

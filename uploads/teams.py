@@ -2,6 +2,7 @@
 
 from django.db import transaction
 
+from ops.words import counted
 from people.finder import clean_id, find
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
@@ -53,7 +54,7 @@ def _check(event, name, members, row, seen) -> None:
         raise Refused(f"there is already a team called \"{name}\" in this event.")
     smallest, largest = size_limits(event)
     if not smallest <= len(members) <= largest:
-        raise Refused(f"{name} has {len(members)} member{'s' if len(members) != 1 else ''}; teams here have {smallest} to {largest}.")
+        raise Refused(f"{name} has {counted(len(members), 'member')}; teams here have {smallest} to {largest}.")
     for member, cells in members:
         if not (cells["email"] or cells["student_id"]):
             raise Refused("needs an email or a KL ID.", member)

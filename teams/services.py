@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
+from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
@@ -142,10 +143,6 @@ def drop_if_empty(team) -> bool:
 # --- What organisers do -------------------------------------------------------------------------
 
 
-def _people(number) -> str:
-    return f"{number} member{'' if number == 1 else 's'}"
-
-
 @transaction.atomic
 def put_in_team(event, registrations, team=None, new_name="") -> tuple[Team, list[str]]:
     """Put these people in one team, out of any other they are in: an existing team, or a new one with this name.
@@ -166,8 +163,8 @@ def put_in_team(event, registrations, team=None, new_name="") -> tuple[Team, lis
     coming = [r for r in registrations if r.pk not in already]
     if len(already) + len(coming) > high:
         if team is None:
-            raise TeamError(f"Teams here have at most {_people(high)}, and you chose {len(coming)}.")
-        raise TeamError(f"{team.name} has {_people(len(already))}; teams here have at most {high}, so {len(coming)} more won't fit.")
+            raise TeamError(f"Teams here have at most {counted(high, 'member')}, and you chose {len(coming)}.")
+        raise TeamError(f"{team.name} has {counted(len(already), 'member')}; teams here have at most {high}, so {len(coming)} more won't fit.")
     team, notes = team or new_team(event, new_name), []
     for registration in coming:
         left = join(registration, team)

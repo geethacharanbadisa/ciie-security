@@ -13,6 +13,7 @@ from access.rules import Rights
 from access.selectors import event_for
 from mailer.selectors import Outlook, outlook
 from mailer.services import try_again
+from ops.words import counted
 
 from . import services
 from .forms import LineForm, NoticeForm
@@ -27,7 +28,7 @@ def _event(request, slug):
 
 
 def _get_it(n) -> str:
-    return "1 person gets it" if n == 1 else f"{n} people get it"
+    return counted(n, "person gets it", "people get it")
 
 
 @never_cache
@@ -101,7 +102,7 @@ def message_do(request, slug, pk):
             messages.error(request, str(exc))
         else:
             alone = f" {read - emailed} of them {'has' if read - emailed == 1 else 'have'} no email address here." if notice.by_email and emailed < read else ""
-            messages.success(request, f"It is on the event's page now, for {read} {'person' if read == 1 else 'people'}.{alone}"
+            messages.success(request, f"It is on the event's page now, for {counted(read, 'person', 'people')}.{alone}"
                                       f"{f' {expected.says}' if emailed else ''}")
     else:
         raise Http404

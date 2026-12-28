@@ -16,11 +16,12 @@ from judging.rubric import sheets_of
 from mailer.letters import Button
 from mailer.models import OutboxEmail
 from ops.moments import in_words
+from ops.words import counted
 from registrations.notify import way_in
 from registrations.selectors import everyone_at
 from results.selectors import prizes
 
-from .letter import Addressee, Letter, at, count, day, in_short, named, today
+from .letter import Addressee, Letter, at, day, in_short, named, today
 
 MORNING = time(10)  # when people are asked how it was
 LONG_AFTER = timedelta(days=30)  # until then it still makes sense to tell the winners
@@ -47,13 +48,13 @@ class Marks(Letter):
         return [Addressee(person, about=teams, version=today()) for person, teams in left.items()]
 
     def says(self, n):
-        return f"{count(n, 'judge still has', 'judges still have')} teams to mark."
+        return f"{counted(n, 'judge still has', 'judges still have')} teams to mark."
 
     def subject(self, to):
         return f"Teams wait for your marks: {self.event.title}"
 
     def parts(self, to):
-        lines = [f"In {round_.name} of {self.event.title} you still have {count(len(teams), 'team', 'teams')} to mark: {named(teams)}."
+        lines = [f"In {round_.name} of {self.event.title} you still have {counted(len(teams), 'team')} to mark: {named(teams)}."
                  f"{f' It is open until {in_words(round_.closes_at)}.' if round_.closes_at else ''}" for round_, teams in to.about.items()]
         return [*lines, Button("Give marks", way_in(to.person, reverse("judge_teams", args=[self.event.slug])))]
 
@@ -78,7 +79,7 @@ class Winners(Letter):
         return [Addressee(person, about=theirs, version=in_short(*(prize.name for prize in theirs))) for person, theirs in won.items()]
 
     def says(self, n):
-        return f"{count(n, "winner hasn't", "winners haven't")} got an email about it."
+        return f"{counted(n, "winner hasn't", "winners haven't")} got an email about it."
 
     def subject(self, to):
         return f"You won! {self.event.title}"
@@ -104,7 +105,7 @@ class HowWasIt(Letter):
         return [Addressee(place.person) for place in everyone_at(self.event).who_came().filter(feedback=None)]
 
     def says(self, n):
-        return f"{count(n, "person who came hasn't", "people who came haven't")} said how it was."
+        return f"{counted(n, "person who came hasn't", "people who came haven't")} said how it was."
 
     def subject(self, to):
         return f"How was it? {self.event.title}"
@@ -142,7 +143,7 @@ class CertificateReady(Letter):
         return [Addressee(person) for person in dict.fromkeys(award.person for award in awards(self.event))]
 
     def says(self, n):
-        return f"{count(n, "person hasn't", "people haven't")} heard that their certificate is ready."
+        return f"{counted(n, "person hasn't", "people haven't")} heard that their certificate is ready."
 
     def subject(self, to):
         return f"Your certificate is ready: {self.event.title}"

@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from ops.words import counted
+
 STUDENTS, TEAMS, FACULTY, JOBS, MARKING, ROOMS = "students", "teams", "faculty", "people", "allocations", "rooms"
 
 
@@ -15,7 +17,7 @@ class Kind:
 
     def count(self, n) -> str:
         """"12 students"."""
-        return f"{n} {self.one if n == 1 else self.many}"
+        return counted(n, self.one, self.many)
 
 
 AT_A_HACKATHON = {

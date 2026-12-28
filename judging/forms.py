@@ -7,6 +7,7 @@ from django import forms
 from django.utils.text import capfirst, get_text_list
 
 from events.fields import MomentInput, with_a_line
+from ops.words import counted
 from people.fields import LinesField
 
 from . import rubric
@@ -361,7 +362,7 @@ def _judges_and_teams(per_team: int, judges: int, teams: int):
     if not teams:
         return name
     many = max(round(each), 1)
-    return with_a_line(name, f"{'' if each == many else 'About '}{many} team{'' if many == 1 else 's'} each")
+    return with_a_line(name, f"{'' if each == many else 'About '}{counted(many, 'team')} each")
 
 
 class AwayForm(forms.Form):
@@ -383,7 +384,7 @@ class AwayForm(forms.Form):
         nobody = (self.NOBODY, "Nobody: one judge fewer")
         self.fields["to"].choices = [nobody] if not others else [
             (self.SHARED, "The other judges share them"), nobody,
-            ("One judge gets them all", [(other.pk, f"{other} ({many} team{'' if many == 1 else 's'} now)") for other, many in others])]
+            ("One judge gets them all", [(other.pk, f"{other} ({counted(many, 'team')} now)") for other, many in others])]
         self.initial["to"] = self.NOBODY if in_a_group else self.SHARED
         if len(rounds) < 2:
             del self.fields["when"]
@@ -410,7 +411,7 @@ class MarksForm(forms.Form):
             given = scores.get(c.pk)
             self.fields[f"c_{c.pk}"] = forms.TypedChoiceField(
                 label=c.label, help_text=c.description, required=False, coerce=int, empty_value=None,
-                choices=[(n, f"{n} star{'s' if n > 1 else ''}") for n in range(1, STAR_SCALE + 1)],
+                choices=[(n, counted(n, "star")) for n in range(1, STAR_SCALE + 1)],
                 initial=given.rating if given else None, widget=forms.RadioSelect,
                 error_messages={"invalid_choice": f"Choose from 1 to {STAR_SCALE} stars."},
             )

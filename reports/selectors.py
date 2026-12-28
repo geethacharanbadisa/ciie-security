@@ -17,6 +17,7 @@ from attendance.selectors import came_when, first_presences
 from events.selectors import places
 from feedback.selectors import how_it_was
 from ops.moments import CLOCK, in_words
+from ops.words import counted
 from registrations.models import Registration
 from results.models import Result
 from results.selectors import prizes
@@ -72,7 +73,7 @@ class Numbers:
         """"36 KL students", or "38 people: 36 KL students and 2 faculty members"."""
         kinds = [(self.students, "KL student", "KL students"), (self.faculty, "faculty member", "faculty members"),
                  (self.came - self.students - self.faculty, "person from elsewhere", "people from elsewhere")]
-        named = [f"{n} {one if n == 1 else many}" for n, one, many in kinds if n]
+        named = [counted(*kind) for kind in kinds if kind[0]]
         return named[0] if len(named) == 1 else f"{self.came} people{': ' if named else ''}{get_text_list(named, 'and')}"
 
 
@@ -126,7 +127,7 @@ def facts(event, report, numbers) -> list[tuple[str, str]]:
     if report.guests:
         rows.append(("Speakers and guests", report.guests))
     if not event.is_walk_in:
-        rows.append(("Registered", f"{numbers.registered} {'person' if numbers.registered == 1 else 'people'}"))
+        rows.append(("Registered", counted(numbers.registered, "person", "people")))
     rows.append(("Who came", numbers.who_came))
     if numbers.each_time:
         rows.append(("Each time", ", ".join(f"{name}: {n}" for name, n in numbers.each_time)))
@@ -189,4 +190,4 @@ def missing(event, report) -> list[tuple[str, str]]:
 def what_is_left(event, report) -> str:
     """What its organisers still have to do for it, once the event is over."""
     left = len(missing(event, report))
-    return f"{left} thing{'s' if left != 1 else ''} to fill in." if left else "Everything is filled in. Download it and hand it in."
+    return f"{counted(left, 'thing')} to fill in." if left else "Everything is filled in. Download it and hand it in."

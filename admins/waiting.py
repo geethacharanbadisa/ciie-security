@@ -12,6 +12,7 @@ from attendance.models import ChangeRequest
 from events.models import Event
 from home.words import moment
 from judging.selectors import rounds_to_decide, without_a_mark_sheet
+from ops.words import counted
 from results.selectors import waiting_to_be_shown
 
 NAMED = 2  # of the people who ask to be faculty
@@ -39,7 +40,7 @@ def _who_goes_on():
 def _attendance_changes():
     asked = ChangeRequest.objects.filter(status=ChangeRequest.Status.PENDING).order_by()
     for slug, title, n, last in asked.values_list("list__event__slug", "list__event__title").annotate(n=Count("pk"), last=Max("requested_at")):
-        yield Waiting(title, "clipboard", f"{n} change{'s' if n > 1 else ''} in who came, asked for {moment(last)}.",
+        yield Waiting(title, "clipboard", f"{counted(n, 'change')} in who came, asked for {moment(last)}.",
                       reverse("classroom_lists", args=[slug]), "Look at them")
 
 

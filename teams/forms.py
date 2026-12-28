@@ -7,6 +7,7 @@ from django import forms
 from django.db.models import Count
 
 from events.fields import MomentInput, with_a_line
+from ops.words import counted
 from people.finder import id_or_email
 from people.models import Person
 
@@ -125,7 +126,7 @@ class WhichTeamForm(forms.Form):
 
     @staticmethod
     def _label(team) -> str:
-        return f"{team.name} ({team.size} {'person' if team.size == 1 else 'people'})"
+        return f"{team.name} ({counted(team.size, 'person', 'people')})"
 
     @property
     def team_chosen(self):
