@@ -5,6 +5,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from ops.moments import ago
+
 
 class CallQuerySet(models.QuerySet):
     def open(self):
@@ -34,3 +36,7 @@ class Call(models.Model):
 
     def __str__(self):
         return f"{self.team}: {self.words}"
+
+    @property
+    def how_long_ago(self) -> str:
+        return ago(self.asked_at)

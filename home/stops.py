@@ -341,7 +341,8 @@ def _help(event, rights) -> Stop | None:
     calls = open_calls(event)
     waiting = sum(not call.taken_by_id for call in calls)
     if calls:
-        stop.says = f"{counted(len(calls), 'team needs', 'teams need')} help. " + (f"Nobody is on the way to {waiting} of them yet." if waiting else "Somebody is on the way.")
+        alone = "yet" if waiting == len(calls) else f"to {waiting} of them yet"
+        stop.says = f"{counted(len(calls), 'team needs', 'teams need')} help. " + (f"Nobody is on the way {alone}." if waiting else "Somebody is on the way.")
     elif n := Call.objects.filter(team__event=event).count():
         stop.says = f"{counted(n, 'call')} for help, and nobody waits any more."
     elif event.is_over:

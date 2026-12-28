@@ -59,7 +59,7 @@ def test_a_team_calls_and_its_mentor_comes(hackathon, rockets, mentor, place_of,
     page = words(page_of(mentor, "my_events"))
     assert "1 team needs you" in page and "Rockets in L502" in page
     page = words(page_of(mentor, "mentor_teams", slug))
-    assert "Rockets L502 Nobody is on the way “Our plug has no power.”" in page
+    assert "Rockets L502 Nobody is on the way “Our plug has no power.”" in page and ", just now" in page
     page = words(page_of(mentor, "mentor_help", slug, Call.objects.get().pk, send={"do": "take"}))
     assert "Rockets sees that you are coming." in page and "You are on the way" in page and "I'm coming" not in page
     assert "1 team needs you" not in page_of(mentor, "my_events")
@@ -81,7 +81,7 @@ def test_the_organisers_see_every_call(hackathon, rockets, organiser, team_of, p
     services.call(asha, "Our plug has no power.")
     comets = services.call(kiran, "Where do we sit?")
     assert OutboxEmail.objects.filter(about="needs-help").count() == 1  # Comets has nobody to write to
-    assert "2 teams need help. Nobody is on the way to 2 of them yet." in page_of(organiser, "event_home", slug)
+    assert "2 teams need help. Nobody is on the way yet." in page_of(organiser, "event_home", slug)
     page = words(page_of(organiser, "event_help", slug))
     assert "Rockets L502 Nobody is on the way “Our plug has no power.”" in page and "Mentor: Dr. Rao" in page
     page_of(organiser, "event_help_answer", slug, comets.pk, send={"do": "take"})

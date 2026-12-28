@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.timesince import timesince
 
 CLOCK = "g:i A"
 DAY_AND_TIME = f"D j M, {CLOCK}"
@@ -19,6 +20,12 @@ def in_words(moment, form=DAY_AND_TIME) -> str:
 def nearby(moment) -> str:
     """"5:00 PM" for a time less than half a day from now, which needs no day, and else "Sat 2 Jan, 5:00 PM"."""
     return in_words(moment, CLOCK if abs(moment - timezone.now()) < timedelta(hours=12) else DAY_AND_TIME)
+
+
+def ago(moment) -> str:
+    """"5 minutes ago", or "just now" for less than a minute."""
+    now = timezone.now()
+    return f"{timesince(moment, now)} ago" if now - moment >= timedelta(minutes=1) else "just now"
 
 
 def to_five_minutes(moment):
