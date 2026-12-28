@@ -786,11 +786,11 @@ def test_builtin_fields_come_first_and_name_email_stay_required(client, hack, ad
     assert email.label == "Email ID" and email.required  # can't be made optional
     assert client.post(reverse("hackathon_manage_field_delete", args=[hack.slug, email.pk])).status_code == 404
     client.post(reverse("hackathon_manage_field_add", args=[hack.slug]), {
-        "applies_to": "student", "label": "T-shirt size", "kind": "choice", "choices_text": "S\nM\nL", "required": "on", "position": 10,
+        "applies_to": "student", "label": "T-shirt size", "kind": "choice", "choices": "S\nM\nL", "required": "on", "position": 10,
     })
     shirt = FieldDefinition.objects.get(event=hack, key="t-shirt-size")
     assert shirt.choices == ["S", "M", "L"] and shirt.required
-    bad = client.post(reverse("hackathon_manage_field_add", args=[hack.slug]), {"applies_to": "student", "label": "X", "kind": "choice", "choices_text": "only", "position": 1})
+    bad = client.post(reverse("hackathon_manage_field_add", args=[hack.slug]), {"applies_to": "student", "label": "X", "kind": "choice", "choices": "only", "position": 1})
     assert b"at least two choices" in bad.content
 
 

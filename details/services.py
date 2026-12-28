@@ -1,5 +1,7 @@
-"""Adding a field to an event, and keeping what is filled in. The page of the fields itself saves through its form."""
+"""The fields that an event asks people for, and keeping what is filled in."""
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
 from .fields import clean_value
@@ -23,6 +25,22 @@ def add_field(event, applies_to, label) -> FieldDefinition:
     last = there.order_by("-position").first()
     return there.filter(label__iexact=label).first() or FieldDefinition.objects.create(
         event=event, applies_to=applies_to, key=key_for(event, applies_to, label), label=label, position=last.position + 1 if last else 20)
+
+
+def save_field(field) -> None:
+    """Keep a field that somebody added or changed. ValidationError when another one is called so already."""
+    field.key = field.key or key_for(field.event, field.applies_to, field.label)
+    field.required = field.required or field.always_required
+    try:
+        with transaction.atomic():
+            field.save()
+    except IntegrityError:
+        raise ValidationError({"label": "Another field already has this name."}) from None
+
+
+def delete_field(field) -> None:
+    """Nobody is asked for it any more. What people filled in stays in the database."""
+    field.delete()
 
 
 def save_values(event, person, given) -> None:

@@ -1,5 +1,5 @@
-"""The first rounds of an event, opening and closing a round, showing the teams their marks, and the marks themselves: given by a
-judge, changed or opened again by someone who may, with the reason on record."""
+"""The rounds of an event and their mark sheets, opening and closing a round, showing the teams their marks, and the marks
+themselves: given by a judge, changed or opened again by someone who may, with the reason on record."""
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -12,7 +12,7 @@ from .rubric import copy_rubric, set_total
 from .selectors import rounds_ahead
 
 
-# --- Rounds and marks ---------------------------------------------------------
+# --- Rounds and their mark sheets ---------------------------------------------
 
 
 @transaction.atomic
@@ -31,6 +31,45 @@ def set_up_rounds(event, names=(), lines=(), *, same_as=None) -> list[Round]:
         set_total(round_)
     event.rounds.filter(pk=event.rounds.first().pk).update(opens_at=event.starts_at)
     return list(event.rounds.all())
+
+
+@transaction.atomic
+def save_round(round_, sheet=None, *, total_by_hand=False) -> None:
+    """Keep a round, and with it the lines of its mark sheet (a formset that was checked). The round is out of what its lines add
+    up to, unless whoever filled in the page said themselves what it is out of."""
+    round_.save()
+    if sheet is not None:
+        sheet.instance = round_
+        sheet.save()
+        if not total_by_hand:
+            set_total(round_)
+
+
+def unlock_sheet(round_) -> None:
+    """The lines can be changed although marks were given on them. Whoever changes a line changes those marks too."""
+    round_.rubric_unlocked = True
+    round_.save(update_fields=["rubric_unlocked"])
+
+
+def delete_round(round_) -> bool:
+    """False while judges have teams in this round: then it stays."""
+    if round_.assignments.exists():
+        return False
+    round_.delete()
+    return True
+
+
+@transaction.atomic
+def save_settings(settings, weights: dict) -> None:
+    """Keep what goes for all the mark sheets of an event, and how much each of these rounds counts.
+    weights: {round: a part of 1, or None when it counts as much as the others}."""
+    settings.save()
+    for round_, weight in weights.items():
+        round_.weight = weight
+        round_.save(update_fields=["weight"])
+
+
+# --- Opening a round, and showing its marks -------------------------------------
 
 
 def open_round_now(round_):

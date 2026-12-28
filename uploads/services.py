@@ -48,6 +48,13 @@ def choose_sheet(upload, name, heading_row) -> None:
     upload.save(update_fields=["sheet_name", "header_row", "mapping", "kind"])
 
 
+def keep_choices(upload, mapping, same, options) -> None:
+    """What somebody chose on the page: what each column is, what is the same for every row, and the rest: how teams are formed,
+    and what becomes of the old list."""
+    upload.mapping, upload.constants, upload.options = mapping, same, upload.options | options
+    upload.save(update_fields=["mapping", "constants", "options"])
+
+
 def _see_what_it_is(upload) -> None:
     """A list of teams has one row per person or one row per team. Its headings tell which, whatever somebody chose."""
     other = LISTS_OF_TEAMS.get(upload.kind) if upload.event.has("teams") else None

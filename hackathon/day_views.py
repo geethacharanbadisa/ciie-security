@@ -4,7 +4,6 @@ Volunteers use the By floor page; they never see marks. The floor views here car
 team, for everyone. The students' attendance is in the module attendance.
 """
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -27,6 +26,7 @@ from spreadsheets.writing import Book, download
 from teams.models import Room, Team
 
 from .by_floor import default_round, floors, mark_attendance, undo_attendance
+from .forms import RandomForm
 from .models import Attendance
 
 
@@ -38,24 +38,6 @@ def _round(request, event):
 
 
 # --- Faculty to teams, then rooms --------------------------------------------------------------
-
-
-class RandomForm(forms.Form):
-    round = forms.ModelChoiceField(queryset=Round.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
-    per_team = forms.IntegerField(label="Faculty per jury", min_value=1, max_value=10, initial=1,
-                                  help_text="How many faculty judge each team together.",
-                                  widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:6rem"}))
-    teams_per_jury = forms.IntegerField(label="Teams per jury", min_value=1, max_value=100, required=False,
-                                        help_text="Empty: share all teams evenly.",
-                                        widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:6rem"}))
-    every_round = forms.BooleanField(label="Same juries and teams in every round", required=False)
-    copy_from = forms.ModelChoiceField(label="Or copy from round", queryset=Round.objects.none(), required=False,
-                                       empty_label="No, allocate randomly", widget=forms.Select(attrs={"class": "form-select"}))
-    only_unallocated = forms.BooleanField(label="Only teams with no faculty yet in this round", required=False, initial=True)
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["round"].queryset = self.fields["copy_from"].queryset = Round.objects.filter(event=event)
 
 
 @login_required

@@ -28,6 +28,15 @@ def bands(event) -> list[dict]:
     return sorted(settings_for(event).bands or DEFAULT_BANDS, key=lambda b: -Decimal(str(b["min"])))
 
 
+def as_before(bands: list[dict], before: list[dict]) -> list[dict]:
+    """These bands, each with the meaning that it had under the same name before. While every band still starts where it did, it
+    keeps the end that it had too."""
+    old = {band["name"].lower(): band for band in before}
+    starts = {(name, float(band.get("min", -1))) for name, band in old.items()}
+    kept = ("meaning", "max") if starts == {(band["name"].lower(), band["min"]) for band in bands} else ("meaning",)
+    return [band | {key: value for key in kept if (value := old.get(band["name"].lower(), {}).get(key)) not in (None, "")} for band in bands]
+
+
 def names_bands(event) -> bool:
     """Whether the judges see the name of a band next to their marks: always at a hackathon, elsewhere once an admin has
     chosen the bands."""
@@ -94,9 +103,13 @@ def total_problem(round_) -> str:
     return ""
 
 
+def has_marks(round_) -> bool:
+    return Score.objects.filter(criterion__round=round_).exists()
+
+
 def is_locked(round_) -> bool:
     """Once any marks exist for the round, its rubric is locked (an admin can unlock it)."""
-    return Score.objects.filter(criterion__round=round_).exists() and not round_.rubric_unlocked
+    return has_marks(round_) and not round_.rubric_unlocked
 
 
 # --- Scores -----------------------------------------------------------------------------------
@@ -213,12 +226,14 @@ def decide(round_, teams, going_on, by) -> None:
             round=round_, team=team, defaults={"advanced": team.pk in chosen, "decided_by": by, "decided_at": timezone.now()})
 
 
-def copy_rubric(source_event, target_event):
-    """Copy rounds (matched by order), their criteria and the rubric settings from another event."""
+@transaction.atomic
+def copy_rubric(source_event, target_event) -> int:
+    """Copy rounds (matched by order), their criteria and the rubric settings from another event, and say how many rounds. A round
+    with marks stays as it is, also when its rubric was unlocked: the marks belong to the criteria that it has."""
     made = 0
     for src in Round.objects.filter(event=source_event).prefetch_related("criteria"):
         dst, _ = Round.objects.get_or_create(event=target_event, position=src.position, defaults={"name": src.name})
-        if is_locked(dst):
+        if has_marks(dst):
             continue
         for field in ("name", "focus", "suggested_questions", "total_marks", "weight", "min_total", "key_min_band",
                       "allow_override", "comment_prompts"):

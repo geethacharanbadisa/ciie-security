@@ -4,6 +4,7 @@ from django import forms
 from django.db.models import Q
 
 from mailer.selectors import outlook
+from people.fields import LinesField
 
 from .blocks import BLOCKS
 from .fields import MomentInput, with_a_line
@@ -169,7 +170,7 @@ class KindForm(BlocksForm, forms.ModelForm):
 
 
 class QuestionForm(forms.ModelForm):
-    options = forms.CharField(label="The answers to pick from", required=False, widget=forms.Textarea(attrs={"rows": 5}), help_text="One on each line.")
+    options = LinesField(label="The answers to pick from", required=False, rows=5, help_text="One on each line.")
 
     class Meta:
         model = Question
@@ -181,10 +182,8 @@ class QuestionForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.initial["options"] = "\n".join(map(str, self.instance.options))
         if not self.instance.pk:
             del self.fields["is_hidden"]
 
     def clean_options(self) -> list[str]:
-        lines = [line.strip() for line in self.cleaned_data["options"].splitlines()]
-        return [line for line in lines if line] if self.cleaned_data.get("kind") in Question.CHOICE_KINDS else []
+        return self.cleaned_data["options"] if self.cleaned_data.get("kind") in Question.CHOICE_KINDS else []

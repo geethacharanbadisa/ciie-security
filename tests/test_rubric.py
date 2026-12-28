@@ -2,6 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
@@ -10,7 +11,7 @@ from access.services import give_job
 from home.exports import build_export
 from judging import rubric
 from judging.forms import MarksForm
-from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
+from judging.models import Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
 from tests.marking import give_room, make_round, typed_marks
 from tests.test_hackathon import hack, setup  # noqa: F401
@@ -75,8 +76,8 @@ def test_rubric_settings_bands_and_weights_must_add_up(client, setup, admin_user
     r1, r2 = setup["rounds"]
     client.force_login(admin_user)
     url = reverse("hackathon_rubric_settings", args=[event.slug])
-    base = {"bands_text": "Top 80\nLow 0", "red_flags_text": "Copied idea", "self_score_max": "50",
-            "recommendations_text": "Pursue as a startup"}
+    base = {"bands": "Top 80\nLow 0", "red_flags": "Copied idea", "self_score_max": "50",
+            "recommendations": "Pursue as a startup"}
     bad = client.post(url, {**base, f"w_{r1.pk}": "0.5", f"w_{r2.pk}": "0.4"})
     assert bad.status_code == 200 and "must add up to 1" in bad.content.decode()
     client.post(url, {**base, f"w_{r1.pk}": "0.4", f"w_{r2.pk}": "0.6"})
@@ -117,6 +118,24 @@ def test_copy_rubric_from_another_hackathon(setup, make_event):
     copied = Round.objects.get(event=target, position=1)
     assert list(copied.criteria.values_list("label", "max_marks")) == [("Idea", 10), ("Demo", 20)]
     assert rubric.settings_for(target).red_flags == ["No user tested"]
+
+
+@pytest.mark.parametrize("unlocked", [False, True])
+def test_copying_a_rubric_leaves_a_round_with_marks_alone(client, setup, make_event, admin_user, unlocked):
+    event, round1, judge = setup["event"], setup["rounds"][0], setup["faculty"][0]
+    give_room(round1, judge, setup["rooms"][0])
+    idea, demo = round1.criteria.all()
+    typed_marks(judge.assignments.first(), {idea: 5, demo: 9}, "", False)
+    Round.objects.filter(pk=round1.pk).update(rubric_unlocked=unlocked)
+    other = make_event(title="Second Hack", kind="hackathon")
+    for position in (1, 2):
+        Criterion.objects.create(round=Round.objects.create(event=other, name=f"New {position}", position=position), label="Courage", max_marks=7)
+
+    client.force_login(admin_user)
+    page = client.post(reverse("hackathon_rubric_settings", args=[event.slug]), {"action": "copy", "source": other.pk}, follow=True)
+    assert "Copied 1 round(s)" in page.content.decode()
+    names = {r.position: (r.name, [c.label for c in r.criteria.all()]) for r in event.rounds.all()}
+    assert names == {1: (round1.name, ["Idea", "Demo"]), 2: ("New 2", ["Courage"])}
 
 
 # --- Marksheet -------------------------------------------------------------------------------------
@@ -324,8 +343,8 @@ def test_without_elimination_every_team_goes_through_every_round(client, setup, 
     # Turned on in Rubric settings, the decisions count again.
     client.force_login(admin_user)
     rounds = list(Round.objects.filter(event=event))
-    data = {"eliminate_teams": "on", "bands_text": "Strong 85\nAdequate 60\nWeak 30\nMissing 0", "self_score_max": "50",
-            "red_flags_text": "", "recommendations_text": "", "guidance": ""}
+    data = {"eliminate_teams": "on", "bands": "Strong 85\nAdequate 60\nWeak 30\nMissing 0", "self_score_max": "50",
+            "red_flags": "", "recommendations": "", "guidance": ""}
     data.update({f"w_{r.pk}": "0.5" for r in rounds})
     client.post(reverse("hackathon_rubric_settings", args=[event.slug]), data)
     assert rubric.eliminating(event) and beta.pk not in rubric.eligible_team_ids(round2)

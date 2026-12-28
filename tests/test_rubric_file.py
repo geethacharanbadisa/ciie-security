@@ -228,8 +228,8 @@ def test_rubric_settings_form_keeps_meanings_and_allows_no_self_score(client, ha
     import_sample(hack)
     client.force_login(admin_user)
     rounds = list(Round.objects.filter(event=hack))
-    data = {"guidance": "Changed sample guidance", "bands_text": "Bright 80\nFair 50\nDim 0", "red_flags_text": "",
-            "self_score_max": "", "recommendations_text": ""}
+    data = {"guidance": "Changed sample guidance", "bands": "Bright 80\nFair 50\nDim 0", "red_flags": "",
+            "self_score_max": "", "recommendations": ""}
     data.update({f"w_{r.pk}": str(r.weight) for r in rounds})
     response = client.post(reverse("hackathon_rubric_settings", args=[hack.slug]), data)
     assert response.status_code == 302

@@ -22,7 +22,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 
 from . import rubric
-from .models import Criterion, Round, Score
+from .models import Criterion, Round
 
 FORMAT = "kl-ciie-rubric"
 VERSION = 1
@@ -345,8 +345,8 @@ def plan(event, spec) -> dict:
         if current is not None:
             same_weight = weights is None or (current.weight is not None and current.weight == weights[i])
             changes = not (_same(round_dict(current), _file_round_as_dict(spec_round, event)) and same_weight)
-            if changes and Score.objects.filter(criterion__round=current).exists():
-                locked.append(current.name)  # marks exist: the rubric is locked, and its criteria can't be replaced
+            if changes and rubric.has_marks(current):
+                locked.append(current.name)  # its criteria can't be replaced, also when they were unlocked
         rows.append({"spec": spec_round, "current": current, "changes": changes,
                      "weight": weights[i] if weights is not None else None, "position": i + 1})
     if len(existing) > len(spec["rounds"]):

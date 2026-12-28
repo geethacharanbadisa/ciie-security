@@ -5,11 +5,12 @@ from django.core.exceptions import ValidationError
 from django.utils.text import capfirst
 
 from people.accounts import may_change, save_details
+from people.fields import LinesField
 from people.finder import Found, find_or_create, taken_by
 
 from .fields import ATTR, K, clean_value, fields_of, value_of, values_at
 from .models import FieldDefinition
-from .services import key_for, save_values
+from .services import save_values
 
 CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
 
@@ -124,18 +125,17 @@ class DetailsForm(forms.Form):
 class FieldForm(forms.ModelForm):
     """A field of an event. What a built-in one is about and holds stays as it is."""
 
-    choices_text = forms.CharField(label="Choices (one per line)", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    choices = LinesField(label="Choices (one per line)", required=False)
 
     class Meta:
         model = FieldDefinition
-        fields = ["applies_to", "label", "kind", "required", "position"]
+        fields = ["applies_to", "label", "kind", "required", "position", "choices"]
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.event = event
-        self.fields["choices_text"].initial = "\n".join(self.instance.choices or [])
         if self.instance.builtin:
-            for name in ("applies_to", "kind", "choices_text"):
+            for name in ("applies_to", "kind", "choices"):
                 self.fields[name].disabled = True
         if self.instance.always_required:
             self.fields["required"].disabled = True
@@ -143,15 +143,6 @@ class FieldForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        cleaned["choices"] = list(filter(None, map(str.strip, (cleaned.get("choices_text") or "").splitlines())))
         if cleaned.get("kind") == K.CHOICE and not self.instance.builtin and len(cleaned["choices"]) < 2:
-            self.add_error("choices_text", "Give at least two choices.")
+            self.add_error("choices", "Give at least two choices.")
         return cleaned
-
-    def save(self, commit=True):
-        field = self.instance
-        if not field.builtin:
-            field.choices = self.cleaned_data["choices"]
-            field.key = field.key or key_for(field.event, field.applies_to, field.label)
-        field.required = field.required or field.always_required
-        return super().save(commit)

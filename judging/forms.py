@@ -1,11 +1,13 @@
 """The boxes on the pages about rounds, mark sheets and marks."""
 
+import re
 from decimal import Decimal
 
 from django import forms
 from django.utils.text import capfirst, get_text_list
 
 from events.fields import MomentInput, with_a_line
+from people.fields import LinesField
 
 from . import rubric
 from .models import STAR_SCALE, Criterion, Round, RubricSettings, marks_for_rating
@@ -61,8 +63,7 @@ class RoundForm(forms.ModelForm):
     FOR_JUDGES = ["focus", "suggested_questions", "answers"]
     TO_GO_ON = ["min_total", "key_criterion", "key_min_band", "allow_override"]
 
-    answers = forms.CharField(label="What the judges answer in words", required=False, help_text="One question on each line.",
-                              widget=forms.Textarea(attrs={"rows": 3}))
+    answers = LinesField(label="What the judges answer in words", required=False, help_text="One question on each line.")
     key_min_band = forms.ChoiceField(label="And that at least", required=False)
 
     class Meta:
@@ -99,7 +100,7 @@ class RoundForm(forms.ModelForm):
         for name in left_out + ([] if releases else ["release_marks_at"]):
             del self.fields[name]
         if "answers" in self.fields:
-            self.fields["answers"].initial = "\n".join(rubric.prompts(round_))
+            self.fields["answers"].initial = rubric.prompts(round_)
         if "min_total" in self.fields:
             self.initial["min_total"] = plain_number(round_.min_total)
         if "key_criterion" in self.fields:
@@ -125,7 +126,7 @@ class RoundForm(forms.ModelForm):
 
     def save(self, commit=True):
         if "answers" in self.cleaned_data:
-            self.instance.comment_prompts = [line.strip() for line in self.cleaned_data["answers"].splitlines() if line.strip()]
+            self.instance.comment_prompts = self.cleaned_data["answers"]
         return super().save(commit)
 
     def main(self) -> list:
@@ -243,13 +244,63 @@ class SheetsForm(forms.ModelForm):
                 raise forms.ValidationError(f"Together the rounds have to count 100. They count {together} now.")
         return cleaned
 
-    def save(self, commit=True):
-        if self.cleaned_data.get("all_rounds_count"):
-            for round_ in self.rounds:
-                share = self.cleaned_data[f"share_{round_.pk}"]
-                round_.weight = None if share is None else Decimal(share) / 100
-                round_.save(update_fields=["weight"])
-        return super().save(commit)
+    def weights(self) -> dict:
+        """{round: how much it counts, as a part of 1}, once all rounds count."""
+        if not self.cleaned_data.get("all_rounds_count"):
+            return {}
+        shares = {round_: self.cleaned_data[f"share_{round_.pk}"] for round_ in self.rounds}
+        return {round_: None if share is None else Decimal(share) / 100 for round_, share in shares.items()}
+
+
+class RubricSettingsForm(forms.ModelForm):
+    """The same with everything that can be chosen for them: the names for good and bad marks, the red flags and so on."""
+
+    bands = LinesField(label="Scoring bands (one per line: name and the lowest %, highest first)", rows=4)
+    red_flags = LinesField(label="Red flags faculty can tick (one per line)", required=False, rows=4)
+    self_score_max = forms.IntegerField(label="Student self-score out of", min_value=1, max_value=1000, required=False,
+                                        help_text="Leave empty if faculty don't record a self-score.")
+    recommendations = LinesField(label="Recommendations for the final round (one per line)", required=False)
+
+    class Meta:
+        model = RubricSettings
+        fields = ["guidance", "eliminate_teams", "bands", "red_flags", "self_score_max", "recommendations"]
+        labels = {"guidance": "Guidance for faculty (shown at the top of every marksheet)",
+                  "eliminate_teams": "Teams are eliminated between rounds"}
+        help_texts = {"guidance": "", "eliminate_teams": "Off: every team goes through every round. On: after each round an admin "
+                                                         "confirms which teams go on, using the round's advance rule."}
+        widgets = {"guidance": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, rounds, **kwargs):
+        """rounds: the ones for which this page asks how much they count."""
+        super().__init__(*args, **kwargs)
+        self.rounds = rounds
+        self.initial["bands"] = [f"{band['name']} {band['min']:g}" for band in rubric.bands(self.instance.event)]
+        for round_ in rounds:
+            self.fields[f"w_{round_.pk}"] = forms.DecimalField(
+                label=f"Weight of {round_.name}", min_value=0, max_value=1, decimal_places=2, max_digits=4, initial=rubric.weight(round_))
+
+    def clean_bands(self) -> list[dict]:
+        bands = []
+        for line in self.cleaned_data["bands"]:
+            parts = re.fullmatch(r"(.+?)\s+(\d+(?:\.\d+)?)\s*%?", line)
+            if not parts:
+                raise forms.ValidationError(f'"{line}" should look like "Strong 85".')
+            bands.append({"name": parts[1], "min": float(parts[2])})
+        bands.sort(key=lambda band: -band["min"])
+        if not bands or bands[-1]["min"] != 0:
+            raise forms.ValidationError("The lowest band must start at 0%.")
+        return rubric.as_before(bands, self.instance.bands)
+
+    def clean(self):
+        cleaned = super().clean()
+        weights = [cleaned.get(f"w_{round_.pk}") for round_ in self.rounds]
+        if self.rounds and None not in weights and abs(sum(weights) - 1) >= Decimal("0.005"):
+            raise forms.ValidationError(f"The round weights add up to {sum(weights).normalize():f}; they must add up to 1.")
+        return cleaned
+
+    def weights(self) -> dict:
+        """{round: how much it counts, as a part of 1}"""
+        return {round_: self.cleaned_data[f"w_{round_.pk}"] for round_ in self.rounds}
 
 
 class JudgesForATeam(forms.RadioSelect):

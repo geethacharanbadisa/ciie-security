@@ -7,9 +7,7 @@ has the pages of its own blocks (events/blocks.py). At the other kinds of event,
 and mentors are on Who does what (access/views.py).
 """
 
-import re
 from copy import copy
-from decimal import Decimal
 
 from django import forms
 from django.contrib import messages
@@ -17,7 +15,6 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count
-from django.forms import inlineformset_factory
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -34,10 +31,10 @@ from attendance.services import AttendanceError, delete_room
 from details.fields import added_columns, fields_of
 from details.forms import CLASH, DetailsForm, FieldForm
 from details.models import FieldDefinition
-from events.fields import MomentInput
-from judging import allocation, rubric, rubric_file
-from judging.forms import BaseCriterionFormSet
-from judging.models import Assignment, Criterion, Round
+from details.services import delete_field, save_field
+from judging import allocation, rubric, rubric_file, services as marking
+from judging.forms import RubricSettingsForm
+from judging.models import Assignment, Round
 from judging.rooms import save_team, why_not_move
 from judging.selectors import events_to_copy_from
 from ops.moments import in_words
@@ -47,12 +44,11 @@ from registrations.models import Registration
 from registrations.selectors import everyone_at
 from registrations.services import RegistrationError, add_person, cancel, cancel_all
 from teams import services as team_tools
-from teams.forms import RoomForm, TeamForm
 from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
 from .bulk import clear_counts, clear_students_and_teams, remove_faculty
-from .day_views import RandomForm
+from .forms import CriterionFormSet, FacultyActiveForm, HackathonRoomForm, HackathonTeamForm, RandomForm, RoundForm, TeamChoiceForm
 
 
 def _ctx(request, event, section, **extra):
@@ -165,14 +161,6 @@ def _clear_label(event) -> str:
     if event.is_hackathon:
         return "Remove all students and teams"
     return "Remove everyone and all teams" if event.has("teams") else "Remove everyone"
-
-
-class TeamChoiceForm(forms.Form):
-    team = forms.ModelChoiceField(queryset=Team.objects.none(), required=False, empty_label="Not in a team")
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["team"].queryset = Team.objects.filter(event=event)
 
 
 def _team_choice(request, event, current=None) -> list:
@@ -297,15 +285,6 @@ def students_clear(request, slug):
 
 
 # --- Teams --------------------------------------------------------------------------------
-
-
-class HackathonTeamForm(TeamForm):
-    """The same with what the team makes, on one page."""
-
-    class Meta(TeamForm.Meta):
-        fields = ["number", "name", "project_title", "project_description", "category", "room", "mentor", "mentor_name"]
-        labels = {**TeamForm.Meta.labels, "number": "Team number"}
-        widgets = {"project_description": forms.Textarea(attrs={"rows": 3})}
 
 
 @never_cache
@@ -459,11 +438,6 @@ def team_delete(request, slug, pk):
 
 
 # --- Rooms ---------------------------------------------------------------------------------
-
-
-class HackathonRoomForm(RoomForm):
-    class Meta(RoomForm.Meta):
-        labels = help_texts = {}
 
 
 @never_cache
@@ -657,10 +631,6 @@ def login_details(request, slug, who):
     ))
 
 
-class FacultyActiveForm(forms.Form):
-    is_active = forms.BooleanField(label="Can judge at this event", required=False, initial=True)
-
-
 @never_cache
 @login_required
 def faculty_add(request, slug):
@@ -724,80 +694,6 @@ def faculty_remove(request, slug, pk):
 # --- Rounds and rubric -----------------------------------------------------------------------
 
 
-RUBRIC_FIELDS = ["focus", "suggested_questions", "total_marks", "weight", "min_total", "key_criterion", "key_min_band",
-                 "allow_override", "prompts_text"]
-
-
-class RoundForm(forms.ModelForm):
-    prompts_text = forms.CharField(label="Comment prompts (one per line)", required=False, widget=forms.Textarea(attrs={"rows": 2}))
-    key_min_band = forms.ChoiceField(label="Key criterion at least", required=False)
-
-    class Meta:
-        model = Round
-        fields = ["name", "position", "opens_at", "closes_at", "release_marks_at", "focus", "suggested_questions",
-                  "total_marks", "weight", "min_total", "key_criterion", "key_min_band", "allow_override"]
-        widgets = {
-            "opens_at": MomentInput,
-            "closes_at": MomentInput,
-            "release_marks_at": MomentInput,
-            "focus": forms.Textarea(attrs={"rows": 2}),
-            "suggested_questions": forms.Textarea(attrs={"rows": 3}),
-        }
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.instance.event = event
-        self.fields["key_criterion"].queryset = self.instance.criteria.all() if self.instance.pk else Criterion.objects.none()
-        self.fields["key_min_band"].choices = [("", "—")] + [(b["name"], b["name"]) for b in rubric.bands(event)]
-        self.fields["prompts_text"].initial = "\n".join(rubric.prompts(self.instance))
-        self.fields["total_marks"].required = False
-
-    def clean_total_marks(self):
-        return self.cleaned_data.get("total_marks") or 100
-
-    def clean(self):
-        cleaned = super().clean()
-        opens, closes = cleaned.get("opens_at"), cleaned.get("closes_at")
-        if opens and closes and closes <= opens:
-            self.add_error("closes_at", "Must be after it opens.")
-        position = cleaned.get("position")
-        if position and Round.objects.filter(event=self.instance.event, position=position).exclude(pk=self.instance.pk).exists():
-            self.add_error("position", "Another round already has this number.")
-        if cleaned.get("key_criterion") and not cleaned.get("key_min_band"):
-            self.add_error("key_min_band", "Choose the band the key criterion must reach.")
-        return cleaned
-
-    def save(self, commit=True):
-        round_ = super().save(commit=False)
-        if "prompts_text" in self.cleaned_data and not self.fields["prompts_text"].disabled:
-            round_.comment_prompts = [p.strip() for p in self.cleaned_data["prompts_text"].splitlines() if p.strip()]
-        if commit:
-            round_.save()
-        return round_
-
-
-class CriterionForm(forms.ModelForm):
-    class Meta:
-        model = Criterion
-        fields = ["position", "label", "tag", "max_marks", "strong_text", "weak_text", "description"]
-        widgets = {"strong_text": forms.Textarea(attrs={"rows": 2}), "weak_text": forms.Textarea(attrs={"rows": 2})}
-        labels = {"description": "Guidance"}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # An empty extra row must count as unchanged, so the order has no starting value.
-        self.fields["position"].required = False
-        self.fields["position"].initial = None if not self.instance.pk else self.instance.position
-
-    def clean_position(self):
-        return self.cleaned_data.get("position") or 0
-
-
-CriterionFormSet = inlineformset_factory(
-    Round, Criterion, form=CriterionForm, formset=BaseCriterionFormSet, extra=2, can_delete=True,
-)
-
-
 @never_cache
 @login_required
 def rounds(request, slug):
@@ -833,35 +729,24 @@ def round_edit(request, slug, pk=None):
         if request.POST.get("confirm") != "1":
             messages.error(request, "Tick the box to confirm unlocking a rubric that already has marks.")
         else:
-            round_.rubric_unlocked = True
-            round_.save(update_fields=["rubric_unlocked"])
+            marking.unlock_sheet(round_)
             messages.warning(request, f"The rubric for {round_.name} is unlocked. Changing it changes how existing marks read.")
         return redirect("hackathon_manage_round_edit", slug, pk)
     can_rubric = can(request.user, "manage_fields", event)
     locked = bool(round_ and rubric.is_locked(round_))
-    form = _style(RoundForm(request.POST or None, instance=round_, event=event,
+    for_rubric = can_rubric and not locked
+    form = _style(RoundForm(request.POST or None, instance=round_, event=event, for_rubric=for_rubric, releases=can(request.user, "publish", event),
                             initial=None if round_ else {"position": (event.rounds.count() + 1)}))
-    if not can(request.user, "publish", event):
-        form.fields["release_marks_at"].disabled = True
-        form.fields["release_marks_at"].help_text = "Only people who can publish results set this."
-    if not can_rubric or locked:
-        for name in RUBRIC_FIELDS:
-            form.fields[name].disabled = True
-    formset = CriterionFormSet(request.POST if request.method == "POST" and can_rubric and not locked else None,
-                               instance=round_ or Round(event=event), prefix="c")
+    formset = CriterionFormSet(request.POST if request.method == "POST" and for_rubric else None, instance=round_ or Round(event=event), prefix="c")
     for f in formset.forms:
         _style(f)
-        if not can_rubric or locked:
+        if not for_rubric:
             for field in f.fields.values():
                 field.disabled = True
-    formset_ok = not (request.method == "POST" and can_rubric and not locked) or formset.is_valid()
-    if request.method == "POST" and form.is_valid() and formset_ok:
+    if request.method == "POST" and form.is_valid() and (not for_rubric or formset.is_valid()):
+        saved = form.save(commit=False)
         try:
-            with transaction.atomic():
-                saved = form.save()
-                if can_rubric and not locked:
-                    formset.instance = saved
-                    formset.save()
+            marking.save_round(saved, formset if for_rubric else None, total_by_hand=True)
         except IntegrityError:
             form.add_error("position", "Another round already has this number.")
         else:
@@ -881,10 +766,9 @@ def round_edit(request, slug, pk=None):
 def round_delete(request, slug, pk):
     event = _hackathon(request, slug, "edit_rounds", "judges")
     round_ = get_object_or_404(Round, pk=pk, event=event)
-    if round_.assignments.exists():
+    if not marking.delete_round(round_):
         messages.error(request, "Faculty are allocated in this round. Remove the allocations first.")
         return redirect("hackathon_manage_round_edit", slug, pk)
-    round_.delete()
     messages.success(request, "Round deleted.")
     return redirect("hackathon_manage_rounds", slug)
 
@@ -1024,10 +908,9 @@ def field_edit(request, slug, pk=None):
     form = _style(FieldForm(request.POST or None, instance=defn, event=event))
     if request.method == "POST" and form.is_valid():
         try:
-            with transaction.atomic():
-                form.save()
-        except IntegrityError:
-            form.add_error("label", "Another field already has this name.")
+            save_field(form.save(commit=False))
+        except ValidationError as exc:
+            form.add_error(None, exc)
         else:
             messages.success(request, "Field saved.")
             return redirect("hackathon_manage_fields", slug)
@@ -1040,53 +923,12 @@ def field_edit(request, slug, pk=None):
 def field_delete(request, slug, pk):
     event = event_for(request.user, slug, "manage_fields", "teams")
     defn = get_object_or_404(FieldDefinition, pk=pk, event=event, builtin="")
-    defn.delete()
+    delete_field(defn)
     messages.success(request, "Field deleted. Values already saved for it stay in the database.")
     return redirect("hackathon_manage_fields", slug)
 
 
 # --- Rubric settings (per event) ----------------------------------------------------------
-
-
-class RubricSettingsForm(forms.Form):
-    guidance = forms.CharField(label="Guidance for faculty (shown at the top of every marksheet)", required=False,
-                               widget=forms.Textarea(attrs={"rows": 3}))
-    eliminate_teams = forms.BooleanField(
-        label="Teams are eliminated between rounds", required=False,
-        help_text="Off: every team goes through every round. On: after each round an admin confirms which teams go on, "
-                  "using the round's advance rule.")
-    bands_text = forms.CharField(label="Scoring bands (one per line: name and the lowest %, highest first)", widget=forms.Textarea(attrs={"rows": 4}))
-    red_flags_text = forms.CharField(label="Red flags faculty can tick (one per line)", required=False, widget=forms.Textarea(attrs={"rows": 4}))
-    self_score_max = forms.IntegerField(label="Student self-score out of", min_value=1, max_value=1000, required=False,
-                                        help_text="Leave empty if faculty don't record a self-score.")
-    recommendations_text = forms.CharField(label="Recommendations for the final round (one per line)", required=False, widget=forms.Textarea(attrs={"rows": 3}))
-
-    def __init__(self, *args, rounds, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.rounds = rounds
-        for r in rounds:
-            self.fields[f"w_{r.pk}"] = forms.DecimalField(label=f"Weight of {r.name}", min_value=0, max_value=1, decimal_places=2, max_digits=4)
-
-    def clean_bands_text(self):
-        bands = []
-        for line in self.cleaned_data["bands_text"].splitlines():
-            if not line.strip():
-                continue
-            m = re.match(r"^\s*(.+?)\s+(\d+(?:\.\d+)?)\s*%?\s*$", line)
-            if not m:
-                raise ValidationError(f"\"{line.strip()}\" should look like \"Strong 85\".")
-            bands.append({"name": m.group(1), "min": float(m.group(2))})
-        bands.sort(key=lambda b: -b["min"])
-        if not bands or bands[-1]["min"] != 0:
-            raise ValidationError("The lowest band must start at 0%.")
-        return bands
-
-    def clean(self):
-        cleaned = super().clean()
-        weights = [cleaned.get(f"w_{r.pk}") for r in self.rounds]
-        if self.rounds and None not in weights and abs(sum(weights, Decimal(0)) - 1) >= Decimal("0.005"):
-            raise ValidationError(f"The round weights add up to {sum(weights, Decimal(0)).normalize():f}; they must add up to 1.")
-        return cleaned
 
 
 @never_cache
@@ -1095,42 +937,15 @@ def rubric_settings(request, slug):
     event = event_for(request.user, slug, "manage_fields", "judges")
     if not event.is_hackathon and "all" not in request.GET:
         return redirect("event_mark_sheets", slug)
-    settings_row = rubric.settings_for(event)
     rounds = list(Round.objects.filter(event=event)) if event.is_hackathon else []  # elsewhere, how much they count is on event_mark_sheets
     if request.method == "POST" and request.POST.get("action") == "copy":
         source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
         made = rubric.copy_rubric(source, event)
         messages.success(request, f"Copied {made} round(s) and the rubric settings from {source.title}. Rounds that already have marks were left alone.")
         return redirect("hackathon_rubric_settings" if event.is_hackathon else "event_rounds", slug)
-    initial = {
-        "bands_text": "\n".join(f"{b['name']} {b['min']:g}" for b in rubric.bands(event)),
-        "red_flags_text": "\n".join(settings_row.red_flags), "self_score_max": settings_row.self_score_max,
-        "guidance": settings_row.guidance, "eliminate_teams": settings_row.eliminate_teams,
-        "recommendations_text": "\n".join(settings_row.recommendations),
-        **{f"w_{r.pk}": rubric.weight(r) for r in rounds},
-    }
-    form = _style(RubricSettingsForm(request.POST or None, rounds=rounds, initial=initial))
+    form = _style(RubricSettingsForm(request.POST or None, instance=rubric.settings_for(event), rounds=rounds))
     if request.method == "POST" and form.is_valid():
-        d = form.cleaned_data
-        # Keep each band's meaning from the rubric file, and the top ends too while no band's start changed.
-        old = {b["name"].lower(): b for b in settings_row.bands or []}
-        same_starts = {(n, float(b.get("min", -1))) for n, b in old.items()} == {(b["name"].lower(), b["min"]) for b in d["bands_text"]}
-        for b in d["bands_text"]:
-            before = old.get(b["name"].lower(), {})
-            if before.get("meaning"):
-                b["meaning"] = before["meaning"]
-            if same_starts and before.get("max") is not None:
-                b["max"] = before["max"]
-        settings_row.bands = d["bands_text"]
-        settings_row.guidance = d["guidance"].strip()
-        settings_row.eliminate_teams = d["eliminate_teams"]
-        settings_row.red_flags = [x.strip() for x in d["red_flags_text"].splitlines() if x.strip()]
-        settings_row.self_score_max = d["self_score_max"]
-        settings_row.recommendations = [x.strip() for x in d["recommendations_text"].splitlines() if x.strip()]
-        settings_row.save()
-        for r in rounds:
-            r.weight = d[f"w_{r.pk}"]
-            r.save(update_fields=["weight"])
+        marking.save_settings(form.save(commit=False), form.weights())
         messages.success(request, "Rubric settings saved.")
         return redirect("hackathon_rubric_settings", slug)
     return _form(request, event, "rounds", "Rubric settings", [form], back=_url(event, "rounds"),

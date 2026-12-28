@@ -130,7 +130,7 @@ def steps(request, slug, pk):
 def _keep_choices(request, upload, table, may_replace, may_add_fields) -> list[str]:
     """Keep what somebody chose on the page: what each column is, what is the same for every row, how teams are formed, and what
     becomes of the old list. Returns what can't be: two columns for the same thing."""
-    chosen, twice = {}, []
+    chosen, twice, mapping, same, options = {}, [], upload.mapping, upload.constants, {}
     for i, heading in enumerate(table.headings):
         use = request.POST.get(f"col_{i}", "")
         if use == NEW_FIELD and may_add_fields:
@@ -139,17 +139,17 @@ def _keep_choices(request, upload, table, may_replace, may_add_fields) -> list[s
             chosen.setdefault(use, []).append(i)
     labels = {target.key: target.label for target in targets(upload.event, upload.kind)}  # with the fields that were just added
     if any(name.startswith("col_") for name in request.POST):
-        upload.mapping = {key: chosen[key][0] if key in chosen else None for key in labels}
+        mapping = {key: chosen[key][0] if key in chosen else None for key in labels}
         twice = [f"Columns {' and '.join(map(column_letter, columns))} are both used as \"{labels[key]}\". Use each field once."
                  for key, columns in chosen.items() if key in labels and len(columns) > 1]
     if "const_key_0" in request.POST:
         given = ((request.POST.get(f"const_key_{i}", ""), request.POST.get(f"const_val_{i}", "").strip()) for i in range(SAME_FOR_EVERY_ROW))
-        upload.constants = {key: value for key, value in given if key in labels and value and upload.mapping.get(key) is None}
+        same = {key: value for key, value in given if key in labels and value and mapping.get(key) is None}
     if request.POST.get("team_mode") in grouping.MODES and upload.kind == kinds.STUDENTS:
-        upload.options["team_mode"] = request.POST["team_mode"]
+        options["team_mode"] = request.POST["team_mode"]
     if request.POST.get("old_list") in ("add", "replace"):
-        upload.options["replace"] = may_replace and request.POST["old_list"] == "replace"
-    upload.save(update_fields=["mapping", "constants", "options"])
+        options["replace"] = may_replace and request.POST["old_list"] == "replace"
+    services.keep_choices(upload, mapping, same, options)
     return twice
 
 

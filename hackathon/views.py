@@ -38,9 +38,8 @@ from times.selectors import next_time, times_of, times_of_each
 from uploads.forms import UploadForm
 
 from . import services
-from .day_views import RandomForm
 from .exports import credentials_file
-from .forms import AllocateForm, CredentialsForm, MoveTeamForm
+from .forms import AllocateForm, CredentialsForm, MoveTeamForm, RandomForm
 
 # --- Admins and organisers ------------------------------------------------------
 

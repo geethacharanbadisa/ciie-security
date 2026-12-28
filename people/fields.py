@@ -32,3 +32,16 @@ class PhoneField(forms.CharField):
         if phone and not 10 <= sum(ch.isdigit() for ch in phone) <= 15:
             raise ValidationError("Type a phone number with 10 to 15 digits.")
         return phone
+
+
+class LinesField(forms.CharField):
+    """Several things in one box, one on each line. In Python they are a list."""
+
+    def __init__(self, *, rows=3, **kwargs):
+        super().__init__(widget=forms.Textarea(attrs={"rows": rows}), **kwargs)
+
+    def prepare_value(self, value):
+        return "\n".join(map(str, value)) if isinstance(value, list) else value
+
+    def clean(self, value) -> list[str]:
+        return [line.strip() for line in super().clean(self.prepare_value(value)).splitlines() if line.strip()]

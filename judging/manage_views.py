@@ -118,7 +118,7 @@ def round_page(request, slug, pk=None):
     sheet = mark_sheet(round_, request.POST or None, start) if may_change_sheet else None
     if request.method == "POST" and form.is_valid() and (sheet is None or sheet.is_valid()):
         try:
-            _save_round(form, sheet)
+            services.save_round(form.save(commit=False), sheet)
         except IntegrityError:  # the button was pressed twice in the same moment
             messages.info(request, "This round is saved already.")
         else:
@@ -131,19 +131,10 @@ def round_page(request, slug, pk=None):
     })
 
 
-@transaction.atomic
-def _save_round(form, sheet) -> None:
-    round_ = form.save()
-    if sheet is not None:
-        sheet.save()
-        rubric.set_total(Round.objects.get(pk=round_.pk))
-
-
 def _unlock(request, rights, round_):
     if not rights.is_admin:
         raise PermissionDenied
-    round_.rubric_unlocked = True
-    round_.save(update_fields=["rubric_unlocked"])
+    services.unlock_sheet(round_)
     messages.warning(request, f"The mark sheet of {round_.name} can be changed now. That also changes the marks that were given on it.")
     return redirect("event_round", round_.event.slug, round_.pk)
 
@@ -173,10 +164,9 @@ def round_do(request, slug, pk, action):
 @require_POST
 def round_delete(request, slug, pk):
     round_ = get_object_or_404(_event(request, slug, "edit_rounds").rounds, pk=pk)
-    if round_.assignments.exists():
+    if not services.delete_round(round_):
         messages.error(request, "The judges have teams in this round. Take those away first.")
         return redirect("event_round", slug, pk)
-    round_.delete()
     messages.success(request, f"{round_.name} is deleted.")
     return redirect("event_rounds", slug)
 
@@ -190,7 +180,7 @@ def mark_sheets(request, slug):
         return redirect("hackathon_rubric_settings", slug)
     form = SheetsForm(request.POST or None, instance=rubric.settings_for(event))
     if request.method == "POST" and form.is_valid():
-        form.save()
+        services.save_settings(form.save(commit=False), form.weights())
         messages.success(request, "Saved.")
         return redirect("event_rounds", slug)
     return render(request, "judging/mark_sheets.html", {"event": event, "form": form})

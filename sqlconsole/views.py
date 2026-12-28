@@ -15,7 +15,7 @@ from django.views.decorators.cache import never_cache
 from people.decorators import admins_only
 from spreadsheets.writing import Book, download
 
-from . import engine
+from . import engine, services
 from .models import SqlRun
 
 TRIED = "sqlconsole_dry_run"  # in the session: the change that was tried last, and how many rows it changes
@@ -32,7 +32,7 @@ def console(request):
         if action in ("dry_run", "commit"):
             if not request.user.is_superuser:
                 raise PermissionDenied
-            context |= _change(request, sql, commit=action == "commit")
+            context |= _change(request, sql) if action == "commit" else _try(request, sql)
         else:
             context |= _read(request.user, sql, context["limit"])
     runs = SqlRun.objects.select_related("user")[:RUNS_SHOWN]
@@ -59,44 +59,34 @@ def _with_times(rows) -> list[list]:
 
 
 def _read(user, sql, limit) -> dict:
-    run = SqlRun(user=user, query=sql, mode=SqlRun.Mode.READ)
-    try:
-        columns, rows, is_cut, run.duration_ms = engine.run_read(sql, limit)
-    except (engine.Refused, DatabaseError) as why:
-        return _refused(run, why)
-    run.rows = len(rows)
-    run.save()
-    return {"columns": columns, "rows": _with_times(rows), "is_cut": is_cut, "run": run}
+    answer = services.ask(user, sql, limit)
+    if answer.error:
+        return {"error": answer.error}
+    return {"columns": answer.columns, "rows": _with_times(answer.rows), "is_cut": answer.is_cut, "run": answer.run}
 
 
-def _change(request, sql, commit) -> dict:
-    """Try a change, or make it: only the one that was tried last, once the person types how many rows it changes."""
-    run = SqlRun(user=request.user, query=sql, mode=SqlRun.Mode.WRITE if commit else SqlRun.Mode.DRY_RUN)
-    tried = request.session.get(TRIED) or {}
-    if commit:
-        if tried.get("sql") != sql.strip():
-            return _refused(run, "Try exactly this change first.")
-        if request.POST.get("confirm", "").strip() not in (str(tried["rows"]), "CONFIRM"):
-            return _refused(run, f"Type {tried['rows']} (the number of rows) or CONFIRM.") | {"tried_rows": tried["rows"]}
-    try:
-        run.rows, columns, preview, run.duration_ms = engine.run_write(sql, request.user, commit=commit, expected_rows=tried.get("rows") if commit else None)
-    except (engine.Refused, DatabaseError) as why:
+def _try(request, sql) -> dict:
+    answer = services.try_change(request.user, sql)
+    if answer.error:
         request.session.pop(TRIED, None)
-        return _refused(run, why)
-    run.committed = commit
-    run.save()
-    if commit:
-        del request.session[TRIED]
-        messages.success(request, f"Changed {run.rows} row{'' if run.rows == 1 else 's'}. What changed says that it was you.")
-        return {"sql": ""}
-    request.session[TRIED] = {"sql": sql.strip(), "rows": run.rows}
-    return {"tried_rows": run.rows, "columns": columns, "rows": _with_times(preview)}
+        return {"error": answer.error}
+    request.session[TRIED] = {"sql": sql.strip(), "rows": answer.run.rows}
+    return {"tried_rows": answer.run.rows, "columns": answer.columns, "rows": _with_times(answer.rows)}
 
 
-def _refused(run, why) -> dict:
-    run.error = str(why).strip()
-    run.save()
-    return {"error": run.error}
+def _change(request, sql) -> dict:
+    """Make a change: only the one that was tried last, once the person types how many rows it changes."""
+    tried = request.session.get(TRIED) or {}
+    if tried.get("sql") != sql.strip():
+        return {"error": services.refuse_change(request.user, sql, "Try exactly this change first.")}
+    rows = tried["rows"]
+    if request.POST.get("confirm", "").strip() not in (str(rows), "CONFIRM"):
+        return {"error": services.refuse_change(request.user, sql, f"Type {rows} (the number of rows) or CONFIRM."), "tried_rows": rows}
+    del request.session[TRIED]
+    if error := services.make_change(request.user, sql, rows).error:
+        return {"error": error}
+    messages.success(request, f"Changed {rows} row{'' if rows == 1 else 's'}. What changed says that it was you.")
+    return {"sql": ""}
 
 
 @admins_only
