@@ -30,6 +30,10 @@ PREVIOUS=$(sed -n 's/^IMAGE_TAG=//p' .env | tail -n 1)
 echo "Deploying $TAG (running before: ${PREVIOUS:-nothing})"
 set_tag "$TAG"
 
+# Caddy reads a changed Caddyfile only when it is told to. A file with a mistake in it is refused, and Caddy goes on as before.
+docker compose exec -T caddy caddy reload --config - --adapter caddyfile < Caddyfile \
+  || echo "Caddy kept its settings." >&2
+
 # --wait returns once every service is running and web passes its health check.
 if docker compose pull --quiet web worker \
   && docker compose up -d --remove-orphans --wait --wait-timeout 300; then

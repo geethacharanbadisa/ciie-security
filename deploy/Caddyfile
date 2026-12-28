@@ -4,4 +4,34 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	reverse_proxy web:8000
+
+	# While the website starts, with a new version for example, nobody answers for a short time. Whoever opens a page then reads this
+	# instead of an error, and the page opens by itself. Whoever was saving is told so: opening that address again would not save it.
+	handle_errors 502 503 504 {
+		map {method} {again} {words} {
+			POST "" "What you just sent isn't saved. Wait a minute, go back in your browser and press the button again."
+			default "<meta http-equiv='refresh' content='8'>" "The website is starting again. This page opens by itself as soon as it's ready."
+		}
+		header {
+			Content-Type "text/html; charset=utf-8"
+			Cache-Control no-store
+			Retry-After 30
+		}
+		respond <<HTML
+			<!doctype html>
+			<html lang="en">
+			<head>
+			<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{again}
+			<title>Back in a minute · KL-CIIE</title>
+			</head>
+			<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fdf0d5;color:#003049;font:18px/1.5 system-ui,sans-serif">
+			<main style="max-width:30rem;padding:2rem">
+			<p style="margin:0;color:#c1121f;font-weight:600">KL-CIIE</p>
+			<h1 style="margin:.25rem 0 .75rem;font-size:2rem;line-height:1.2">Back in a minute</h1>
+			<p style="margin:0">{words}</p>
+			</main>
+			</body>
+			</html>
+			HTML 503
+	}
 }
