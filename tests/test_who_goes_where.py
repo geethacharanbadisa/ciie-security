@@ -154,6 +154,45 @@ def test_only_what_is_missing_is_added(make_hackathon):
     assert late.assignments.count() == 4
 
 
+def test_a_team_that_came_later_gets_its_place_with_one_tap(make_hackathon, admin_user, page_of):
+    event = make_hackathon(teams=23)
+    where = lambda: page_of(admin_user, "event_who_goes_where", event.slug)  # noqa: E731
+    assert "still need" not in where()  # nobody has a place yet, so it takes a whole plan
+    make_plan(event, Wishes(judges_change=True)).carry_out(by=None)
+    assert "still need" not in where() and Plan(event).late_teams == []
+    before = {team.pk: (team.room_id, team.mentor_id) for team in event.teams.all()}
+    late = Team.objects.create(event=event, name="Late Lanterns")
+    page = where()
+    assert "Late Lanterns still needs a place The website finds a room, a mentor and judges for it." in words(page)
+    assert "1 team has no room." in page and "Every team with a room has a mentor." in page and "Every team with a room has 2 judges in every round." in page
+    address = re.search(r'href="([^"]*who-goes-where/plan/[^"]*)">Find a place', page)[1].replace("&amp;", "&")
+    page = page_of(admin_user, "event_plan", event.slug, query=address[address.index("?"):])
+    assert re.search(r"What is new Late Lanterns R\d0\d, and Prof\. \d\d mentors them", words(page))
+    assert "What is new" not in page_of(admin_user, "event_plan", event.slug, query="?per_team=2&judges_change=True&who_mentors=mentors")
+    page_of(admin_user, "event_plan", event.slug, send=answers_in(page))
+    after = {team.pk: (team.room_id, team.mentor_id) for team in event.teams.all()}
+    assert None not in after.pop(late.pk) and after == before and late.assignments.count() == 4 and "still need" not in where()
+    assert Plan(event).judges_change and wrong(Plan(event)) == []
+
+
+def test_who_counts_as_late(make_hackathon):
+    event = make_hackathon(teams=6, faculty=4, rounds=["Round 1"])
+    late = lambda: [team.name for team in Plan(event).late_teams]  # noqa: E731
+    Team.objects.filter(event=event, number="1").update(room=event.rooms.first())
+    assert late() == []  # no team has judges yet
+    make_plan(event, Wishes(who_mentors="")).carry_out(by=None)
+    assert late() == []  # nobody mentors here
+    set_mentor(event.teams.get(number="1"), event.jobs.mentors().last().person)
+    assert late() == [f"Team {n}" for n in range(2, 7)]
+    make_plan(event, Wishes()).carry_out(by=None)
+    team = event.teams.get(number="4")
+    team.assignments.all().delete()
+    assert late() == ["Team 4"]
+    event.rounds.update(opens_at=timezone.now() - timedelta(hours=1))  # and the judges have not begun
+    give_marks(give(event.jobs.judges().first(), event.rounds.get(), event.teams.get(number="2"))[0])
+    assert late() == []  # the round is under way, so it is no longer dealt out
+
+
 def test_whoever_is_on_a_floor_already_stays_there(make_hackathon):
     event = make_hackathon(teams=12, faculty=6)
     second = event.rooms.get(name="R201")

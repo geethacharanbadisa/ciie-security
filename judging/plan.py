@@ -73,6 +73,22 @@ class Plan:
                 JUDGES: len(with_judges)}
 
     @property
+    def late_teams(self) -> list[Team]:
+        """The teams that came when the others had a room, a mentor and judges already, and still lack one of these. None while no team has a
+        room or judges yet, because that takes a whole plan."""
+        given, people = self.given_out, set(self.event.jobs.active().values_list("job", flat=True))
+        if not given[ROOMS] or (self.ahead and not given[JUDGES] and EventJob.Job.JUDGE in people):
+            return []
+        with_mentors = given[MENTORS] and not people.isdisjoint((EventJob.Job.MENTOR, EventJob.Job.JUDGE))
+
+        def lacks_something(team) -> bool:
+            if not team.room or (with_mentors and not team.mentor_display):
+                return True
+            return bool(given[JUDGES]) and any(not self.judges[round_][team] and self.rules.is_in(team, round_) for round_ in self.ahead)
+
+        return [team for team in self.teams if lacks_something(team)]
+
+    @property
     def mark(self) -> str:
         """A short text that is the same only for the same plan."""
         teams = [[team.pk, team.room_id, team.mentor_id, team.mentor_name] for team in self.teams]
@@ -160,11 +176,15 @@ class Plan:
         doesn't fit in any room is named once, for that."""
         return [team for team in self.teams if team.room] or self.teams
 
+    @property
+    def _every_team(self) -> str:
+        return "every team" if len(self._placed) == len(self.teams) else "every team with a room"
+
     def _have_a_mentor(self) -> Check:
         without = [team.name for team in self._placed if not team.mentor_display]
         if without and len(without) == len(self._placed):
             return Check("No team has a mentor yet.", for_nobody=True)
-        return Check(f"{counted(len(without), 'team has', 'teams have')} no mentor." if without else "Every team has a mentor.", without)
+        return Check(f"{counted(len(without), 'team has', 'teams have')} no mentor." if without else capfirst(f"{self._every_team} has a mentor."), without)
 
     def _have_judges(self) -> Check:
         if self.still_on and not any(judges for round_ in self.still_on for judges in self.judges[round_].values()):
@@ -177,7 +197,8 @@ class Plan:
                     lacking[team].append(round_.name)
         wanted, every_round = counted(self.per_team, "judge"), " in every round" if len(self.rounds) > 1 else ""
         if not lacking:
-            return Check(f"Every judge looks at every team{every_round}." if self.per_team >= len(everyone) else f"Every team has {wanted}{every_round}.")
+            return Check(f"Every judge looks at {self._every_team}{every_round}." if self.per_team >= len(everyone) else
+                         capfirst(f"{self._every_team} has {wanted}{every_round}."))
         names = [f"{team.name} ({', '.join(rounds)})" if len(rounds) < len(self.still_on) else team.name for team, rounds in lacking.items()]
         return Check(f"{counted(len(lacking), 'team has', 'teams have')} fewer than {wanted}.", names)
 

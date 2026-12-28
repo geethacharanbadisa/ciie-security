@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% comment %}The room, the mentor and the judges of every team. plan: how it is now (judging.plan.Plan). form: the questions before a new plan. is_empty: nothing
-is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet.{% endcomment %}
+is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet. what_it_takes, find_them_a_place: what the
+website finds for the teams that came later, and the address of the plan that adds only that.{% endcomment %}
 {% block title %}Who goes where · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -23,6 +24,15 @@ is given out yet. nobody: there is neither a judge nor a mentor. no_round: the j
   {% if plan.teams %}<a class="btn btn-primary" href="{% url 'event_rooms' event.slug %}">Add the rooms</a>{% else %}<a class="btn btn-primary" href="{% url 'event_teams' event.slug %}">See the teams</a>{% endif %}
 </div>
 {% else %}
+{% if may_plan %}{% with late=plan.late_teams %}{% if late %}
+<section class="next-step mb-4" data-testid="late-teams">
+  <div>
+    <h2 class="heading-5">{% if late|length == 1 %}{{ late.0.name }} still needs{% else %}{{ late|length }} teams still need{% endif %} a place</h2>
+    <p>The website finds {{ what_it_takes }} for {{ late|pluralize:"it,them" }}. All the others stay as they are.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ find_them_a_place }}">Find a place</a>
+</section>
+{% endif %}{% endwith %}{% endif %}
 {% if not is_empty %}<div class="form-card mb-4">{% include "judging/_checks.html" with checks=plan.checks %}</div>{% endif %}
 {% if may_plan %}
 {% if no_round %}<div class="alert alert-info">There is no round yet, so the judges can't get their teams. <a href="{% url 'event_rounds' event.slug %}">Set up the judging</a> first, and they get them in the same go.</div>

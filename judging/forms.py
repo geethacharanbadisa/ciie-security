@@ -433,6 +433,14 @@ class PlanForm(forms.Form):
         return known.most_common(1)[0][0] if known else ceil(len(self.now.teams) / len(self.now.rooms))
 
     @property
+    def answers_for_the_rest(self) -> list[tuple[str, str]]:
+        """What to answer so that only what is missing is given out. Where nobody mentors so far, that stays so."""
+        found = {name: field.initial for name, field in self.fields.items() if name != "mix"}
+        if not self.now.given_out[MENTORS]:
+            found.pop("who_mentors", None)
+        return [(name, one) for name, value in found.items() for one in (value if isinstance(value, list) else [value])]
+
+    @property
     def answers(self) -> list[tuple[str, str]]:
         """[(a box, what was answered in it)], to ask for the same plan again. mix is not among them."""
         return [(name, value) for name in self.fields if name != "mix" for value in self.data.getlist(name)]
