@@ -122,6 +122,12 @@ def test_the_columns_that_nobody_asked_for_are_named(ideathon):
         "Not matched to any field, so ignored: C (column 3): Food; E (column 5): Food. Match them below to use them."]
 
 
+@pytest.mark.parametrize("heading", ["S.No", "Sl. No.", "SNo", "Serial Number", "#"])
+def test_a_column_that_only_counts_the_rows_needs_no_word(ideathon, heading):
+    table = read_table(xlsx([[heading, "Name", "KL ID"], [1, "Asha Rao", "2300000001"], [2, "Kiran Das", "2300000002"]]))
+    assert sheet_checks(Sheet.guessed(ideathon, "students", table)) == ([], [])
+
+
 # --- The rows ----------------------------------------------------------------------------------------------
 
 

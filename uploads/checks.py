@@ -8,6 +8,7 @@ from people.models import normalise_email
 from spreadsheets.reading import column_letter, column_name, plain
 
 from .grouping import BY_NAME, column_for, mode_of
+from .headings import COUNTS_THE_ROWS
 from .kinds import JOBS, MARKING, ROOMS, STUDENTS, TEAMS
 from .sheet import Report
 
@@ -38,7 +39,8 @@ def sheet_checks(sheet) -> tuple[list[str], list[str]]:
     for i, heading in enumerate(headings):
         if not heading and any(row[i] for row in rows):
             look_at.append(f"Column {column_letter(i)} (column {i + 1}) has data but no header.")
-    unused = [column_name(i, headings) for i, heading in enumerate(headings) if heading and i not in sheet.columns.values()]
+    unused = [column_name(i, headings) for i, heading in enumerate(headings)
+              if heading and i not in sheet.columns.values() and plain(heading) not in COUNTS_THE_ROWS]
     if unused:
         look_at.append(f"Not matched to any field, so ignored: {'; '.join(unused)}. Match them below to use them.")
     return wrong, look_at

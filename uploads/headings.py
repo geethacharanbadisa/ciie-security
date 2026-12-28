@@ -66,6 +66,8 @@ ROOMS = {
     "name": ["room", "room code", "room no", "room number", "room name", "lab"],
     "capacity": ["max teams", "capacity", "teams", "max", "maximum teams", "no of teams"],
 }
+# The column that only counts the rows ("#" has no letters). Nobody has to say what it is.
+COUNTS_THE_ROWS = {"", "s no", "sno", "sn", "sl no", "slno", "sl", "sr no", "srno", "sr", "serial no", "serial number", "no"}
 
 
 def member(n: int, part: str) -> list[str]:
