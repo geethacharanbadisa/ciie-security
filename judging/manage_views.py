@@ -6,6 +6,7 @@ page that changes the marks of a judge is the same for all.
 """
 
 from collections import defaultdict
+from copy import copy
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -179,7 +180,7 @@ def mark_sheets(request, slug):
     event = event_for(request.user, slug, "manage_fields", "judges")
     if event.is_hackathon:
         return redirect("rubric_settings", slug)
-    form = SheetsForm(request.POST or None, instance=rubric.settings_for(event))
+    form = SheetsForm(request.POST or None, instance=copy(rubric.settings_for(event)))
     if request.method == "POST" and form.is_valid():
         services.save_settings(form.save(commit=False), form.weights())
         messages.success(request, "Saved.")

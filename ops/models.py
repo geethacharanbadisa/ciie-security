@@ -4,6 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .moments import WITH_THE_YEAR, in_words
+from .once import once
 
 
 @pghistory.track()
@@ -58,11 +59,16 @@ class SiteSettings(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1
         super().save(*args, **kwargs)
+        _switches.forget()
 
     @classmethod
     def load(cls) -> "SiteSettings":
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        return _switches()
+
+
+@once
+def _switches() -> SiteSettings:
+    return SiteSettings.objects.get_or_create(pk=1)[0]
 
 
 class Heartbeat(models.Model):

@@ -9,9 +9,10 @@ from django.db.models import Case, Count, F, Q, Value, When
 from django.utils import timezone
 
 from ops.models import SiteSettings
+from ops.once import once
 
 from .models import OutboxEmail
-from .services import FOR_MANY, STUCK_AFTER, current_budget
+from .services import FOR_MANY, STUCK_AFTER, Budget, current_budget
 
 Kind, Status = OutboxEmail.Kind, OutboxEmail.Status
 
@@ -39,6 +40,12 @@ class Outlook:
         return "The emails go out in the next minutes." if self.minutes < 10 else f"The emails go out one after another, for about {self.minutes} minutes."
 
 
+@once
+def budget() -> Budget:
+    """For what a page shows about it. Whatever sends an email asks current_budget, which counts anew."""
+    return current_budget()
+
+
 def for_many_a_day() -> int:
     """How many letters to many people can go out in a day."""
     return max(1, settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE - settings.MAIL_SINGLE_RESERVE)
@@ -47,7 +54,7 @@ def for_many_a_day() -> int:
 def outlook(count: int) -> Outlook:
     """For this many letters. The ones that wait already go first."""
     waiting, a_day = OutboxEmail.objects.filter(status=Status.QUEUED).exclude(kind=Kind.CODE).count(), for_many_a_day()
-    today = max(0, min(count, a_day - current_budget().sent_last_day - waiting))
+    today = max(0, min(count, a_day - budget().sent_last_day - waiting))
     return Outlook(count, today, minutes=ceil((waiting + today) / settings.MAIL_RATE_PER_MINUTE), days=ceil((count - today) / a_day),
                    is_paused=SiteSettings.load().email_paused)
 
@@ -76,7 +83,7 @@ def stuck():
     and still nothing goes out."""
     since = timezone.now() - STUCK_AFTER
     waiting = OutboxEmail.objects.filter(status=Status.QUEUED, created_at__lt=since)
-    may_wait = not current_budget().many or OutboxEmail.objects.filter(status=Status.SENT, sent_at__gte=since).exists()
+    may_wait = not budget().many or OutboxEmail.objects.filter(status=Status.SENT, sent_at__gte=since).exists()
     return waiting.exclude(kind__in=FOR_MANY) if may_wait else waiting
 
 

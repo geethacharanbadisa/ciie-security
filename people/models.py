@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 ADMINS = "Admin"  # the group of everyone who may do everything
 
@@ -178,9 +179,10 @@ class Person(AbstractBaseUser, PermissionsMixin):
     def profile_complete(self) -> bool:
         return self.profile_completed_at is not None
 
-    @property
+    @cached_property
     def is_portal_admin(self) -> bool:
-        """May do everything. What anyone else may do comes from their jobs at events (the access app)."""
+        """May do everything. What anyone else may do comes from their jobs at events (the access app). Every page asks this several
+        times, so it is looked up once; give_level in people/accounts.py, which alone changes it, forgets the answer."""
         return self.is_superuser or self.groups.filter(name=ADMINS).exists()
 
     @property

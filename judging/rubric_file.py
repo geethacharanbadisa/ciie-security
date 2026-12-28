@@ -409,4 +409,5 @@ def apply(event, spec) -> dict:
     settings_row.red_flags = spec["red_flags"]
     settings_row.all_rounds_count = event.is_hackathon or spec["round_weights"] is not None
     settings_row.save()
+    rubric.look_again()
     return result

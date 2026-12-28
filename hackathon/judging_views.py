@@ -22,6 +22,7 @@ from access.rules import Rights, is_admin
 from access.selectors import event_for
 from judging import allocation, rubric, services
 from judging.models import Assignment, Round
+from judging.selectors import standings
 from ops.confirm import typed_the_phrase
 from ops.moments import in_words
 from ops.words import counted
@@ -292,7 +293,7 @@ def advance_teams(request, slug, pk):
     if not is_admin(request.user):
         raise PermissionDenied
     round_, eliminating = get_object_or_404(event.rounds, pk=pk), rubric.eliminating(event)
-    marked = rubric.eligible_teams(round_).filter(assignments__round=round_).distinct().order_by("name")
+    rows = [row for row in standings(round_) if row.sheets]
     if request.method == "POST":
         if not eliminating:
             messages.error(request, "Teams aren't eliminated at this event: every team goes through every round. "
@@ -300,24 +301,24 @@ def advance_teams(request, slug, pk):
         elif not request.POST.get("confirm"):
             messages.error(request, "Tick the box to confirm the teams that go on.")
         else:
-            teams, chosen = list(marked), set(request.POST.getlist("advance"))
+            teams, chosen = [row.team for row in rows], set(request.POST.getlist("advance"))
             going_on = [team for team in teams if str(team.pk) in chosen]
             rubric.decide(round_, teams, going_on, by=request.user)
             messages.success(request, f"{len(going_on)} of {len(teams)} teams go on from {round_.name}.")
         return redirect("hackathon_advance", slug, pk)
-    rows = sorted((_how_a_team_did(round_, team) for team in marked), key=lambda row: -(row["score"]["total"] if row["score"] else -1))
-    sheets = round_.assignments.aggregate(all=Count("pk"), submitted=Count("submitted_at"))
+    decided, sheets = {outcome.team_id: outcome for outcome in round_.outcomes.all()}, [sheet for row in rows for sheet in row.sheets]
     return render(request, "hackathon/advance.html", {
-        "event": event, "round": round_, "rows": rows, "next_round": rubric.next_round(round_), "submitted": sheets["submitted"],
-        "total": sheets["all"], "eliminating": eliminating,
+        "event": event, "round": round_, "rows": [_how_a_team_did(round_, row, decided.get(row.team.pk)) for row in rows],
+        "next_round": rubric.next_round(round_), "submitted": sum(bool(sheet.submitted_at) for sheet in sheets), "total": len(sheets),
+        "eliminating": eliminating,
     })
 
 
-def _how_a_team_did(round_, team) -> dict:
-    score, decided, key = rubric.team_score(round_, team), rubric.outcome(round_, team), round_.key_criterion
+def _how_a_team_did(round_, row, decided) -> dict:
+    score, key = row.score, round_.key_criterion
     meets, why = rubric.meets_rule(round_, score)
     return {
-        "team": team, "score": score, "meets": meets, "why": why, "override": bool(score and score["override"]), "decided": decided,
+        "team": row.team, "score": score, "meets": meets, "why": why, "override": bool(score and score["override"]), "decided": decided,
         "checked": decided.advanced if decided else meets,
         "key_band": rubric.band_for(round_.event, score["criteria"].get(key.pk), key.max_marks) if score and key else "",
     }

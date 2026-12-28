@@ -148,7 +148,7 @@ class Standing:
     round: Round
     team: Team
     sheets: list[Assignment]
-    score: dict | None  # rubric.team_score
+    score: dict | None  # rubric.average_of
     place: int = 0  # 1 is the best, and teams with the same marks share a place; 0 while no mark sheet is in
 
     @property

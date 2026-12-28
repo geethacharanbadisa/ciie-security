@@ -12,8 +12,8 @@ from attendance.models import Presence
 from checkin.models import ScanLog
 from home.words import moment
 from mailer.models import OutboxEmail
-from mailer.selectors import failed_lately, stuck
-from mailer.services import current_budget
+from mailer.selectors import budget, failed_lately, stuck
+from ops.once import once
 from ops.selectors import backup_is_late, backups_are_on, last_good_backup, worker, worker_is_there
 from ops.switches import not_as_usual
 from people.models import Person
@@ -39,13 +39,14 @@ class Check:
         return self.state == WRONG
 
 
+@once
 def checks() -> list[Check]:
     return [Check("Emails", *_emails(), reverse("admin_emails")), Check("Background work", *_background_work(), reverse("admin_running")),
             Check("Backups", *_backups(), reverse("admin_running")), Check("Switches", *_switches(), reverse("admin_switches"))]
 
 
 def _emails() -> tuple[str, str]:
-    sent, a_day, failed, waiting = current_budget().sent_last_day, settings.MAIL_DAILY_CAP, failed_lately().count(), stuck().count()
+    sent, a_day, failed, waiting = budget().sent_last_day, settings.MAIL_DAILY_CAP, failed_lately().count(), stuck().count()
     if sent >= a_day:
         return WRONG, f"All {a_day} emails of a day are used. Until some of them are a day old, nobody new can get a code."
     if failed or waiting:

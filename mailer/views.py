@@ -11,8 +11,8 @@ from ops.models import SiteSettings
 from people.decorators import admins_only
 
 from .models import OutboxEmail
-from .selectors import failed_lately, look_up, used_for
-from .services import SECRET_KINDS, current_budget, leave, send_once_more, take_back, try_again
+from .selectors import budget, failed_lately, look_up, used_for
+from .services import SECRET_KINDS, leave, send_once_more, take_back, try_again
 
 ON_A_PAGE = 50
 Status = OutboxEmail.Status
@@ -30,7 +30,7 @@ def emails(request):
     found, show = look_up(query), show if show in LISTS else ""
     return render(request, "mailer/emails.html", {
         "query": query, "show": show, "lists": [(key, words, cut(found).count()) for key, (words, cut) in LISTS.items()],
-        "page": Paginator(LISTS[show][1](found), ON_A_PAGE).get_page(request.GET.get("page")), "sent": current_budget().sent_last_day,
+        "page": Paginator(LISTS[show][1](found), ON_A_PAGE).get_page(request.GET.get("page")), "sent": budget().sent_last_day,
         "a_day": settings.MAIL_DAILY_CAP, "for_codes": settings.MAIL_CODE_RESERVE, "used_for": used_for(), "failed": failed_lately().count(),
         "is_paused": SiteSettings.load().email_paused,
     })

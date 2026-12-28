@@ -6,12 +6,14 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import BackupRun, Heartbeat
+from .once import once
 
 WORKER = "worker"
 IS_THERE = timedelta(minutes=10)  # it says so once a minute, but a backup or a slow email can hold it up
 A_BACKUP_TAKES = timedelta(hours=2)  # at most, with all tries
 
 
+@once
 def worker() -> Heartbeat | None:
     """When the worker was there last. None: never."""
     return Heartbeat.objects.filter(program=WORKER).first()
@@ -22,6 +24,7 @@ def worker_is_there() -> bool:
     return bool(seen) and seen.seen_at > timezone.now() - IS_THERE
 
 
+@once
 def last_good_backup() -> BackupRun | None:
     return BackupRun.objects.filter(ok=True).first()
 

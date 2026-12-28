@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from ops.once import once
 from teams.models import Team
 
 from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
@@ -12,6 +13,7 @@ from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Ass
 DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
 
 
+@once
 def settings_for(event) -> RubricSettings:
     """What goes for all the mark sheets of an event. A hackathon starts with more on them than the other kinds, and there all
     rounds count. At the others the last round decides, since only the best teams get to it."""
@@ -115,13 +117,9 @@ def is_locked(round_) -> bool:
 # --- Scores -----------------------------------------------------------------------------------
 
 
-def team_score(round_, team) -> dict | None:
-    """Averages of the submitted marksheets for this team and round: total and per criterion. None if none submitted."""
-    return average_of(round_, Assignment.objects.filter(round=round_, team=team).prefetch_related("scores"))
-
-
 def average_of(round_, sheets) -> dict | None:
-    """team_score for these mark sheets of one team, with their scores fetched already."""
+    """What these mark sheets of one team come to, with their scores fetched already: the averages in total and for each criterion.
+    None while none of them is in."""
     submitted = [sheet for sheet in sheets if sheet.submitted_at]
     if not submitted:
         return None
@@ -174,6 +172,7 @@ def eliminating(event) -> bool:
     return settings_for(event).eliminate_teams
 
 
+@once
 def eligible_team_ids(round_):
     """Teams that may take part in this round: all of them, unless teams are eliminated between rounds; then those
     advanced from the previous round once an admin has decided (all before)."""
@@ -213,8 +212,10 @@ def furthest_round(team, rounds) -> str:
     return reached
 
 
-def outcome(round_, team):
-    return RoundOutcome.objects.filter(round=round_, team=team).first()
+def look_again() -> None:
+    """After a change of the settings, or of who goes on: the rest of the page asks anew."""
+    settings_for.forget()
+    eligible_team_ids.forget()
 
 
 @transaction.atomic
@@ -224,6 +225,7 @@ def decide(round_, teams, going_on, by) -> None:
     for team in teams:
         RoundOutcome.objects.update_or_create(
             round=round_, team=team, defaults={"advanced": team.pk in chosen, "decided_by": by, "decided_at": timezone.now()})
+    look_again()
 
 
 @transaction.atomic
@@ -254,4 +256,5 @@ def copy_rubric(source_event, target_event) -> int:
     for field in same + ([] if target_event.is_hackathon else ["all_rounds_count"]):  # at a hackathon they always do
         setattr(dst_settings, field, getattr(src_settings, field))
     dst_settings.save()
+    look_again()
     return made

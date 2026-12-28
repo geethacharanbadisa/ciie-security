@@ -12,6 +12,7 @@ from attendance.models import ChangeRequest
 from events.models import Event
 from home.words import moment
 from judging.selectors import rounds_to_decide, without_a_mark_sheet
+from ops.once import once
 from ops.words import counted
 from results.selectors import waiting_to_be_shown
 
@@ -27,6 +28,7 @@ class Waiting:
     button: str
 
 
+@once
 def waiting_for(admin) -> list[Waiting]:
     return [*_who_goes_on(), *_attendance_changes(), *_events(), *_mark_sheets(), *_winners(admin), *_faculty()]
 

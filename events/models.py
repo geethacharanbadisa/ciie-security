@@ -260,7 +260,7 @@ class Event(models.Model):
     def registration_closes(self):
         return self.registration_closes_at or self.ends_at
 
-    def registration_state(self, site=None) -> tuple[bool, str]:
+    def registration_state(self) -> tuple[bool, str]:
         """Whether registration is open now, and if not, why (for the page)."""
         now = timezone.now()
         if self.status == self.Status.CANCELLED:
@@ -271,7 +271,7 @@ class Event(models.Model):
             return False, CLOSED_TO_REGISTRATION
         if self.status != self.Status.PUBLISHED:
             return False, "Registration has not opened yet."
-        if not (site or SiteSettings.load()).registration_open:
+        if not SiteSettings.load().registration_open:
             return False, "Registration is paused for the moment. Please try again later."
         if self.registration_opens_at and now < self.registration_opens_at:
             return False, f"Registration opens {in_words(self.registration_opens_at)}."

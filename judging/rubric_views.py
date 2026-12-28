@@ -1,6 +1,8 @@
 """What goes for all the mark sheets of an event, with everything that can be chosen for them, and the whole rubric as a file:
 to download it, or to bring in one that was made somewhere else."""
 
+from copy import copy
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
@@ -35,7 +37,8 @@ def settings(request, slug):
     event = _event(request, slug)
     if request.method == "POST" and request.POST.get("action") == "copy":
         return _copy(request, event)
-    form = RubricSettingsForm(request.POST or None, instance=rubric.settings_for(event), rounds=list(event.rounds.all()) if event.is_hackathon else [])
+    form = RubricSettingsForm(request.POST or None, instance=copy(rubric.settings_for(event)),
+                              rounds=list(event.rounds.all()) if event.is_hackathon else [])
     if request.method == "POST" and form.is_valid():
         services.save_settings(form.save(commit=False), form.weights())
         messages.success(request, "Rubric settings saved.")

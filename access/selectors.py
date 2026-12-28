@@ -75,7 +75,7 @@ def requests_to_answer(person):
 def accounts_like(request) -> list[Person]:
     """The other accounts with the email or the employee ID of somebody who asks to be faculty. One of them can be theirs too."""
     others = [taken_by("employee_id", request.employee_id, besides=request.person)]
-    for email in (request.person.email, request.person.kl_email):
+    for email in dict.fromkeys((request.person.email, request.person.kl_email)):  # often the same one
         others += owners_of(email) + listed_with(email)
     return list({person.pk: person for person in others if person and person != request.person}.values())
 

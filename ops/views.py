@@ -1,5 +1,7 @@
 """The switches of the website, for admins."""
 
+from copy import copy
+
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -16,7 +18,7 @@ from .switches import not_as_usual
 @never_cache
 @admins_only
 def switches(request):
-    form = SwitchesForm(request.POST or None, instance=SiteSettings.load())
+    form = SwitchesForm(request.POST or None, instance=copy(SiteSettings.load()))  # the page around it shows what is saved
     if request.method == "POST" and form.is_valid():
         form.save()
         off = not_as_usual()

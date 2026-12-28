@@ -8,7 +8,7 @@ from django.utils import timezone
 from events.models import Event
 
 from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, Score
-from .rubric import copy_rubric, set_total
+from .rubric import copy_rubric, look_again, set_total
 from .selectors import rounds_ahead
 
 
@@ -56,6 +56,7 @@ def delete_round(round_) -> bool:
     if round_.assignments.exists():
         return False
     round_.delete()
+    look_again()
     return True
 
 
@@ -67,6 +68,7 @@ def save_settings(settings, weights: dict) -> None:
     for round_, weight in weights.items():
         round_.weight = weight
         round_.save(update_fields=["weight"])
+    look_again()
 
 
 # --- Opening a round, and showing its marks -------------------------------------

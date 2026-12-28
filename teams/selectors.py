@@ -57,8 +57,8 @@ def fetch_people(teams) -> list[Team]:
 
 
 def teams_with_people(event) -> list[Team]:
-    """The teams of an event in the same order, each with its people, its problem and its room."""
-    return fetch_people(sorted(Team.objects.filter(event=event).select_related("problem", "room", "idea_by"), key=team_number_order))
+    """The teams of an event in the same order, each with its people, its problem, its room and its mentor."""
+    return fetch_people(sorted(Team.objects.filter(event=event).select_related("problem", "room", "idea_by", "mentor"), key=team_number_order))
 
 
 def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:

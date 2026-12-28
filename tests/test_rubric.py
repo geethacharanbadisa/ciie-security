@@ -13,7 +13,7 @@ from judging import rubric
 from judging.forms import MarksForm
 from judging.models import Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
-from tests.marking import give_room, make_round, typed_marks
+from tests.marking import give_room, make_round, score_of, typed_marks
 from tests.reading import words
 from tests.test_hackathon import hack, setup  # noqa: F401
 
@@ -207,7 +207,7 @@ def test_team_score_averages_two_judges(setup):
         give_room(round1, f, setup["rooms"][0])
     submit(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12})
     submit(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 16})
-    score = rubric.team_score(round1, setup["teams"]["Alpha"])
+    score = score_of(round1, setup["teams"]["Alpha"])
     assert score["total"] == 21 and score["judges"] == 2
     assert score["criteria"] == {idea.pk: 7, demo.pk: 14}
     assert rubric.percent(round1, score["total"]) == 70
@@ -225,8 +225,8 @@ def test_advancement_rule_with_key_criterion_band_and_override(client, setup, ad
     alpha, beta = setup["teams"]["Alpha"], setup["teams"]["Beta"]
     submit(a.assignments.get(team=alpha), {idea: 7, demo: 15})
     submit(a.assignments.get(team=beta), {idea: 3, demo: 19}, advance_anyway=True)  # total 22 but Idea is Weak
-    assert rubric.meets_rule(round1, rubric.team_score(round1, alpha)) == (True, [])
-    meets, why = rubric.meets_rule(round1, rubric.team_score(round1, beta))
+    assert rubric.meets_rule(round1, score_of(round1, alpha)) == (True, [])
+    meets, why = rubric.meets_rule(round1, score_of(round1, beta))
     assert not meets and "Idea is Weak, needs at least Adequate" in why[0]
     client.force_login(admin_user)
     url = reverse("hackathon_advance", args=[event.slug, round1.pk])

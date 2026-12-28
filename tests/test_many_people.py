@@ -5,7 +5,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from django.db import connection
+from django.db import connection, reset_queries
 from django.test.utils import CaptureQueriesContext
 from django.urls import NoReverseMatch, get_resolver, reverse
 from django.utils import timezone
@@ -24,7 +24,7 @@ SPARE = 2  # queries that may come on top, such as for a list that had been empt
 
 
 def names_of_pages(patterns=None):
-    """Every address that needs nothing but an event, and My events."""
+    """Every address of the website."""
     for pattern in get_resolver().url_patterns if patterns is None else patterns:
         if hasattr(pattern, "url_patterns"):
             if not getattr(pattern, "namespace", None):  # the Django admin has pages of its own
@@ -55,6 +55,14 @@ class BigEvent:
     def people(self) -> list:
         """One person for each way of seeing the event."""
         return [one for one in (self.organiser, self.volunteer.person, self.student, self.judge and self.judge.person, self.mentor and self.mentor.person) if one]
+
+    @property
+    def things(self) -> list:
+        """What a page can be about: one of each kind."""
+        event = self.event
+        lists = [list_to_tick(event)] if event.has_name_lists else []
+        return [one for one in (self.round, self.judge, *lists, event.teams.first(), event.rooms.first(), event.registrations.first(),
+                                event.problems.first(), event.questions.first(), self.mentor, self.volunteer) if one]
 
     def grow(self, numbers):
         for number in numbers:
@@ -91,21 +99,34 @@ class BigEvent:
             Score.objects.create(assignment=sheet, criterion=self.round.criteria.get(), marks=10)
 
 
-def count_queries(client, event, person, pages) -> dict[str, list[str]]:
+def pages_of(client, admin, event, things) -> dict[str, str]:
+    """{the name of a page: its address}, for My events, every page that needs nothing but an event, and every page about one thing of
+    it, such as a round or a team: the first of these that it opens for."""
+    client.force_login(admin)
+    pages = {"my_events": reverse("my_events")}
+    for name in names_of_pages():
+        for args in ([event.slug], *([event.slug, thing.pk] for thing in things)):
+            try:
+                address = reverse(name, args=args)
+            except NoReverseMatch:
+                continue
+            if client.get(address).status_code == 200:
+                pages[name] = address
+                break
+    return pages
+
+
+def count_queries(client, person, pages) -> dict[str, list[str]]:
     """{a page that this person may open: what it asks the database}"""
     client.force_login(person)
     asked = {}
-    for name in pages:
-        try:
-            address = reverse(name, args=[event.slug])
-        except NoReverseMatch:
-            if name != "my_events":
-                continue
-            address = reverse(name)
+    for name, address in pages.items():
+        reset_queries()  # Django keeps the last 9,000 and counts nothing beyond them
         with CaptureQueriesContext(connection) as queries:
             answer = client.get(address)
         if answer.status_code == 200:
             asked[name] = [query["sql"] for query in queries]
+            assert asked[name], name
     return asked
 
 
@@ -124,11 +145,11 @@ def test_a_bigger_event_needs_no_more_queries(client, make_event, make_person, a
         event.save()
     big = BigEvent(event, make_person, team_of, place_of)
     big.grow(range(1, 4))
-    pages = list(names_of_pages())
-    before = {person: count_queries(client, event, person, pages) for person in (admin_user, *big.people)}
+    pages = pages_of(client, admin_user, event, big.things)
+    before = {person: count_queries(client, person, pages) for person in (admin_user, *big.people)}
     assert len(before[admin_user]) > 20 and "my_events" in before[big.student]
     big.grow(range(4, 12))
     grown = [f"{name} for {person}: {len(few[name])} queries, then {len(queries)}. {most_repeated(queries)}"
-             for person, few in before.items() for name, queries in count_queries(client, event, person, few).items()
+             for person, few in before.items() for name, queries in count_queries(client, person, {name: pages[name] for name in few}).items()
              if len(queries) > len(few[name]) + SPARE]
     assert not grown, "\n".join(grown)

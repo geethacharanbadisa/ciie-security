@@ -20,7 +20,7 @@ from judging.selectors import groups_in
 from judging.services import hide_marks, save_ratings, set_up_rounds, show_marks
 from registrations.services import register
 from teams.models import TeamMember
-from tests.marking import give, give_marks, make_round, make_teams
+from tests.marking import give, give_marks, make_round, make_teams, score_of
 from tests.reading import main_words, words
 from times.models import TeamTime
 
@@ -661,7 +661,7 @@ def test_a_judge_marks_their_teams(client, ideathon, judge_at):
     assert "Idea" in page and "Pitch" in page and "Room" not in page and "rubric" not in page.lower()
     assert client.get(reverse("judge_sheet", args=[theirs.pk])).status_code in (403, 404)
     save_ratings(mine, {line: 4 for line in round_.criteria.all()}, "", submit=True)
-    assert rubric.team_score(round_, rocket)["total"] == Decimal(24)
+    assert score_of(round_, rocket)["total"] == Decimal(24)
 
 
 def test_a_team_sees_its_marks_when_they_are_shown(client, ideathon, judge_at, make_person):

@@ -8,6 +8,7 @@ from django.utils import timezone
 from judging.allocation import give_teams
 from judging.models import Assignment, Criterion, Round, Score
 from judging.rubric import set_total
+from judging.selectors import standings
 from judging.services import save_ratings
 from teams.models import Team
 
@@ -39,6 +40,10 @@ def give_marks(assignment, stars=4, submit=True) -> None:
 def give_room(round_, judge, room):
     """This judge marks every team in this room: (how many are new, the ones they don't get)."""
     return give_teams(round_, [judge], list(room.teams.select_related("room")))
+
+
+def score_of(round_, team) -> dict | None:
+    return next(row.score for row in standings(round_) if row.team == team)
 
 
 def typed_marks(assignment, marks: dict, remarks="", submit=False, extras=None):

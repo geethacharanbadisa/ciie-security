@@ -88,6 +88,7 @@ def unlock(person: Person, *, by: Person) -> None:
 def give_level(person: Person, level: str) -> None:
     group, _ = Group.objects.get_or_create(name=ADMINS)
     (person.groups.remove if level == Level.JOBS else person.groups.add)(group)
+    person.__dict__.pop("is_portal_admin", None)
     person.is_superuser = level == Level.MAIN
     person.is_staff = level != Level.JOBS  # their history shows it, which the group doesn't have
     person.save(update_fields=["is_superuser", "is_staff"])
