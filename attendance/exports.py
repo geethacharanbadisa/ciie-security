@@ -2,13 +2,17 @@
 
 from django.utils import timezone
 
+from access.models import EventJob
 from events.exports import PERSON_HEADERS, id_label, name_of, only_if_filled, person_columns
+from ops.moments import in_words
+from spreadsheets.reading import plain
 from teams.models import team_number_order
 
 from .models import ChangeRequest, Presence
-from .selectors import classrooms, first_presences, lists_of, people_on
+from .selectors import classrooms, first_presences, lists_of, people_on, times_taken
 
 NUMBERS = ["Phone", "KL ID", "Team no"]  # they stay text
+CLASS_HEADERS = ["KL ID", "Name", "Branch", "Year", "College"]
 
 
 def attendance_workbook(event, book) -> None:
@@ -34,6 +38,33 @@ def handoff_workbook(event, book) -> None:
                      "Yes" if event.earns_points else "No", event.points_note, presence.get_how_display()])
     book.add("Attendance hand-off", ["KL ID", "Name", "Email", "Event", "Event date", "Earns points", "Points note", "How checked in"],
              sorted(rows, key=lambda row: row[:2]), text_columns=NUMBERS)
+
+
+def class_teachers_workbook(event, book) -> None:
+    """For the teachers whose classes the students missed: everyone who was here, branch by branch and year by year, with a tick for each
+    time that attendance was taken. Students who helped are on a sheet of their own, because nobody ticks them."""
+    times = [time for time in times_taken(event) if time.people]
+    places = event.registrations.filter(pk__in=set().union(*(time.people for time in times))).select_related("person")
+    book.add("Who was here", [*CLASS_HEADERS, *(f"{time.name}, {in_words(time.began)}" for time in times)],
+             [[*_class_columns(place.person), *("✓" if place.pk in time.people else "–" for time in times)]
+              for place in sorted(places, key=lambda place: _class_by_class(place.person))], text_columns=NUMBERS, if_filled=CLASS_HEADERS)
+    helped = event.jobs.filter(is_active=True, job__in=[EventJob.Job.VOLUNTEER, EventJob.Job.ORGANISER]).exclude(person__student_id="")
+    jobs = sorted(helped.select_related("person"), key=lambda job: _class_by_class(job.person))
+    if jobs:
+        book.add("Students who helped", [*CLASS_HEADERS, "Helped as"], [[*_class_columns(job.person), job.get_job_display()] for job in jobs],
+                 text_columns=NUMBERS, if_filled=CLASS_HEADERS, note="Nobody ticks these students, so look whether all of them came.")
+
+
+def _class_columns(person) -> list[str]:
+    return [person.student_id, person.full_name, person.branch, person.year_of_study, "" if person.is_from_kl else person.institution]
+
+
+def _class_by_class(person) -> tuple:
+    """The students of a class stand together in this order, also where nobody wrote down their year: a KL ID begins with the year in
+    which somebody came to the university. Then come those without a branch, and last the people from other colleges."""
+    college = "" if person.is_from_kl else plain(person.institution) or "unknown"
+    branch = plain(person.branch)
+    return college, not branch, branch, plain(person.year_of_study), person.student_id, person.full_name.lower()
 
 
 def _team_by_team(places) -> list:

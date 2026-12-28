@@ -10,7 +10,8 @@ from django.utils import timezone
 
 from access.rules import must
 from access.selectors import event_for
-from attendance.exports import attendance_workbook, handoff_workbook
+from attendance.exports import attendance_workbook, class_teachers_workbook, handoff_workbook
+from attendance.selectors import anyone_came
 from events.exports import about_this_file
 from judging.exports import allocations_workbook, marks_workbook
 from registrations.exports import registrations_workbook
@@ -34,15 +35,17 @@ FILES = {
     "allocations": File("Who marks which team", allocations_workbook, "judges"),
     "marks": File("Marks by round", marks_workbook, "judges"),
     "attendance": File("Attendance", attendance_workbook, "names"),
+    "class-teachers": File("For the class teachers", class_teachers_workbook, "names"),
     "results": File("Results", results_workbook, "winners"),
     "attendance-handoff": File("Attendance hand-off", handoff_workbook, "names"),
 }
 
 
 def files_of(event) -> list[str]:
-    """The names of the Excel files that this event can have. The hand-off for points is for events where names are ticked, and
-    there is no list of times before a team has one."""
-    left_out = {name for name, is_there in (("attendance-handoff", event.has_name_lists), ("times", has_times(event))) if not is_there}
+    """The names of the Excel files that this event can have. The hand-off for points is for events where names are ticked. There is
+    no list of times before a team has one, and nothing for the class teachers before somebody came."""
+    is_there = {"attendance-handoff": event.has_name_lists, "times": has_times(event), "class-teachers": anyone_came(event)}
+    left_out = {name for name, there in is_there.items() if not there}
     return [name for name, file in FILES.items() if name not in left_out and (not file.needs or event.has(file.needs))]
 
 

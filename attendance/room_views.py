@@ -66,10 +66,10 @@ def classroom_lists(request, slug):
         messages.success(request, f"{counted(len(made), 'attendance link')} made. Copy each link for its "
                                   "classroom's attendance-takers; they also see open links on their page.")
         return redirect("classroom_lists", slug)
-    waiting = ChangeRequest.objects.filter(list__event=event, status=ChangeRequest.Status.PENDING)
+    waiting, rows = ChangeRequest.objects.filter(list__event=event, status=ChangeRequest.Status.PENDING), classrooms(event)
     return render(request, "attendance/classrooms.html", {
-        "event": event, "form": form, "rows": [(row, request.build_absolute_uri(row.list.get_absolute_url())) for row in classrooms(event)],
-        "waiting": waiting.select_related("list__room", "registration__person", "requested_by"),
+        "event": event, "form": form, "rows": [(row, request.build_absolute_uri(row.list.get_absolute_url())) for row in rows],
+        "anyone_came": any(row.here for row in rows), "waiting": waiting.select_related("list__room", "registration__person", "requested_by"),
     })
 
 

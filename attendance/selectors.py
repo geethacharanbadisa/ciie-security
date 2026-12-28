@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 from django.db.models import Count, F, Prefetch, Q
 from django.db.models.functions import Lower
@@ -299,19 +299,37 @@ def here_on_each(event) -> dict[int, int]:
     return dict(here.order_by().values_list("list").annotate(n=Count("pk")))
 
 
-def came_when(event) -> list[tuple[str, int]]:
-    """How many people were here each time attendance was taken, for an event where that was more than once: [("Day 1", 36),
-    ("Day 2", 30)]. The classrooms' lists of one day that have the same name are one time."""
-    lists = lists_of(event) or list(classroom_lists(event).order_by("opens_at", "room__name"))
-    time_of = {on.pk: (on.label, timezone.localdate(on.opens_at) if on.room_id else None) for on in lists}
+@dataclass
+class Time:
+    """A time when attendance was taken: with one list, or in all classrooms."""
+
+    name: str
+    day: date | None  # only where it was in the classrooms
+    began: datetime
+    people: set[int]  # the registrations of everyone who was here
+
+
+def times_taken(event) -> list[Time]:
+    """Every time that attendance was taken, the first one first. The classrooms' lists of one day that have the same name are one time."""
+    lists, times, time_of = lists_of(event) or list(classroom_lists(event).order_by("opens_at", "room__name")), {}, {}
+    for on in lists:
+        day = timezone.localdate(on.opens_at) if on.room_id else None
+        time_of[on.pk] = times.setdefault((on.label, day), Time(on.label, day, on.starts_at or event.starts_at, set()))
     here = Presence.objects.filter(list__in=lists, is_here=True, registration__in=event.registrations.with_a_place())
-    came = {time: set() for time in time_of.values()}
     for on, person in here.values_list("list", "registration"):
-        came[time_of[on]].add(person)
-    if len(came) < 2:
-        return []
-    days = {day for _, day in came}
-    return [(f"{name}, {date_format(day, 'j M')}" if len(days) > 1 else name, len(people)) for (name, day), people in came.items()]
+        time_of[on].people.add(person)
+    return list(times.values())
+
+
+def came_when(event) -> list[tuple[str, int]]:
+    """How many people were here each time attendance was taken, for an event where that was more than once: [("Day 1", 36), ("Day 2", 30)]."""
+    times = times_taken(event)
+    several_days = len({time.day for time in times}) > 1
+    return [(f"{time.name}, {date_format(time.day, 'j M')}" if several_days else time.name, len(time.people)) for time in times] if len(times) > 1 else []
+
+
+def anyone_came(event) -> bool:
+    return Presence.objects.filter(list__event=event, is_here=True).exists()
 
 
 def first_presences(event) -> list[Presence]:

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% comment %}Attendance room by room, for admins. form: LinksForm. rows: [(how a classroom's list stands, its link)], see attendance/selectors.py.
-waiting: the requests that need an answer.{% endcomment %}
+waiting: the requests that need an answer; anyone_came: whether somebody has a tick.{% endcomment %}
 {% block title %}Attendance · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -10,6 +10,7 @@ waiting: the requests that need an answer.{% endcomment %}
     <p>Make a link for a classroom. Its attendance-takers sign in, open it and tick who is there. When the time is up the link stops working and that attendance is final; only admins change it after that.</p></div>
   <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-quiet" href="{% url 'attendance_takers' event.slug %}">{% include "ui/icon.html" with name="users" %}Attendance-taker accounts</a>
+    {% if anyone_came %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'class-teachers' %}">{% include "ui/icon.html" with name="download" %}For the class teachers</a>{% endif %}
     <a class="btn btn-primary" href="{% url 'event_export' event.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance report (Excel)</a>
   </div>
 </header>

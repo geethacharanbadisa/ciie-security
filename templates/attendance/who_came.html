@@ -53,7 +53,7 @@ can just come, the list starts empty, and whoever comes goes on it with their ID
   {% if can.run_event %}
   <div class="link-row mb-5">
     <a href="{% url 'who_came_print' event.slug on.pk %}">{% include "ui/icon.html" with name="printer" %}List to print</a>
-    {% if can.download %}<a href="{% url 'event_export' event.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+    {% if can.download %}<a href="{% url 'event_export' event.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% if here %}<a href="{% url 'event_export' event.slug 'class-teachers' %}">{% include "ui/icon.html" with name="download" %}For the class teachers</a>{% endif %}{% endif %}
     {% if organises %}<a href="{% url 'name_lists' event.slug %}">{% if lists|length > 1 %}Change the lists{% else %}More lists{% endif %}</a>{% endif %}
   </div>
   {% endif %}
