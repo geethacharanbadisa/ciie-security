@@ -24,6 +24,7 @@ from times.selectors import times_of
 
 from .forms import NewEmptyTeamForm, RoomForm, TeamForm, TeamWorkForm, WhichCategoryForm, WhichRoomForm
 from .ideas import change_work, sort_into
+from .looking import can_ask
 from .selectors import locked_reason, not_in_a_team, rules_of, size_limits, teams_with_people, what_teams_lack, why_not_there, work_of
 from .services import TeamError, delete_teams, leave, make_leader, make_team, move_to_room, put_in_team, save_room, save_team
 
@@ -53,7 +54,7 @@ def teams(request, slug):
     return render(request, "teams/teams.html", {
         "event": event, "can": Rights(request.user, event), "teams": lists[show][1], "total": len(everyone), "show": show,
         "lists": [(key, words, len(some)) for key, (words, some) in lists.items() if some or key == show],
-        "alone": not_in_a_team(event).count(), "rules": rules_of(event), "locked": locked_reason(event),
+        "alone": not_in_a_team(event).count(), "rules": rules_of(event), "locked": locked_reason(event), "can_join": can_ask(event),
     })
 
 

@@ -7,7 +7,7 @@ from people.finder import find
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person, register
 
-from .selectors import membership_of, size_limits
+from .selectors import closed_reason, membership_of, size_limits
 from .services import TeamError, add_teammate, must_be_open, start_team, team_they_lead
 
 TEAMS_WORTH = 3  # one leader can give a place to as many people as this many full teams have: each of them gets an email
@@ -81,7 +81,7 @@ def create_team(leader, name, teammates, *, may_add=False):
 @transaction.atomic
 def bring_teammate(leader, who, *, may_add=False) -> Registration:
     """A leader adds one more person to their team."""
-    team_they_lead(leader)
+    team_they_lead(leader, closed_reason)
     [place] = places_of(leader, [who], may_add=may_add)
     add_teammate(leader, place)
     return place

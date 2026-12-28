@@ -44,8 +44,17 @@ def locked_reason(event) -> str:
     if not rules_of(event).people_make_teams:
         return "The organisers have locked teams."
     if event.teams.filter(assignments__isnull=False).exists():
-        return "Teams can't change any more, because the judges know which ones they mark."
+        return "The judges know which teams they mark, so nobody can start or leave one any more."
     return ""
+
+
+def closed_reason(event) -> str:
+    """Why nobody can come into a team any more, or "" while people can. For its judges nothing changes when a team gets one more person,
+    so that goes on until the first round begins."""
+    locked = locked_reason(event)
+    if locked and rules_of(event).people_make_teams:
+        return "The first round has begun, so nobody can join a team any more." if event.rounds.filter(opens_at__lte=timezone.now()).exists() else ""
+    return locked
 
 
 # --- Teams and the people in them ---------------------------------------------------------------

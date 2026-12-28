@@ -9,6 +9,7 @@ from importlib import import_module
 import pytest
 from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from access.services import give_job
 from hackathon.models import Attendance
@@ -303,8 +304,11 @@ def test_teams_lock_by_themselves_once_the_judges_have_theirs(client, hack, admi
     loner = student(hack, 2, "Loner Example")
     assert locked_reason(hack) == ""
     allocate(hack, team)
-    assert "the judges know which ones they mark" in locked_reason(hack)
+    assert "The judges know which teams they mark" in locked_reason(hack)
     client.force_login(loner.person)
+    page = client.get(reverse("own_team", args=[hack.slug])).content.decode()
+    assert "1 team has a free place." in page and "Start my team" not in page
+    Round.objects.update(opens_at=timezone.now())
     page = client.get(reverse("own_team", args=[hack.slug])).content.decode()
     assert 'data-testid="no-team-locked"' in page and "Start my team" not in page
     # Only an admin says whether people make their own teams at a hackathon.

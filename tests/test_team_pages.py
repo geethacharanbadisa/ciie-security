@@ -81,7 +81,8 @@ def test_how_teams_work_is_on_the_same_page(ideathon, organiser, admin_user, tea
     says = lambda: re.search(r'data-testid="rules">(.*?)</p>', page_of(organiser, "event_teams", ideathon.slug))[1]  # noqa: E731
     assert says() == "A team has 2 to 3 people. People make their own, and can change them until the judges know which ones they mark."
     judge_of(Round.objects.create(event=ideathon, name="Round 1"), team_of(ideathon, "Asha Rao", "Rockets")[0])
-    assert says() == "A team has 2 to 3 people. People can't change their team any more, because the judges know which ones they mark."
+    assert says() == ("A team has 2 to 3 people. The judges know which teams they mark, so nobody can start or leave one any more. "
+                      "Whoever has no team can still ask one that has a free place, until the first round begins.")
     page = page_of(admin_user, "team_rules", ideathon.slug, send={"smallest": "1", "largest": "1"})
     assert "Teams (1)" in page and says() == "A team has 1 person. Only the organisers make and change teams."
 

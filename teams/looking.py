@@ -16,7 +16,7 @@ from registrations.models import Registration
 from registrations.notify import about_the_team, own_page
 
 from .models import JoinRequest, Team, team_number_order
-from .selectors import locked_reason, membership_of, rules_of, size_limits, who_speaks_for
+from .selectors import closed_reason, membership_of, rules_of, size_limits, who_speaks_for
 from .services import TeamError, add_teammate, team_they_lead
 
 AT_ONCE = 3  # teams that somebody can wait for
@@ -25,7 +25,7 @@ AT_ONCE = 3  # teams that somebody can wait for
 def can_ask(event) -> bool:
     """Whether people who have no team can ask one to take them."""
     return bool(event.status == Event.Status.PUBLISHED and not event.is_over and rules_of(event).people_can_ask
-                and size_limits(event)[1] > 1 and not locked_reason(event))
+                and size_limits(event)[1] > 1 and not closed_reason(event))
 
 
 def teams_with_room(event) -> list[Team]:
@@ -69,7 +69,7 @@ def ask(place, team, words="") -> JoinRequest:
     """Somebody asks this team to take them. Its leader gets an email, unless somebody else waits for an answer there already."""
     event = place.event
     if not can_ask(event):
-        raise TeamError(locked_reason(event) or "Nobody can ask a team here any more.")
+        raise TeamError(closed_reason(event) or "Nobody can ask a team here any more.")
     if membership_of(place):
         raise TeamError("You're in a team already.")
     before = place.join_requests.filter(team=team).first()
@@ -101,7 +101,7 @@ def take_back(place, team) -> bool:
 @transaction.atomic
 def answer(leader, pk, *, yes: bool) -> JoinRequest:
     """The leader says yes or no to somebody who asked. A yes puts them in the team, and they get an email."""
-    question = who_asks(team_they_lead(leader)).filter(pk=pk).first()
+    question = who_asks(team_they_lead(leader, closed_reason)).filter(pk=pk).first()
     if question is None:
         raise TeamError("They don't ask any more. They may be in another team by now.")
     if yes:
@@ -116,7 +116,7 @@ def answer(leader, pk, *, yes: bool) -> JoinRequest:
 @transaction.atomic
 def say_who(leader, *, takes_people: bool, looks_for: str) -> Team:
     """Whether others can ask to join the team, and who it looks for."""
-    team = team_they_lead(leader)
+    team = team_they_lead(leader, closed_reason)
     team.takes_people, team.looks_for = takes_people, looks_for
     team.save(update_fields=["takes_people", "looks_for"])
     return team

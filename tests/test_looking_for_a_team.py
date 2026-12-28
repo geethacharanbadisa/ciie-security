@@ -14,7 +14,7 @@ from registrations.services import cancel
 from teams import ideas, looking
 from teams.models import JoinRequest
 from teams.selectors import membership_of
-from teams.services import TeamError, join, leave, new_team, put_in_team, remove_teammate, set_rules
+from teams.services import TeamError, join, leave, new_team, put_in_team, remove_teammate, set_rules, start_team
 from tests.mailbag import read_by, told
 from tests.marking import give, make_round
 
@@ -87,13 +87,41 @@ def test_when_nobody_can_ask(ideathon, rockets, ravi, judge_at, page_of):
     assert closed("The organisers have locked teams.")
     set_rules(ideathon, people_make_teams=True)
     [sheet] = give(judge_at(ideathon), make_round(ideathon, "First look"), team)
-    assert closed("the judges know which ones they mark")
+    assert closed("The first round has begun, so nobody can join a team any more.")
     sheet.delete()
     set_rules(ideathon, largest=1)
     assert closed("Nobody can ask a team here any more.")
     set_rules(ideathon, largest=3)
     Event.objects.filter(pk=ideathon.pk).update(starts_at=timezone.now() - timedelta(hours=3), ends_at=timezone.now() - timedelta(hours=1))
     assert closed("Nobody can ask a team here any more.")
+
+
+def test_once_the_judges_have_their_teams_somebody_can_still_join_one(ideathon, rockets, ravi, judge_at, page_of, admin_user):
+    """The others stay as they are, and that goes on until the first round begins."""
+    (team, asha), slug = rockets, ideathon.slug
+    soon = timezone.now() + timedelta(hours=1)
+    [sheet] = give(judge_at(ideathon), make_round(ideathon, "First look", opens_at=soon, closes_at=soon + timedelta(hours=1)), team)
+    looking.say_who(asha, takes_people=False, looks_for="")
+    assert "Ask the organisers to put you in one." in page_of(ravi.person, "own_team", slug)
+    page = page_of(ravi.person, "own_team_find", slug)
+    assert "No team has a free place right now" in page and "Ask the organisers to put you in one." in page and "Start a team" not in page
+    looking.say_who(asha, takes_people=True, looks_for="")
+    page = page_of(ravi.person, "own_team", slug)
+    assert "1 team has a free place." in page and "Start my team" not in page and "Or start your own" not in page
+    with pytest.raises(TeamError, match="The judges know which teams they mark, so nobody can start or leave one any more."):
+        start_team(ravi, "Owls", [])
+    page_of(ravi.person, "own_team_ask", slug, team.pk, send={"words": ""})
+    page = page_of(asha.person, "own_team", slug)
+    assert "Ravi Kumar wants to join your team" in page and 'data-testid="add-teammate"' in page and "Others can ask to join" in page
+    assert "nobody can start or leave one any more." in page and "Leave this team" not in page
+    assert "Whoever has no team can still ask one" in page_of(admin_user, "event_teams", slug)
+    page = page_of(asha.person, "own_team_answer", slug, question(team, ravi).pk, send={"answer": "yes"})
+    assert "Ravi Kumar is in your team now" in page and membership_of(ravi).team == team and "Take out" not in page
+    assert list(team.assignments.all()) == [sheet]
+    ideathon.rounds.update(opens_at=timezone.now())
+    page = page_of(asha.person, "own_team", slug)
+    assert "Others can ask to join" not in page and 'data-testid="add-teammate"' not in page
+    assert "Whoever has no team" not in page_of(admin_user, "event_teams", slug)
 
 
 # --- Asking -------------------------------------------------------------------------------------

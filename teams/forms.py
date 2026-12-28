@@ -390,7 +390,7 @@ class TeamRulesForm(TeamSizeForm):
             "asks_for_video": "They give a link to a short video",
         }
         help_texts = {
-            "people_make_teams": "Off: only the organisers put people in teams. Teams also lock by themselves once the judges have theirs.",
+            "people_make_teams": "Off: only the organisers put people in teams. Once the judges have theirs, nobody starts or leaves one any more.",
             "people_can_ask": "They see the teams that have room, and the leader says yes or no.",
             "problems_from": "Empty: right away. Until then only the organisers see them.",
         }

@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from . import looking
 from .forms import AskForm, LookingForm
-from .selectors import membership_of, own_place, size_limits
+from .selectors import locked_reason, membership_of, own_place, size_limits
 from .services import TeamError
 
 
@@ -21,7 +21,8 @@ def find_team(request, slug):
     if membership_of(place) or not looking.can_ask(event):
         return redirect("own_team", slug)
     return render(request, "teams/find.html", {
-        "event": event, "teams": looking.teams_to_ask(place), "largest": size_limits(event)[1], "at_once": looking.AT_ONCE})
+        "event": event, "teams": looking.teams_to_ask(place), "largest": size_limits(event)[1], "at_once": looking.AT_ONCE,
+        "locked": locked_reason(event)})
 
 
 @never_cache

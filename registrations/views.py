@@ -34,9 +34,10 @@ def _welcome(registration) -> str:
         later = "Your room and the times" if event.has("rooms") else "The times of the rounds"
         return f"Your team is in.{told} {later} will show here."
     if event.has("teams"):
-        return "You have a place. " + ("The organisers put people in teams." if locked_reason(event) else
-                                       "Now find a team here, or start one." if can_ask(event) else
-                                       "You can start a team here, or a leader can add you to theirs.")
+        locked = locked_reason(event)
+        if can_ask(event):
+            return f"You have a place. Now find a team here{'' if locked else ', or start one'}."
+        return f"You have a place. {'The organisers put people in teams.' if locked else 'You can start a team here, or a leader can add you to theirs.'}"
     return "You have a place. This is your pass: show it at the door." if event.has("pass") else "You have a place. See you there."
 
 
@@ -52,7 +53,7 @@ def register_view(request, slug):
     is_open, why_closed = signup_state(event)
     needs_kl = event.kl_only and not person.is_kl_verified
     form = RegistrationForm(request.POST or None, questions=event.questions_asked())
-    no_teams = locked_reason(event) if event.has("teams") else ""  # they sign up, and the organisers put them in a team
+    no_teams = locked_reason(event) if event.has("teams") else ""  # they sign up alone
     team = SignUpTeamForm(request.POST or None, event=event) if event.has("teams") and not no_teams else None
     if request.method == "POST" and is_open and not needs_kl and all([form.is_valid(), team is None or team.is_valid()]):
         try:
@@ -70,7 +71,7 @@ def register_view(request, slug):
             messages.success(request, _welcome(registration))
             return redirect(registration.get_home_url())
     return render(request, "registrations/register.html", {
-        "event": event, "form": form, "team": team, "no_teams": no_teams, "open_now": is_open, "closed_reason": why_closed,
+        "event": event, "form": form, "team": team, "no_teams": no_teams, "can_ask": no_teams and can_ask(event), "open_now": is_open, "closed_reason": why_closed,
         "needs_kl": needs_kl,
     })
 

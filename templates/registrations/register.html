@@ -50,12 +50,12 @@
         {% for error in team.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
         {% if team.fields.lead %}{% include "ui/field.html" with field=team.lead %}{% endif %}
         <div class="team-boxes">{% include "teams/_new_team.html" %}</div>
-      {% elif no_teams %}<p>{{ no_teams }} You sign up on your own, and they put you in a team.</p>
+      {% elif no_teams %}<p>{{ no_teams }} You sign up on your own, and {% if can_ask %}then ask a team that has a free place{% else %}the organisers put you in a team{% endif %}.</p>
       {% elif not form.fields %}<p class="text-secondary">Nothing to fill in here. {% if "pass" in event.blocks %}Confirm below and your pass is ready.{% else %}Confirm below and you have a place.{% endif %}</p>{% endif %}
       <button class="btn btn-primary btn-lg w-100" type="submit">Register for free</button>
       <p class="small text-secondary text-center mt-3 mb-0">
         {% if "pass" in event.blocks %}You'll get your pass right away, and a copy by email.{% endif %}
-        You can cancel {% if no_teams %}until they put you in a team{% elif "teams" in event.blocks %}until the teams are fixed{% else %}any time before the event starts{% endif %}.
+        You can cancel {% if no_teams %}until you're in a team{% elif "teams" in event.blocks %}until the teams are fixed{% else %}any time before the event starts{% endif %}.
       </p>
     </form>
   {% endif %}

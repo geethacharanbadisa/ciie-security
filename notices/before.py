@@ -147,7 +147,7 @@ class NoTeam(Letter):
     key, name = "no-team", "You're not in a team yet"
 
     def is_for_now(self):
-        return self.event.has("teams") and not self.event.is_over and not locked_reason(self.event)
+        return self.event.has("teams") and not self.event.is_over and (can_ask(self.event) or not locked_reason(self.event))
 
     def everyone(self):
         return [Addressee(place.person, place, version=today()) for place in not_in_a_team(self.event)]
@@ -158,10 +158,15 @@ class NoTeam(Letter):
     def subject(self, to):
         return f"You're not in a team yet: {self.event.title}"
 
+    @cached_property
+    def how(self) -> str:
+        if not can_ask(self.event):
+            return "Start one on the website, or ask someone who leads a team to add you."
+        find = "On the website you find teams that have a free place, and ask one to take you."
+        return find if locked_reason(self.event) else f"{find} Or you start your own."
+
     def parts(self, to):
-        how = "On the website you find teams that have a free place, and ask one to take you. Or you start your own."
-        return [f"People come to {self.event.title} in teams of {rules_of(self.event).size}, and you're not in one yet.",
-                how if can_ask(self.event) else "Start one on the website, or ask someone who leads a team to add you.", *own_page(to.place)]
+        return [f"People come to {self.event.title} in teams of {rules_of(self.event).size}, and you're not in one yet.", self.how, *own_page(to.place)]
 
 
 class Ideas(Letter):
@@ -284,14 +289,18 @@ class DayBefore(Letter):
         return Ideas(self.event)
 
     @cached_property
-    def teams_are_open(self) -> bool:
-        return NoTeam(self.event).is_for_now()
+    def how_to_join(self) -> str:
+        """What somebody without a team can still do, or "" where only the organisers can do something."""
+        if not NoTeam(self.event).is_for_now():
+            return ""
+        if not can_ask(self.event):
+            return "Start a team, or ask someone who leads one to add you"
+        return "Find a team on the website" if locked_reason(self.event) else "Find a team on the website, or start one"
 
     def _team(self, place) -> list[tuple[str, str]]:
         """Who is in it, when it is on, and what there is still to do."""
         if not place.is_in_a_team:
-            how = "Find a team on the website, or start one" if can_ask(self.event) else "Start a team, or ask someone who leads one to add you"
-            return [("Still to do", how)] if self.teams_are_open else []
+            return [("Still to do", self.how_to_join)] if self.how_to_join else []
         team, facts = place.team, about_the_team(place)
         if own := next_time(self.times[team.pk]):
             facts.append(("Your team is on", f"{in_words(own.starts_at)}{f', {own.where}' if own.where else ''}"))

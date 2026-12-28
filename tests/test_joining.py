@@ -173,8 +173,8 @@ def test_once_teams_are_locked_people_sign_up_on_their_own(client, make_event, m
     client.force_login(make_person())
     url = reverse("register", args=[event.slug])
     page = main_words(client.get(url))
-    assert "The organisers have locked teams. You sign up on your own, and they put you in a team." in page
-    assert "You can cancel until they put you in a team." in page
+    assert "The organisers have locked teams. You sign up on your own, and the organisers put you in a team." in page
+    assert "You can cancel until you're in a team." in page
     client.post(url, boxes("Rockets"))
     assert Registration.objects.get().is_confirmed and not Team.objects.exists()
 

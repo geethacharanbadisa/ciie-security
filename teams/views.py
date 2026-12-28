@@ -20,7 +20,7 @@ from times.selectors import next_time, times_of, times_of_each
 
 from . import ideas, looking, services
 from .forms import IdeaForm, NewTeamForm, TeammateForm
-from .selectors import locked_reason, membership_of, own_place, problems_of, size_limits, teams_to_mentor, work_of
+from .selectors import closed_reason, locked_reason, membership_of, own_place, problems_of, size_limits, teams_to_mentor, work_of
 from .services import TeamError
 from .signup import bring_teammate, create_team
 
@@ -29,11 +29,11 @@ def _team_page(request, place, *, start=None, mate=None):
     """Someone's own team, or the boxes to start one. start and mate: what was typed for a new team, or for one more teammate,
     with what is wrong with it."""
     event, member = place.event, membership_of(place)
-    team, locked = member.team if member else None, locked_reason(event)
+    team, locked, closed = member.team if member else None, locked_reason(event), closed_reason(event)
     people = list(team.members.select_related("registration__person").order_by("-is_leader", "pk")) if team else []
     low, high = size_limits(event)
-    leads = bool(member and member.is_leader and not locked)
-    can_add = leads and len(people) < high
+    is_leader = bool(member and member.is_leader)
+    can_add = is_leader and not closed and len(people) < high
     if mate and not can_add:  # there is no box any more that could say what is wrong
         for wrong in mate.errors.values():
             messages.error(request, " ".join(wrong))
@@ -41,17 +41,17 @@ def _team_page(request, place, *, start=None, mate=None):
     questions, times, work = list(event.questions_asked()), times_of(team) if team else {}, work_of(event)
     return render(request, "teams/own_team.html", {
         "event": event, "today": today_at(event), "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0),
-        "locked": locked, "leads": leads,
+        "locked": locked, "closed": closed, "is_leader": is_leader,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if can_add else None,
         "asked": looking.asked_by(place) if others_ask and not team else [],
         "to_ask": sum(not one.asked for one in looking.teams_to_ask(place)) if others_ask and not team else 0,
-        "who_asks": looking.who_asks(team) if leads else [], "is_full": len(people) >= high, "can_look": can_add and others_ask, "places": high - len(people),
+        "who_asks": looking.who_asks(team) if is_leader and not closed else [], "is_full": len(people) >= high, "can_look": can_add and others_ask, "places": high - len(people),
         "work": work, "missing": work.missing_from(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place), "call": open_call_of(team) if team else None, "can_call": can_call(event),
-        "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if member and member.is_leader else [],
+        "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if is_leader else [],
         "way_in": in_whatsapp(how_to_sign_in(place)),
     })
 

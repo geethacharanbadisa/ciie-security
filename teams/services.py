@@ -19,7 +19,7 @@ from registrations.models import Registration
 from spreadsheets.reading import plain
 
 from .models import Room, Team, TeamMember, TeamRules, clean_room_code, clean_team_name, parse_room_code
-from .selectors import find_team, is_used, locked_reason, membership_of, rules_of, size_limits, usual_rules, why_not_there
+from .selectors import closed_reason, find_team, is_used, locked_reason, membership_of, rules_of, size_limits, usual_rules, why_not_there
 
 
 class TeamError(Exception):
@@ -272,16 +272,15 @@ def claim_teams(job) -> list[Team]:
 # --- What students do with their own team -------------------------------------------------------
 
 
-def must_be_open(event) -> None:
-    """Raise TeamError when students can't make teams or change them any more."""
-    reason = locked_reason(event)
-    if reason:
+def must_be_open(event, why_not=locked_reason) -> None:
+    """Raise TeamError when students can't make teams or change them any more. why_not: closed_reason, where somebody only joins one."""
+    if reason := why_not(event):
         raise TeamError(reason)
 
 
-def team_they_lead(registration) -> Team:
-    """The team that someone may change, because they lead it."""
-    must_be_open(registration.event)
+def team_they_lead(registration, why_not=locked_reason) -> Team:
+    """The team that someone may change, because they lead it. why_not: closed_reason, where they only bring somebody into it."""
+    must_be_open(registration.event, why_not)
     member = membership_of(registration)
     if member is None or not member.is_leader:
         raise TeamError("Only your team's leader can change its members.")
@@ -314,7 +313,7 @@ def start_team(registration, name, teammates) -> Team:
 
 @transaction.atomic
 def add_teammate(registration, teammate) -> Team:
-    team = team_they_lead(registration)
+    team = team_they_lead(registration, closed_reason)
     Team.objects.select_for_update().get(pk=team.pk)  # two people at the same moment don't both get the last place
     _, high = size_limits(team.event)
     if team.members.count() >= high:

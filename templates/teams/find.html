@@ -32,8 +32,9 @@ can be in one; at_once: how many they can ask at the same time.{% endcomment %}
   <div class="empty-state mb-4">
     <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
     <h2>No team has a free place right now</h2>
-    <p>Start one yourself, and others can ask to join it.</p>
-    <a class="btn btn-primary" href="{% url 'own_team' event.slug %}">Start a team</a>
+    {% if locked %}<p>Ask the organisers to put you in one.</p>
+    {% else %}<p>Start one yourself, and others can ask to join it.</p>
+    <a class="btn btn-primary" href="{% url 'own_team' event.slug %}">Start a team</a>{% endif %}
   </div>
   {% endif %}
 </div>
