@@ -15,6 +15,8 @@ from certificates.selectors import rules_of as certificate_rules
 from events.models import Event
 from events.selectors import places
 from feedback.selectors import how_it_was
+from helpdesk.models import Call
+from helpdesk.selectors import open_calls
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, sheets_of
@@ -29,7 +31,7 @@ from results.selectors import prizes
 from teams.selectors import problems_are_out, rules_of, work_of
 from times.selectors import round_to_plan, times_in, without_a_time
 
-from .words import is_on, moment
+from .words import moment
 
 Stage, Job, Status = Event.Stage, EventJob.Job, OutboxEmail.Status
 ADMIN = "admin"  # instead of a right, for what only an admin does
@@ -50,8 +52,8 @@ class Stop:
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _emails, _who_came, _winners,
-              _certificates, _how_was_it, _report]
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _emails, _help, _who_came,
+              _winners, _certificates, _how_was_it, _report]
     if event.status == Event.Status.CANCELLED:
         makers = [_page, _who_does_what, _people, _teams, _emails]
     stops = [stop for make in makers if (stop := make(event, rights))]
@@ -195,7 +197,7 @@ def _judging(event, rights) -> Stop | None:
     stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over)
     if needs and all(rights.is_admin if right == ADMIN else rights.can(right) for right in needs):
         stop.url, stop.button = page, button
-        stop.now = needs == [ADMIN] or (is_on(event) and a_round_is_over(event))  # the teams wait for the next round
+        stop.now = needs == [ADMIN] or (event.is_on and a_round_is_over(event))  # the teams wait for the next round
     elif needs:
         stop.says += " Ask an admin to do this."
         stop.url, stop.button = _look_at(needs[0], event)
@@ -290,10 +292,24 @@ def _emails(event, rights) -> Stop | None:
 # --- On the day, and after --------------------------------------------------------------------------
 
 
+def _help(event, rights) -> Stop | None:
+    if not event.has("help"):
+        return None
+    stop = Stop("Teams that need help", "lifebuoy", "On the day, a team that is stuck calls for help on its page.", _to("event_help", event), "See who needs help")
+    calls = open_calls(event)
+    waiting = sum(not call.taken_by_id for call in calls)
+    if calls:
+        stop.says = f"{counted(len(calls), 'team needs', 'teams need')} help. " + (f"Nobody is on the way to {waiting} of them yet." if waiting else "Somebody is on the way.")
+    elif n := Call.objects.filter(team__event=event).count():
+        stop.says = f"{counted(n, 'call')} for help, and nobody waits any more."
+    stop.now = waiting > 0
+    return stop
+
+
 def _who_came(event, rights) -> Stop | None:
     if not event.has("names"):
         return None
-    stop = Stop("Who came", "clipboard", _how_many_came(event), now=is_on(event) and not marking_is_over(event))
+    stop = Stop("Who came", "clipboard", _how_many_came(event), now=event.is_on and not marking_is_over(event))
     if not event.has_name_lists:
         if rights.is_admin:
             stop.url, stop.button = _to("classroom_lists", event), "Attendance"

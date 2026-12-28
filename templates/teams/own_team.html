@@ -2,7 +2,8 @@
 {% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
 they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
 teammate; work: what the team can still do about its problem and its idea; can_look: others can ask its leader to join, while it has places;
-about_you: what the organisers noted about them. What teams/_find.html and teams/_who_asks.html need comes along.{% endcomment %}
+about_you: what the organisers noted about them. What teams/_find.html, teams/_who_asks.html and
+helpdesk/_own.html need comes along.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -26,6 +27,7 @@ about_you: what the organisers noted about them. What teams/_find.html and teams
   {% if team %}
   {% include "times/_own.html" with time=next_time %}
   {% include "teams/_who_asks.html" %}
+  {% include "helpdesk/_own.html" %}
   {% include "teams/_to_do.html" %}
   {% if team.number or team.room or team.mentor_display or "rooms" in event.blocks %}
   <section class="panel mb-4" aria-labelledby="about">

@@ -1,0 +1,16 @@
+{% comment %}The button to call for help, on the page of a team, and who is coming once somebody pressed it. call: the open call of the team; can_call:
+whether it can call now. While it waits, the page looks for an answer by itself.{% endcomment %}
+{% if call %}
+<section class="next-step mb-4" id="help" hx-get="{{ request.path }}" hx-trigger="every 30s [document.visibilityState === 'visible']" hx-select="#help" hx-swap="outerHTML" data-testid="called">
+  <div>
+    <h2 class="heading-5">{% if call.taken_by %}{{ call.taken_by.display_name }} is coming{% else %}You called for help{% endif %}</h2>
+    <p>“{{ call.words }}” Called at {{ call.asked_at|date:"g:i A" }}.{% if not call.taken_by %} {% if team.mentor %}{{ team.mentor.display_name }} and the{% else %}The{% endif %} organisers see it.{% endif %}</p>
+  </div>
+  <form method="post" action="{% url 'own_team_help_solved' event.slug %}">{% csrf_token %}<button class="btn btn-quiet" type="submit">It is solved</button></form>
+</section>
+{% elif can_call %}
+<section class="next-step is-quiet mb-4" id="help" data-testid="call-for-help">
+  <div><h2 class="heading-5">Is something wrong?</h2><p>Type what it is, and {% if team.mentor %}{{ team.mentor.display_name }} or an organiser{% else %}an organiser{% endif %} comes to you.</p></div>
+  <a class="btn btn-quiet" href="{% url 'own_team_help' event.slug %}">{% include "ui/icon.html" with name="lifebuoy" %}We need help</a>
+</section>
+{% endif %}

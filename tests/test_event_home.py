@@ -57,9 +57,10 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
     assert list(stops(run("session"), organiser)) == [*first, "Who came", "Certificates", "How was it?", "Report"]
     after = ["Judges and marks", "Who came", "Winners", "Certificates", "Report"]
     assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
-    timed = ["Judges and marks", "Times", "Who came", "Winners", "Certificates", "Report"]
-    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed]
-    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Who goes where", *timed]
+    timed, at_the_end = ["Judges and marks", "Times"], ["Who came", "Winners", "Certificates", "Report"]
+    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed, *at_the_end]
+    assert list(stops(run("hackathon"), organiser)) == [
+        *first, "Questions at sign-up", "Teams", "Problems", "Projects", "Who goes where", *timed, "Teams that need help", *at_the_end]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
 

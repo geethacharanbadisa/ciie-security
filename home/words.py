@@ -6,13 +6,6 @@ from django.utils import timezone
 
 from ops.moments import CLOCK, in_words
 
-SOON = timedelta(hours=2)
-
-
-def is_on(event) -> bool:
-    """It is going on, or about to start."""
-    return not event.is_over and event.starts_at <= timezone.now() + SOON
-
 
 def moment(at) -> str:
     """"today, 5:30 PM", or with the date when it is another day."""

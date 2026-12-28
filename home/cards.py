@@ -11,13 +11,15 @@ from access.rules import is_admin
 from access.selectors import events_where
 from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
+from helpdesk.selectors import open_calls_for
 from judging.selectors import round_to_mark, rounds_to_judge
+from ops.words import counted
 from registrations.selectors import with_counts
 from reports.selectors import report_of, what_is_left
 from teams.selectors import teams_to_mentor
 from times.selectors import by_time
 
-from .words import is_on, moment
+from .words import moment
 
 EVENTS_SHOWN = 3  # of the ones someone runs; the others are on Run events
 CLASSROOMS_SHOWN = 3  # with an attendance link that works now; when there are more, one card opens the list of them
@@ -115,7 +117,7 @@ def _tick_names(job) -> list[Card]:
     event = job.event
     name, here, total = as_it_stands(event)
     card = Card("Tick names", event, "clipboard", where_to_tick(event), "Tick names", moment(event.starts_at),
-                note=" · ".join(filter(None, [name, event.venue])), now=is_on(event), done=here, total=total, counted="are here")
+                note=" · ".join(filter(None, [name, event.venue])), now=event.is_on, done=here, total=total, counted="are here")
     if event.is_walk_in:  # there is nobody to wait for, so there is no bar either
         card.title = card.button = "Type ID numbers"
         card.note, card.total = " · ".join(filter(None, [card.note, here and f"{here} came"])), 0
@@ -130,8 +132,13 @@ def _mentor_teams(job) -> list[Card]:
     if event.is_over and not teams:
         return []
     note = ", ".join(teams) if len(teams) <= TEAMS_NAMED else f"{len(teams)} teams"
-    return [Card("Mentor my teams", event, "users", reverse("mentor_teams", args=[event.slug]), "Open my teams",
-                 moment(event.starts_at), note=note or NO_TEAMS, over=event.is_over)]
+    card = Card("Mentor my teams", event, "users", reverse("mentor_teams", args=[event.slug]), "Open my teams",
+                moment(event.starts_at), note=note or NO_TEAMS, over=event.is_over)
+    if waiting := [call for call in open_calls_for(job) if not call.taken_by_id]:
+        card.title, card.icon, card.now = f"{counted(len(waiting), 'team needs', 'teams need')} you", "lifebuoy", True
+        card.state = f"Since {moment(waiting[0].asked_at)}"
+        card.note = " · ".join(f"{call.team.name}{f' in {call.team.room.name}' if call.team.room else ''}" for call in waiting[:TEAMS_NAMED])
+    return [card]
 
 
 # --- Organisers and admins --------------------------------------------------------------------------
@@ -152,7 +159,7 @@ def _run_events(person) -> list[Card]:
     if is_admin(person):
         ahead = ahead.filter(asked_at=None)  # the ones that wait have a card of their own
     return [Card("Run the event", event, "gear", reverse("event_home", args=[event.slug]), "Open", moment(event.starts_at),
-                 note=f"{_not_out_yet(event)}{_who_is_on_the_list(event)}", now=is_on(event) or bool(event.sent_back_note))
+                 note=f"{_not_out_yet(event)}{_who_is_on_the_list(event)}", now=event.is_on or bool(event.sent_back_note))
             for event in with_counts(ahead)[:EVENTS_SHOWN]]
 
 

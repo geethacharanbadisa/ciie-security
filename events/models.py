@@ -1,4 +1,5 @@
 import secrets
+from datetime import timedelta
 
 import pghistory
 from django.conf import settings
@@ -198,6 +199,11 @@ class Event(models.Model):
     @property
     def is_over(self) -> bool:
         return self.ends_at < timezone.now()
+
+    @property
+    def is_on(self) -> bool:
+        """It is going on, or starts within two hours."""
+        return not self.is_over and self.starts_at <= timezone.now() + timedelta(hours=2)
 
     @property
     def is_behind(self) -> bool:

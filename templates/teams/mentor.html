@@ -12,6 +12,13 @@
     </div>
   </header>
 
+  {% if calls or can_call and teams %}
+  <section class="mb-5" id="calls" aria-labelledby="calls-title" hx-get="{{ request.path }}" hx-trigger="every 20s [document.visibilityState === 'visible']" hx-select="#calls" hx-swap="outerHTML">
+    <h2 class="heading-5 mb-3" id="calls-title">Who needs you</h2>
+    {% if calls %}{% include "helpdesk/_calls.html" with answer="mentor_help" %}{% else %}<p class="text-secondary mb-0">Nobody right now. When one of your teams calls for help, it shows here by itself.</p>{% endif %}
+  </section>
+  {% endif %}
+
   {% if teams %}
   <div class="row g-4 mb-5">
     {% for team, members, times in teams %}

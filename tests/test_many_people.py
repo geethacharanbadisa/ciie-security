@@ -13,6 +13,7 @@ from django.utils import timezone
 from access.services import give_job
 from attendance.services import list_to_tick, note
 from events.models import Question
+from helpdesk.services import call
 from judging.models import Assignment, Score
 from teams import ideas
 from teams.models import Problem, Room
@@ -94,6 +95,8 @@ class BigEvent:
         if self.mentor:
             team.mentor = self.mentor.person
         team.save()
+        if self.event.has("help"):
+            call(place, "Our plug has no power.")
         if self.judge:
             sheet = Assignment.objects.create(round=self.round, faculty=self.judge, team=team, submitted_at=timezone.now() if number % 2 else None)
             Score.objects.create(assignment=sheet, criterion=self.round.criteria.get(), marks=10)
