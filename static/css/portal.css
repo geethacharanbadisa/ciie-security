@@ -993,9 +993,14 @@ main#main.main-flush { padding-top: 0; }
 .ticket .t-bottom { padding: var(--s-300); background: var(--bg-soft); }
 .ticket .price { font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -0.03em; }
 .coord-box { margin-top: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); padding: var(--s-200); background: var(--surface); }
-.podium { display: grid; gap: var(--s-100); list-style: none; padding: 0; }
-.podium .place { display: flex; gap: var(--s-200); align-items: center; border: 1px solid var(--line); border-radius: var(--r-2xl); padding: var(--s-100) var(--s-200); background: var(--surface); }
-.podium .pos { min-width: 40px; height: 40px; padding: 0 8px; border-radius: var(--r-full); display: grid; place-items: center; font-weight: 600; background: var(--surface-2); flex: none; font-size: 14px; }
+/* The prizes: every name begins where the widest prize ends. On a phone the prize stands over the name. */
+.podium { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: var(--s-100) var(--s-200); list-style: none; padding: 0; }
+.podium .place { display: grid; grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); grid-template-columns: subgrid; align-items: center; border: 1px solid var(--line); border-radius: var(--r-2xl); padding: var(--s-100) var(--s-200); background: var(--surface); }
+.podium .pos { justify-self: start; min-height: 32px; padding: 4px 12px; border-radius: var(--r-full); display: grid; place-items: center; font-weight: 600; background: var(--surface-2); font-size: 14px; }
+@media (max-width: 575.98px) {
+  .podium, .podium .place { grid-template-columns: minmax(0, 1fr); }
+  .podium .place { gap: var(--s-100); padding-block: var(--s-200); }
+}
 .podium .place:nth-child(1) .pos { background: var(--crimson); color: var(--on-accent); }
 .podium .place:nth-child(2) .pos { background: var(--red); color: var(--on-accent); }
 .podium .place:nth-child(3) .pos { background: var(--invert-bg); color: var(--invert-text); }
