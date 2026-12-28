@@ -23,6 +23,7 @@ from judging.rubric import decide
 from judging.services import save_ratings
 from registrations.services import register
 from teams.models import Room, Team
+from tests.marking import make_round
 from tests.ticking import tick_here
 
 pytestmark = pytest.mark.django_db
@@ -217,6 +218,24 @@ def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
     assert next_up(run("session", **over)) == ["Report"] and next_up(run("pitching", **over)) == ["Winners"]
     assert next_up(run("normal", **over)) == ["Report"]  # it may well have no winners
     assert next_up(run("ideathon", status=Status.DRAFT)) == []  # first it has to go on the website
+
+
+def test_the_next_stop_moves_on_with_the_day(run, organiser, make_person):
+    now = timezone.now()
+    event = run("ideathon", switches={"edit_allocations": True}, starts_at=now - timedelta(hours=5), ends_at=now + timedelta(hours=1))
+    judge, team = give_job(event, make_person(), Job.JUDGE)[0], Team.objects.create(event=event, name="Rocket")
+    first, final = make_round(event, "First look"), make_round(event, "Final", opens_at=now + timedelta(minutes=5), closes_at=None)
+    next_up = lambda: [stop.title for stop in stops_of(Event.objects.get(pk=event.pk), Rights(organiser, event)) if stop.now]  # noqa: E731
+    assert next_up() == ["Who came"]  # as long as the first round is on, the people come first
+    Round.objects.filter(pk=first.pk).update(closes_at=now - timedelta(minutes=5))
+    assert next_up() == ["Judges and marks"]  # nobody marks the team in the final yet
+    give_teams(final, [judge], [team])
+    assert next_up() == ["Who came"]
+    Round.objects.filter(pk=final.pk).update(opens_at=now - timedelta(hours=1))
+    save_ratings(final.assignments.get(), {final.criteria.get(): 4}, "", submit=True)
+    assert next_up() == ["Who came"]
+    Round.objects.filter(pk=final.pk).update(closes_at=now - timedelta(minutes=1))
+    assert next_up() == ["Winners"]
 
 
 def test_who_came(run, organiser, make_person):

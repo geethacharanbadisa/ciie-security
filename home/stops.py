@@ -18,7 +18,7 @@ from feedback.selectors import how_it_was
 from judging.allocation import without_a_judge
 from judging.models import Assignment
 from judging.rubric import eligible_teams, sheets_of
-from judging.selectors import waiting_to_go_on
+from judging.selectors import a_round_is_over, marking_is_over, waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
 from ops.moments import in_words
@@ -185,7 +185,7 @@ def _judging(event, rights) -> Stop | None:
     stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over)
     if needs and all(rights.is_admin if right == ADMIN else rights.can(right) for right in needs):
         stop.url, stop.button = page, button
-        stop.now = needs == [ADMIN]  # the teams wait to hear whether they go on
+        stop.now = needs == [ADMIN] or (is_on(event) and a_round_is_over(event))  # the teams wait for the next round
     elif needs:
         stop.says += " Ask an admin to do this."
         stop.url, stop.button = _look_at(needs[0], event)
@@ -285,7 +285,7 @@ def _emails(event, rights) -> Stop | None:
 def _who_came(event, rights) -> Stop | None:
     if not event.has("names"):
         return None
-    stop = Stop("Who came", "clipboard", _how_many_came(event), now=is_on(event))
+    stop = Stop("Who came", "clipboard", _how_many_came(event), now=is_on(event) and not marking_is_over(event))
     if not event.has_name_lists:
         if rights.is_admin:
             stop.url, stop.button = _to("classroom_lists", event), "Attendance"
@@ -324,7 +324,7 @@ def _winners(event, rights) -> Stop | None:
     chosen = prizes(event)
     if not chosen:
         return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
-                    missing=event.is_over and event.has("judges"))
+                    missing=event.is_over and event.has("judges"), now=not event.is_over and marking_is_over(event))
     is_shown = all(prize.is_shown for prize in chosen)
     says = f"{_how_many(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
     return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown)

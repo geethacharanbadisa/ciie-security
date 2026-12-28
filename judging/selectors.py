@@ -92,6 +92,16 @@ def rounds_to_decide() -> list[tuple[Round, Round]]:
     return [found for event in events if (found := waiting_to_go_on(list(event.rounds.all())))]
 
 
+def a_round_is_over(event) -> bool:
+    return any(round_.state == "closed" for round_ in event.rounds.all())
+
+
+def marking_is_over(event) -> bool:
+    """The last round is closed, and there are marks from it."""
+    last = event.rounds.last()
+    return last is not None and last.state == "closed" and last.assignments.filter(submitted_at__isnull=False).exists()
+
+
 def without_a_mark_sheet() -> dict[Event, list[Round]]:
     """{a coming event: its rounds that have no mark sheet yet}, where none of its organisers may make one."""
     missing, coming = defaultdict(list), Event.objects.upcoming().filter(status=Event.Status.PUBLISHED)
