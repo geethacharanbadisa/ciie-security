@@ -18,7 +18,7 @@ from people.navigation import next_page
 from . import ideas
 from .forms import ProblemForm, ProblemsForm, TeamRulesForm
 from .models import Problem
-from .selectors import ideas_of, last_moment, problems_are_out, problems_of, rules_of, work_of
+from .selectors import last_moment, problems_are_out, problems_of, rules_of, what_teams_sent, work_of
 from .services import set_rules
 
 
@@ -109,12 +109,15 @@ def problem_delete(request, slug, pk):
 @never_cache
 @login_required
 def event_ideas(request, slug):
-    """What every team has sent in, and who still has to."""
+    """What every team has sent in, and what is still missing."""
     event = event_for(request.user, slug, block="ideas")
-    (sent, missing), work = ideas_of(event), work_of(event)
-    for team in sent:
-        team.missing = work.missing_from(team)
+    everyone, work, show = what_teams_sent(event), work_of(event), request.GET.get("show", "")
+    complete = [team for team in everyone if not team.missing]
+    lists = {"": ("All", everyone), "missing": ("Something is missing", [team for team in everyone if team.missing]), "complete": ("Complete", complete)}
+    if show not in lists:
+        show = ""
     return render(request, "teams/ideas.html", {
-        "event": event, "can": Rights(request.user, event), "sent": sent, "missing": missing, "teams": len(sent) + len(missing),
+        "event": event, "can": Rights(request.user, event), "teams": lists[show][1], "total": len(everyone), "complete": len(complete), "show": show,
+        "lists": [(key, words, len(some)) for key, (words, some) in lists.items() if key in ("", show) or 0 < len(some) < len(everyone)],
         "until": work.until, "rules": rules_of(event), "work": work,
     })

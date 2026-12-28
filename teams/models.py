@@ -183,6 +183,13 @@ class TeamQuerySet(models.QuerySet):
     def with_an_idea(self):
         return self.exclude(project_title="", **dict.fromkeys(LINKS, ""))
 
+    def with_everything(self, needed):
+        """The ones of them that have filled in all these boxes too: teams.selectors.Work.needed."""
+        found = self.with_an_idea()
+        for name in needed:
+            found = found.exclude(**{name: ""})
+        return found
+
 
 @pghistory.track(meta={"db_table": "hackathon_teamevent"})
 class Team(models.Model):

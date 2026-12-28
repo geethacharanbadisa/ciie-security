@@ -162,10 +162,12 @@ def find_problem(problems, text) -> Problem | None:
             or next((problem for problem in problems if problem.title.endswith("…") and words.startswith(plain(problem.title))), None))
 
 
-def ideas_of(event) -> tuple[list[Team], list[Team]]:
-    """The teams that have sent in their idea, and those that haven't, each with its people."""
-    teams = teams_with_people(event)
-    return [team for team in teams if team.has_idea], [team for team in teams if not team.has_idea]
+def what_teams_sent(event) -> list[Team]:
+    """Every team with its people. Each has .missing: what it still has to send in, or "" once everything is there."""
+    work, teams = work_of(event), teams_with_people(event)
+    for team in teams:
+        team.missing = work.missing_from(team, "the") if team.has_idea else f"the {event.idea_word}"
+    return teams
 
 
 def problems_are_out(event) -> bool:
@@ -216,12 +218,17 @@ class Work:
         words = {"link": f"{whose} slides", "code_link": f"{whose} code", "video_link": "a short video"}
         return get_text_list([words[name] for name in links], "and")
 
+    @property
+    def needed(self) -> list[str]:
+        """What belongs to the idea of a team, as its fields are called: the category and the links that are asked. Slides can stay away."""
+        return ["category"] * self.has_categories + [name for name in self.links if name != "link"]
+
     def missing_from(self, team, whose="your") -> str:
-        """What a team that sent in its project still has to give, like: the links to your code and a short video. Slides can stay away."""
+        """What a team that sent in its project still has to give, like: the links to your code and a short video."""
         if not team.has_idea:
             return ""
-        links = [name for name in self.links if name != "link" and not getattr(team, name)]
-        missing = [f"{whose} category"] if self.has_categories and not team.category else []
+        left = [name for name in self.needed if not getattr(team, name)]
+        links, missing = [name for name in left if name in LINKS], [f"{whose} category"] if "category" in left else []
         if links:
             missing.append(f"the link{'s' if len(links) > 1 else ''} to {self._in_words(links, whose)}")
         return " and ".join(missing)

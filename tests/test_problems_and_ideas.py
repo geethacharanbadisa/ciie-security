@@ -14,6 +14,7 @@ from teams.models import Problem, Team
 from teams.selectors import problems_of, rules_of
 from teams.services import TeamError, join, set_rules
 from tests.marking import give, make_round
+from tests.reading import words
 
 
 @pytest.fixture
@@ -170,9 +171,11 @@ def test_a_team_sends_in_its_idea(ideathon, organiser, team_of, place_of, page_o
     team.refresh_from_db()
     assert team.idea_by == ravi.person and team.link == ""
 
-    page = page_of(organiser, "event_ideas", slug)
-    assert "1 of 2 teams have sent theirs in" in page and "last changed by Ravi Kumar" in page
-    assert "Still missing" in page and page.index("Bins that call") < page.index("Still missing") < page.index("Comets")
+    page = words(page_of(organiser, "event_ideas", slug))
+    assert "1 of 2 teams have sent theirs in All 2 Something is missing 1 Complete 1" in page and "Last changed by Ravi Kumar" in page
+    assert "Comets Nothing yet" in page and "Rockets Bins that call Idea Bins that call" in page  # with a few teams, everything is open to read
+    page = words(page_of(organiser, "event_ideas", slug, query="?show=missing"))
+    assert "Comets Nothing yet" in page and "Bins that call" not in page
 
 
 def test_nothing_changes_after_the_last_moment(ideathon, organiser, team_of, page_of):
@@ -226,7 +229,9 @@ def test_a_hackathon_takes_projects_from_its_start_on(hackathon, organiser, team
     page = page_of(asha.person, "own_idea", slug, send=project)
     assert "What you work on" in page and "Bins that call" in page and "Change your project" in page
     assert "Still missing: the link to a short video" in page
-    assert "Still missing: the link to a short video" in page_of(organiser, "event_ideas", slug)
+    assert "Rockets Bins that call Not complete" in (page := words(page_of(organiser, "event_ideas", slug)))
+    assert "0 of 1 teams have sent everything in" in page and "Still missing: the link to a short video" in page
+    assert "0 of 1 team have sent in everything." in words(page_of(organiser, "event_home", slug))
     page = page_of(asha.person, "own_idea", slug, send={**project, "video_link": "https://example.com/video"})
     assert "Still missing" not in page and 'href="https://example.com/video"' in page  # slides are welcome, but nobody is asked for them again
     team.refresh_from_db()
@@ -242,7 +247,7 @@ def test_a_hackathon_can_ask_for_projects_before_its_start(hackathon, team_of, p
 
 def test_every_event_says_which_links_it_wants(ideathon, organiser, team_of, judge_at, page_of):
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
-    slug, idea = ideathon.slug, {"project_title": "Bins that call", "code_link": "https://example.com/code", "video_link": "https://example.com/video"}
+    slug, idea = ideathon.slug, {"project_title": "Bins that call", "code_link": "example.com/code", "video_link": "https://example.com/video"}
     form = {"smallest": 1, "largest": 3, "people_make_teams": "on", "people_can_ask": "on", "problems_from": "", "ideas_until": ""}
     page = page_of(asha.person, "own_idea", slug)
     assert "Link to your slides" in page and "Link to your code" not in page and "Link to a short video" not in page

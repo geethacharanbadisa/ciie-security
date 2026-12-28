@@ -122,7 +122,7 @@ def test_a_team_hears_that_its_category_is_missing(ideathon, team_of, page_of, o
     sort_into(categories_of(ideathon)["Health"], "")
     page = words(page_of(place.person, "own_team", ideathon.slug))
     assert "Still missing: your category" in page and "Add it" in page
-    assert "Still missing: your category" in words(page_of(organiser, "event_ideas", ideathon.slug))
+    assert "Still missing: the category" in words(page_of(organiser, "event_ideas", ideathon.slug))
     set_rules(ideathon, asks_for_code=True)
     team.refresh_from_db()
     assert work_of(ideathon).missing_from(team, "the") == "the category and the link to the code"

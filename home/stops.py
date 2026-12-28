@@ -174,9 +174,9 @@ def _ideas(event, rights) -> Stop | None:
     if not event.has("ideas"):
         return None
     one, title = event.idea_word, f"{event.idea_word.capitalize()}s"
-    teams, sent = event.teams.count(), event.teams.with_an_idea().count()
-    says = f"{sent} of {counted(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
-    work = work_of(event)
+    teams, work = event.teams.count(), work_of(event)
+    sent, what = event.teams.with_everything(work.needed).count(), "everything" if work.needed else f"their {one}"
+    says = f"{sent} of {counted(teams, 'team')} have sent in {what}." if teams else f"Teams send in their {one} here."
     if work.ideas_from:
         says = f"Teams send in their {one} from {moment(work.ideas_from)} until {moment(work.until)}."
     elif not work.closed and not event.is_over:
