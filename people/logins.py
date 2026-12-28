@@ -14,10 +14,10 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateformat import format as date_format
 
 from mailer.letters import Button, Facts, send_letter
 from mailer.models import OutboxEmail
+from ops.moments import WITH_THE_YEAR, in_words
 
 from .models import Person
 from .navigation import with_next
@@ -65,7 +65,7 @@ def login_states(people) -> dict[int, LoginState]:
         elif not p.email:
             state = LoginState("no_email", "No email", count, at)
         elif status == OutboxEmail.Status.SENT:
-            state = LoginState("sent", f"Sent {date_format(timezone.localtime(at), 'j M')}", count, at)
+            state = LoginState("sent", f"Sent {in_words(at, 'j M')}", count, at)
         elif status in (OutboxEmail.Status.QUEUED, OutboxEmail.Status.SENDING):
             state = LoginState("queued", "Waiting to send", count, at)
         elif status == OutboxEmail.Status.FAILED:
@@ -105,17 +105,13 @@ def way_in(person: Person) -> WayIn:
 def _with_a_temporary_one(person, send) -> WayIn:
     ends, email = person.temp_password_expires_at, login_states([person])[person.pk]
     if ends and ends < timezone.now():
-        return WayIn(False, f"Their temporary password ran out on {_day(ends)}.", send)
-    says = f"They have a temporary password{f' until {_day(ends)}' if ends else ''}."
+        return WayIn(False, f"Their temporary password ran out on {in_words(ends)}.", send)
+    says = f"They have a temporary password{f' until {in_words(ends)}' if ends else ''}."
     if email.code == "failed":
         return WayIn(False, f"{says} The email with it didn't go out.", send)
     if email.code == "queued":
         return WayIn(True, f"{says} The email with it still waits to go out.")
-    return WayIn(True, f"{says} The last email with one went out on {_day(email.last_at)}." if email.code == "sent" else says, send)
-
-
-def _day(at) -> str:
-    return date_format(timezone.localtime(at), "j M, g:i A")
+    return WayIn(True, f"{says} The last email with one went out on {in_words(email.last_at)}." if email.code == "sent" else says, send)
 
 
 def _home(event, role) -> str:
@@ -154,7 +150,7 @@ def send_login_details(person: Person, *, event=None, role="student") -> bool:
         expires_at = timezone.now() + timedelta(days=TEMP_PASSWORD_DAYS)
         password = issue_temp_password(person, expires_at)
         login_id = [("Login ID", person.login_id)] if person.login_id else []
-        until = date_format(timezone.localtime(expires_at), "j M Y, g:i A")
+        until = in_words(expires_at, WITH_THE_YEAR)
         return send_letter(
             person, f"{event.title}: your login details" if event else "Your login details",
             f"Here are your login details for the {settings.CLUB_NAME} portal{f', for {event.title}' if event else ''}.",

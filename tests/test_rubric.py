@@ -1,8 +1,10 @@
 # ruff: noqa: F811  (fixtures imported from test_hackathon)
+from datetime import datetime
 from decimal import Decimal
 
 from django.contrib.messages import get_messages
 from django.urls import reverse
+from django.utils import timezone
 
 from access.services import give_job
 from home.exports import build_export
@@ -10,7 +12,7 @@ from judging import rubric
 from judging.forms import MarksForm
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
-from tests.marking import give_room, typed_marks
+from tests.marking import give_room, make_round, typed_marks
 from tests.test_hackathon import hack, setup  # noqa: F401
 
 
@@ -49,6 +51,14 @@ def test_rubric_builder_warns_when_criteria_do_not_add_up_and_saves_descriptors(
     r3.refresh_from_db()
     assert r3.comment_prompts == ["One strength", "One test"]
     assert rubric.total_problem(r3)
+
+
+def test_the_list_of_rounds_goes_by_the_clock_in_india(client, hack, admin_user):
+    at = lambda hour: datetime(2027, 1, 30, hour, tzinfo=timezone.get_default_timezone())
+    make_round(hack, "Afternoon", opens_at=at(15), closes_at=at(17))
+    client.force_login(admin_user)
+    page = client.get(reverse("hackathon_manage_rounds", args=[hack.slug])).content.decode()
+    assert "Sat 30 Jan, 3:00 PM" in page and "Sat 30 Jan, 5:00 PM" in page
 
 
 def test_default_bands_and_band_labels(hack):

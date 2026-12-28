@@ -13,7 +13,6 @@ from django.apps import apps
 from django.db import models
 from django.db.models import Max, Min, OuterRef, Q, Subquery
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.functional import cached_property
 from django.utils.text import Truncator, capfirst
 from pghistory.models import Context
@@ -22,6 +21,7 @@ from access.models import EventJob
 from access.parts import PARTS
 from events.blocks import BLOCKS
 from events.models import Event
+from ops.moments import WITH_THE_YEAR, in_words
 from people.models import Person
 
 ON_A_PAGE = 30
@@ -337,5 +337,5 @@ def _said(f, value) -> str:
     elif f.choices:
         value = dict(f.flatchoices).get(value, value)
     elif isinstance(value, datetime):
-        value = date_format(timezone.localtime(value), "D j M Y, g:i A")
+        value = in_words(value, WITH_THE_YEAR)
     return Truncator(str(value)).chars(200)

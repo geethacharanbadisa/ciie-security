@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from ops.moments import in_words
+
 
 class SqlRun(models.Model):
     """One run of the SQL console: kept as a log of who ran what."""
@@ -25,4 +27,4 @@ class SqlRun(models.Model):
         verbose_name_plural = "SQL console"
 
     def __str__(self):
-        return f"{self.get_mode_display()} by {self.user} at {self.created_at:%d %b %H:%M}"
+        return f"{self.get_mode_display()} by {self.user} at {in_words(self.created_at)}"

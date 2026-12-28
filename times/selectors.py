@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from judging.rubric import eligible_team_ids, eligible_teams, sheets_of
 from judging.selectors import chosen_round
+from ops.moments import CLOCK, DAY_AND_TIME, in_words
 from teams.models import team_number_order
 from teams.selectors import membership_of
 
@@ -147,8 +147,8 @@ def _two_at_once(who, times) -> list[str]:
 
 def _at(moment, near=None) -> str:
     """"Sun 10 Jan, 10:20 AM", or only the time when near is on the same day."""
-    local = timezone.localtime(moment)
-    return date_format(local, "g:i A" if near and timezone.localtime(near).date() == local.date() else "D j M, g:i A")
+    is_same_day = near and timezone.localdate(near) == timezone.localdate(moment)
+    return in_words(moment, CLOCK if is_same_day else DAY_AND_TIME)
 
 
 # --- One team -------------------------------------------------------------------------------------

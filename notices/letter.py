@@ -10,12 +10,12 @@ from datetime import datetime
 from zlib import crc32
 
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.text import get_text_list
 
 from events.models import Event
 from mailer.letters import Words, as_it_arrives, send_letters
 from mailer.models import OutboxEmail
+from ops.moments import in_words
 from people.models import Person
 from registrations.models import Registration
 from teams.models import team_number_order
@@ -126,11 +126,7 @@ def in_short(*what) -> str:
 
 
 def day(moment) -> str:
-    return date_format(timezone.localtime(moment), "l j F")
-
-
-def day_and_time(moment) -> str:
-    return date_format(timezone.localtime(moment), "D j M, g:i A")
+    return in_words(moment, "l j F")
 
 
 def at(on, hour) -> datetime:

@@ -8,7 +8,6 @@ from math import ceil
 from django.db.models import Min
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
@@ -17,6 +16,7 @@ from events.selectors import everyone_to_tell
 from judging.rubric import sheets_of
 from mailer.letters import Button, Facts
 from mailer.selectors import for_many_a_day
+from ops.moments import CLOCK, in_words
 from people.models import Person
 from registrations.answers import unanswered
 from registrations.models import Registration
@@ -25,7 +25,7 @@ from registrations.selectors import everyone_at, why_they_stay
 from teams.selectors import fetch_people, locked_reason, mentored_teams, not_in_a_team, rules_of, teams_with_people, who_speaks_for, work_of
 from times.selectors import next_time, round_to_plan, times_in, times_of_each
 
-from .letter import Addressee, Letter, at, count, day, day_and_time, in_short, named, today
+from .letter import Addressee, Letter, at, count, day, in_short, named, today
 
 Job = EventJob.Job
 EVENING = time(17)  # when a reminder goes out by itself
@@ -195,7 +195,7 @@ class Ideas(Letter):
 
     def parts(self, to):
         return [f"{to.about.name} still has to {' and '.join(self.left_for(to.about))} for {self.event.title}.",
-                f"You can do it until {day_and_time(self.work.until)}.", *own_page(to.place), "You get this for your whole team. Please tell the others."]
+                f"You can do it until {in_words(self.work.until)}.", *own_page(to.place), "You get this for your whole team. Please tell the others."]
 
     def no_use_after(self, to):
         return self.work.until
@@ -226,11 +226,11 @@ class Times(Letter):
         return f"{count(n, "person hasn't", "people haven't")} heard when their team is on, or that it is on at another time."
 
     def subject(self, to):
-        return f"Your team is on at {date_format(timezone.localtime(to.about.starts_at), 'g:i A')}: {self.event.title}"
+        return f"Your team is on at {in_words(to.about.starts_at, CLOCK)}: {self.event.title}"
 
     def parts(self, to):
         own, to.place.event = to.about, self.event
-        facts = [("Team", own.team.name), ("When", f"{day_and_time(own.starts_at)}, for {count(own.minutes, 'minute', 'minutes')}"),
+        facts = [("Team", own.team.name), ("When", f"{in_words(own.starts_at)}, for {count(own.minutes, 'minute', 'minutes')}"),
                  ("Where", own.where or self.event.venue)]
         return [f"This is when your team is on{f' in {own.round}' if own.round else ''} at {self.event.title}.",
                 Facts([(label, value) for label, value in facts if value]), *own_page(to.place), "If the time changes, you see it there."]
@@ -281,9 +281,9 @@ class DayBefore(Letter):
             return [("Still to do", "Start a team, or ask someone who leads one to add you")] if self.teams_are_open else []
         team, facts = place.team, about_the_team(place)
         if own := next_time(self.times[team.pk]):
-            facts.append(("Your team is on", f"{day_and_time(own.starts_at)}{f', {own.where}' if own.where else ''}"))
+            facts.append(("Your team is on", f"{in_words(own.starts_at)}{f', {own.where}' if own.where else ''}"))
         if left := self.ideas.left_for(team):
-            facts.append(("Still to do", f"{capfirst(' and '.join(left))}, until {day_and_time(self.ideas.work.until)}"))
+            facts.append(("Still to do", f"{capfirst(' and '.join(left))}, until {in_words(self.ideas.work.until)}"))
         return facts
 
     def parts(self, to):

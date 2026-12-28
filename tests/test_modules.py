@@ -2,6 +2,7 @@
 another one that nobody thought of. Only pages and commands may use them all, because they put things together."""
 
 import ast
+import re
 
 from tests.source import source_files
 
@@ -58,3 +59,9 @@ def test_no_import_of_our_own_is_hidden_inside_a_function():
     hidden = [f"{path}: {taken}" for path, code in source_files().items() if not path.endswith("apps.py")
               for taken, inside in imports(code) if inside and (taken.startswith(".") or taken.partition(".")[0] in ORDER)]
     assert hidden == []
+
+
+def test_only_one_place_writes_a_time_in_words():
+    """The database keeps times by the clock of Greenwich, and whoever writes one out by hand forgets that: ops/moments.py doesn't."""
+    by_hand = re.compile(r"_at\.strftime|_at:%|date_format\(timezone")
+    assert [path for path, code in source_files().items() if by_hand.search(code) and path != "ops/moments.py"] == []

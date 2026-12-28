@@ -3,6 +3,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from .moments import WITH_THE_YEAR, in_words
+
 
 @pghistory.track()
 class SiteSettings(models.Model):
@@ -91,4 +93,4 @@ class BackupRun(models.Model):
 
     def __str__(self):
         state = {True: "ok", False: "failed", None: "running"}[self.ok]
-        return f"Backup {self.started_at:%Y-%m-%d %H:%M} ({state})"
+        return f"Backup {in_words(self.started_at, WITH_THE_YEAR)} ({state})"

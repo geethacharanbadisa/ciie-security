@@ -4,9 +4,9 @@ from datetime import datetime
 
 from django import forms
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from events.fields import MomentInput
+from ops.moments import CLOCK, DAY_AND_TIME, in_words
 
 from .models import TeamTime
 
@@ -92,9 +92,9 @@ class TimeForm(forms.ModelForm):
 
 def _to_pick_from(times) -> list[tuple[str, str]]:
     """[(its number, "10:20 AM, Bright Minds")]. When they aren't all on the same day, the day is there too."""
-    several_days = len({timezone.localtime(time.starts_at).date() for time in times}) > 1
-    as_words = "D j M, g:i A" if several_days else "g:i A"
-    return [(str(time.pk), f"{date_format(timezone.localtime(time.starts_at), as_words)}, {time.team.name}") for time in times]
+    several_days = len({timezone.localdate(time.starts_at) for time in times}) > 1
+    form = DAY_AND_TIME if several_days else CLOCK
+    return [(str(time.pk), f"{in_words(time.starts_at, form)}, {time.team.name}") for time in times]
 
 
 class MoveForm(forms.Form):

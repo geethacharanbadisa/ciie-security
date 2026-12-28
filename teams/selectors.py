@@ -9,9 +9,9 @@ from datetime import datetime
 from django.db.models import Count, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from events.models import Event
+from ops.moments import in_words
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
@@ -123,10 +123,6 @@ def teams_to_mentor(job, *also) -> list[Team]:
 # --- What teams work on -------------------------------------------------------------------------
 
 
-def _day_and_time(moment) -> str:
-    return date_format(timezone.localtime(moment), "D j M, g:i A")
-
-
 def problems_of(event) -> list[Problem]:
     """The list of an event, each with how many teams have picked it (.picked)."""
     return list(event.problems.annotate(picked=Count("teams")).prefetch_related("teams").order_by("position", "pk"))
@@ -169,7 +165,7 @@ def ideas_closed(event) -> str:
     if event.status == Event.Status.CANCELLED:
         return "This event was cancelled."
     ends = last_moment(event)
-    return "" if timezone.now() <= ends else f"The last moment for this was {_day_and_time(ends)}. Ask the organisers if something has to change."
+    return "" if timezone.now() <= ends else f"The last moment for this was {in_words(ends)}. Ask the organisers if something has to change."
 
 
 @dataclass

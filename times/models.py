@@ -7,6 +7,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from ops.moments import in_words
+
 
 @pghistory.track()
 class TeamTime(models.Model):
@@ -31,7 +33,7 @@ class TeamTime(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.team}, {timezone.localtime(self.starts_at):%d %b %I:%M %p}"
+        return f"{self.team}, {in_words(self.starts_at)}"
 
     @property
     def ends_at(self):

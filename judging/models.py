@@ -14,6 +14,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from ops.moments import in_words
 from teams.models import Team
 
 STAR_SCALE = 5  # faculty rate each criterion from 1 to 5 stars
@@ -251,7 +252,7 @@ class MarkChange(models.Model):
         verbose_name = "mark change"
 
     def __str__(self):
-        return f"{self.get_kind_display()} by {self.changed_by} on {self.changed_at:%d %b %Y}"
+        return f"{self.get_kind_display()} by {self.changed_by} on {in_words(self.changed_at, 'j M Y')}"
 
 
 DEFAULT_BANDS = [{"name": "Strong", "min": 85}, {"name": "Adequate", "min": 60}, {"name": "Weak", "min": 30}, {"name": "Missing", "min": 0}]

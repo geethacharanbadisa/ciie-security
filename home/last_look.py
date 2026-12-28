@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from events.models import Event
+from ops.moments import WITH_THE_YEAR, in_words
 from teams.selectors import rules_of
 
 
@@ -34,15 +34,11 @@ def _who_can_come(event) -> list[str]:
     what, meaning = event.in_words(event.entry)
     lines = [what]
     if event.entry == Event.Entry.SIGN_UP:
-        opens = _day_and_time(event.registration_opens_at) if event.registration_opens_at else "right away"
-        closes = _day_and_time(event.registration_closes_at) if event.registration_closes_at else "when the event is over"
+        opens = in_words(event.registration_opens_at, WITH_THE_YEAR) if event.registration_opens_at else "right away"
+        closes = in_words(event.registration_closes_at, WITH_THE_YEAR) if event.registration_closes_at else "when the event is over"
         lines += [f"Sign-up opens: {opens}", f"Sign-up closes: {closes}"]
     elif event.is_walk_in:
         lines.append(meaning)
     if event.has("teams"):
         lines.append(f"In teams of {rules_of(event).size}")
     return lines
-
-
-def _day_and_time(moment) -> str:
-    return date_format(timezone.localtime(moment), "D j M Y, g:i A")

@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from ops.models import SiteSettings
+from ops.moments import CLOCK, WITH_THE_YEAR, in_words
 
 from .blocks import BLOCKS
 
@@ -206,9 +207,8 @@ class Event(models.Model):
     @property
     def when(self) -> str:
         """"Sat 2 Jan 2027, 5:00 PM to 7:00 PM". Another day at the end is named too."""
-        starts, ends = timezone.localtime(self.starts_at), timezone.localtime(self.ends_at)
-        end = date_format(ends, "g:i A" if ends.date() == starts.date() else "D j M Y, g:i A")
-        return f"{date_format(starts, 'D j M Y, g:i A')} to {end}"
+        is_one_day = timezone.localdate(self.starts_at) == timezone.localdate(self.ends_at)
+        return f"{in_words(self.starts_at, WITH_THE_YEAR)} to {in_words(self.ends_at, CLOCK if is_one_day else WITH_THE_YEAR)}"
 
     @property
     def days(self) -> str:
@@ -274,8 +274,7 @@ class Event(models.Model):
         if not (site or SiteSettings.load()).registration_open:
             return False, "Registration is paused for the moment. Please try again later."
         if self.registration_opens_at and now < self.registration_opens_at:
-            local = timezone.localtime(self.registration_opens_at)
-            return False, f"Registration opens {local:%d %b, %I:%M %p}."
+            return False, f"Registration opens {in_words(self.registration_opens_at)}."
         if now > self.registration_closes:
             return False, "Registration has closed."
         if self.is_full:

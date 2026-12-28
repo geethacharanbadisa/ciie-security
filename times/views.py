@@ -10,7 +10,6 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -19,6 +18,7 @@ from access.rules import Rights
 from access.selectors import event_for, volunteer_rooms
 from events.models import Event
 from judging.allocation import without_a_judge
+from ops.moments import CLOCK, in_words
 from teams.selectors import fetch_people
 
 from . import services
@@ -95,7 +95,7 @@ def _say_how_it_went(request, given, places) -> None:
 
 
 def _clock(moment) -> str:
-    return date_format(timezone.localtime(moment), "g:i A")
+    return in_words(moment, CLOCK)
 
 
 @login_required

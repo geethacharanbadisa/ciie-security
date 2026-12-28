@@ -40,6 +40,7 @@ from judging.forms import BaseCriterionFormSet
 from judging.models import Assignment, Criterion, Round
 from judging.rooms import save_team, why_not_move
 from judging.selectors import events_to_copy_from
+from ops.moments import in_words
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
@@ -805,7 +806,7 @@ def rounds(request, slug):
         return redirect("event_rounds", slug)
     can_edit = can(request.user, "edit_rounds", event)
     rows = [
-        ([r.name, r.opens_at and r.opens_at.strftime("%d %b, %H:%M") or "—", r.closes_at and r.closes_at.strftime("%d %b, %H:%M") or "—",
+        ([r.name, in_words(r.opens_at) if r.opens_at else "—", in_words(r.closes_at) if r.closes_at else "—",
           r.state, ", ".join(f"{c.label} /{c.max_marks.normalize():f}" for c in r.criteria.all()) or "no rubric yet"],
          _url(event, "round_edit", r.pk) if can_edit else None)
         for r in Round.objects.filter(event=event).prefetch_related("criteria")

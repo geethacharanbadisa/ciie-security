@@ -6,11 +6,11 @@ All of them go through the queue of the mailer app, so the limits of a day and a
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from events.notify import when_and_where
 from mailer.letters import Button, Facts, Words, send_letter, send_letters
 from mailer.models import OutboxEmail
+from ops.moments import CLOCK, in_words
 from people.models import is_kl_email
 from people.navigation import with_next
 from people.services import has_own_password
@@ -23,8 +23,7 @@ from .selectors import why_they_stay
 
 def times_of_round(round_) -> str:
     opens, closes = round_.opens_at, round_.closes_at
-    until = f" to {date_format(timezone.localtime(closes), 'g:i A')}" if closes else ""
-    return date_format(timezone.localtime(opens), "D j M, g:i A") + until
+    return in_words(opens) + (f" to {in_words(closes, CLOCK)}" if closes else "")
 
 
 def about_the_team(registration) -> list[tuple[str, str]]:

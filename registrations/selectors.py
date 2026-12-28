@@ -3,9 +3,9 @@
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from events.models import Event
+from ops.moments import in_words
 from results.models import Result
 from results.selectors import prizes
 from teams.selectors import locked_reason
@@ -35,7 +35,7 @@ def everyone_at(event):
 
 def how_they_came(place) -> str:
     """How someone got their place at an event, and when."""
-    by, on = place.created_by, date_format(timezone.localtime(place.created_at), "j M Y")
+    by, on = place.created_by, in_words(place.created_at, "j M Y")
     if place.source in (Source.WALK_IN, Source.MANUAL):
         return f"Came in at the door on {on}."
     if place.source == Source.IMPORT:

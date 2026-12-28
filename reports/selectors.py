@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.text import get_text_list
 
 from access.selectors import events_where
@@ -17,6 +16,7 @@ from attendance.models import Presence
 from attendance.selectors import came_when, first_presences
 from events.selectors import places
 from feedback.selectors import how_it_was
+from ops.moments import CLOCK, in_words
 from registrations.models import Registration
 from results.models import Result
 from results.selectors import prizes
@@ -107,9 +107,9 @@ def academic_year(event) -> str:
 
 
 def _time(event) -> str:
-    starts, ends = timezone.localtime(event.starts_at), timezone.localtime(event.ends_at)
-    first, last = date_format(starts, "g:i A"), date_format(ends, "g:i A")
-    return f"{first} to {last}" if starts.date() == ends.date() else f"{first} on the first day to {last} on the last"
+    first, last = in_words(event.starts_at, CLOCK), in_words(event.ends_at, CLOCK)
+    is_one_day = timezone.localdate(event.starts_at) == timezone.localdate(event.ends_at)
+    return f"{first} to {last}" if is_one_day else f"{first} on the first day to {last} on the last"
 
 
 def _with_id(name, number) -> str:

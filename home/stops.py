@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count
 from django.urls import reverse
-from django.utils import timezone
-from django.utils.formats import date_format
 from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
@@ -23,6 +21,7 @@ from judging.rubric import eligible_teams, sheets_of
 from judging.selectors import waiting_to_go_on
 from mailer.models import OutboxEmail
 from notices.selectors import to_send
+from ops.moments import in_words
 from registrations.answers import unanswered
 from reports.selectors import missing, report_of
 from results.selectors import prizes
@@ -366,7 +365,7 @@ def _report(event, rights) -> Stop | None:
     report = report_of(event)
     stop = Stop("Report", "file-text", "", _to("event_report", event), "Open the report")
     if report.handed_in_at:
-        stop.says = f"Handed in on {date_format(timezone.localtime(report.handed_in_at), 'j M')}."
+        stop.says = f"Handed in on {in_words(report.handed_in_at, 'j M')}."
     elif not event.is_over:
         stop.says = "The website fills in most of it. You write the rest after the event."
     else:

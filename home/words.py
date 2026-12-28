@@ -3,7 +3,8 @@
 from datetime import timedelta
 
 from django.utils import timezone
-from django.utils.formats import date_format
+
+from ops.moments import CLOCK, in_words
 
 SOON = timedelta(hours=2)
 
@@ -15,6 +16,6 @@ def is_on(event) -> bool:
 
 def moment(at) -> str:
     """"today, 5:30 PM", or with the date when it is another day."""
-    local, today = timezone.localtime(at), timezone.localdate()
-    day = {today: "today", today + timedelta(days=1): "tomorrow"}.get(local.date()) or date_format(local, "D j M")
-    return f"{day}, {date_format(local, 'g:i A')}"
+    today = timezone.localdate()
+    day = {today: "today", today + timedelta(days=1): "tomorrow"}.get(timezone.localdate(at)) or in_words(at, "D j M")
+    return f"{day}, {in_words(at, CLOCK)}"

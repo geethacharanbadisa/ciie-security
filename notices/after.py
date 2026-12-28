@@ -15,11 +15,12 @@ from feedback.selectors import closes_at
 from judging.rubric import sheets_of
 from mailer.letters import Button
 from mailer.models import OutboxEmail
+from ops.moments import in_words
 from registrations.notify import way_in
 from registrations.selectors import everyone_at
 from results.selectors import prizes
 
-from .letter import Addressee, Letter, at, count, day, day_and_time, in_short, named, today
+from .letter import Addressee, Letter, at, count, day, in_short, named, today
 
 MORNING = time(10)  # when people are asked how it was
 LONG_AFTER = timedelta(days=30)  # until then it still makes sense to tell the winners
@@ -53,7 +54,7 @@ class Marks(Letter):
 
     def parts(self, to):
         lines = [f"In {round_.name} of {self.event.title} you still have {count(len(teams), 'team', 'teams')} to mark: {named(teams)}."
-                 f"{f' It is open until {day_and_time(round_.closes_at)}.' if round_.closes_at else ''}" for round_, teams in to.about.items()]
+                 f"{f' It is open until {in_words(round_.closes_at)}.' if round_.closes_at else ''}" for round_, teams in to.about.items()]
         return [*lines, Button("Give marks", way_in(to.person, reverse("judge_teams", args=[self.event.slug])))]
 
     def no_use_after(self, to):
