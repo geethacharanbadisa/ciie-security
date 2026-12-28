@@ -10,7 +10,9 @@ from django.utils.text import get_text_list
 from access.models import EventJob
 from access.selectors import events_where
 from events.models import Event
+from people.models import Person
 from teams.models import Team, team_number_order
+from teams.selectors import floor_name
 
 from . import rubric
 from .models import Assignment, Round, RoundOutcome
@@ -75,6 +77,15 @@ def floors_of_people(event) -> dict[int, set[tuple[str, str]]]:
 def many_change_floors(event) -> int:
     """How many judges and mentors have teams on more than one floor."""
     return sum(len(floors) > 1 for floors in floors_of_people(event).values())
+
+
+def who_changes_floors(event) -> dict[int, str]:
+    """{the number of a judge or a mentor with teams on more than one floor: a line that says so}"""
+    walking = {person: floors for person, floors in floors_of_people(event).items() if len(floors) > 1}
+    rooms = list(event.rooms.all()) if walking else []
+    lines = {person.pk: f"{person.display_name} has teams on {get_text_list([floor_name(floor, rooms) for floor in sorted(walking[person.pk])], 'and')}."
+             for person in Person.objects.filter(pk__in=walking)}
+    return dict(sorted(lines.items(), key=lambda line: line[1]))
 
 
 def round_to_mark(rounds: list[JudgedRound]) -> JudgedRound | None:
@@ -177,6 +188,17 @@ class Standing:
         """[(a line of the mark sheet, [what each judge gave for it, in the order of .sheets])]"""
         given = [{score.criterion_id: score.marks for score in sheet.scores.all()} for sheet in self.sheets]
         return [(line, [marks.get(line.pk) for marks in given]) for line in self.round.criteria.all()]
+
+    @property
+    def also(self) -> list[tuple[str, list[str]]]:
+        """[(what else a mark sheet can ask, [what each judge chose, in the order of .sheets])], where at least one of them did."""
+        asked = [
+            ("Red flags", [", ".join(sheet.red_flags or []) for sheet in self.sheets]),
+            ("The team's own score", ["" if sheet.self_score is None else f"{sheet.self_score.normalize():f}" for sheet in self.sheets]),
+            ("Recommended", [sheet.recommendation for sheet in self.sheets]),
+            ("Let them go on anyway", ["Yes" if sheet.advance_anyway else "" for sheet in self.sheets]),
+        ]
+        return [(name, chosen) for name, chosen in asked if any(chosen)]
 
 
 def standings(round_) -> list[Standing]:

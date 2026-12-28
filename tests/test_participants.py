@@ -119,16 +119,13 @@ def test_these_pages_are_only_for_the_people_of_this_event(ask, client, ideathon
     assert client.get(reverse("participants", args=[ideathon.slug])).status_code == 403
 
 
-def test_a_hackathon_keeps_its_own_pages(ask, client, make_event, organiser, place, ideathon):
+def test_a_hackathon_has_the_same_pages(ask, make_event, organiser, place):
     hack = make_event(kind="hackathon")
     give_job(hack, organiser, "organiser")
-    asha, ravi = place(hack, "Asha Rao"), place(ideathon, "Ravi Kumar")
-    assert ask("participants", hack).url == reverse("hackathon_manage_students", args=[hack.slug])
-    for name, args in (("participant_add", []), ("participant", [asha.pk])):
-        assert ask(name, hack, *args).status_code == 404
-    assert ask("hackathon_manage_students", ideathon).url == reverse("participants", args=[ideathon.slug])
-    assert ask("hackathon_manage_student_edit", ideathon, ravi.pk).status_code == 404
-    assert client.post(reverse("hackathon_manage_students_bulk", args=[ideathon.slug]), {"ids": ravi.pk, "do": "remove"}).status_code == 404
+    asha = place(hack, "Asha Rao", "Rockets")
+    page = main_words(ask("participants", hack))
+    assert "Asha Rao" in page and "Rockets" in page and "Rockets" in main_words(ask("participant", hack, asha.pk))
+    assert ask("participant_add", hack).status_code == 200
 
 
 # --- Adding someone ----------------------------------------------------------------------------------
@@ -304,7 +301,7 @@ def test_an_admin_can_remove_everyone(client, ideathon, admin_user, place):
     url = reverse("event_clear", args=[ideathon.slug])
     assert "Remove everyone and all teams" in main_words(client.get(url)) and "2 people" in main_words(client.get(url))
     page = client.post(url, {"confirm": "remove all"}, follow=True)
-    assert page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug]) and said(page) == ["Everyone was removed, and every team."]
+    assert page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug]) and said(page) == ["Removed 2 people and 1 team."]
     assert not ideathon.registrations.exists() and not ideathon.teams.exists() and Person.objects.filter(full_name="Dr. Sita").exists()
 
 

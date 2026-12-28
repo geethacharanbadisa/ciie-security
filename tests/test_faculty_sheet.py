@@ -23,7 +23,7 @@ def test_faculty_sheet_as_is_with_one_department_for_everyone(client, make_event
     cols = {f"col_{i}": t or "" for i, t in enumerate(targets)}
     client.post(url, {"action": "check", **cols, "const_key_0": "branch", "const_val_0": "MDIE"})
     done = client.post(url, {"action": "import", **cols}, follow=True).content.decode()
-    assert "3 faculty members added" in done  # added to this hackathon; the existing person is reused, not duplicated
+    assert "3 judges added" in done  # to this hackathon; the existing person is reused, not duplicated
     asha = Person.objects.get(employee_id="1001")
     assert (asha.full_name, asha.designation, asha.phone, asha.email, asha.branch, asha.kind) == (
         "Dr. Asha Rao", "PROFESSOR & HoD", "9000000001", "asha.rao@kluniversity.in", "MDIE", "faculty")

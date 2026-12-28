@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.text import get_text_list
 from django.views.decorators.cache import never_cache
 
 from access.rules import Rights, is_admin
@@ -15,6 +16,7 @@ from events.selectors import places
 from events.services import needs_a_yes
 from notices.selectors import newest_for
 from ops.confirm import typed_the_phrase
+from ops.words import counted
 from registrations.selectors import events_of
 from times.selectors import next_time_of
 
@@ -62,19 +64,17 @@ def clear(request, slug):
     event = event_for(request.user, slug)
     if not is_admin(request.user):
         raise PermissionDenied
-    back = reverse("hackathon_manage_students" if event.is_hackathon else "participants", args=[slug])
+    back = reverse("participants", args=[slug])
     if request.method == "POST" and typed_the_phrase(request):
-        messages.success(request, _what_went(event, remove_everyone(event)))
+        messages.success(request, _what_went(remove_everyone(event)))
         return redirect(back)
-    title = "Remove all students and teams" if event.is_hackathon else "Remove everyone and all teams" if event.has("teams") else "Remove everyone"
-    return render(request, "home/clear.html", {"event": event, "section": "students", "title": title, "back": back, "goes": what_goes(event)})
+    title = "Remove everyone and all teams" if event.has("teams") else "Remove everyone"
+    return render(request, "home/clear.html", {"event": event, "title": title, "back": back, "back_name": "People", "goes": what_goes(event)})
 
 
-def _what_went(event, gone) -> str:
-    if event.is_hackathon:
-        return (f"Removed {gone['people']} students, {gone['teams']} teams, {gone['marks']} marks and {gone['allocations']} judging allocations. "
-                "Faculty, rounds and the rubric were kept.")
-    return "Everyone was removed, and every team." if event.has("teams") else "Everyone was removed."
+def _what_went(gone) -> str:
+    went = [counted(gone[what], one, many) for what, one, many in (("people", "person", "people"), ("teams", "team", ""), ("marks", "mark", "")) if gone[what]]
+    return f"Removed {get_text_list(went, 'and')}." if went else "There was nobody to remove."
 
 
 @login_required

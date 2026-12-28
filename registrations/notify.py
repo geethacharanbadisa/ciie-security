@@ -36,7 +36,7 @@ def about_the_team(registration) -> list[tuple[str, str]]:
     members = [member.registration.person.display_name for member in team.members.all()]
     facts = [("Team", team.name), ("Members", ", ".join(members))]
     if team.project_title:
-        facts.append(("Problem statement" if event.is_hackathon else "Idea", team.project_title))
+        facts.append((event.idea_word.capitalize(), team.project_title))
     if team.room:
         facts.append(("Room", team.room.name))
         facts += [(round_.name, times_of_round(round_)) for round_ in event.rounds.exclude(opens_at=None)]

@@ -156,7 +156,7 @@ class IdeaForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         title = self.fields["project_title"]
-        title.label, title.required = "Name of your project" if self.instance.event.is_hackathon else "Name of your idea", True
+        title.label, title.required = f"Name of your {self.instance.event.idea_word}", True
 
     @property
     def idea(self) -> dict:
@@ -222,7 +222,7 @@ class TeamWorkForm(IdeaForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         event, title = self.instance.event, self.fields["project_title"]
-        title.label, title.required = "Name of the project" if event.is_hackathon else "Name of the idea", False
+        title.label, title.required = f"Name of the {event.idea_word}", False
         self.fields["project_description"].help_text = ""
         if event.has("problems"):
             self.fields["problem"].queryset, self.fields["problem"].empty_label = event.problems.all(), "None yet"

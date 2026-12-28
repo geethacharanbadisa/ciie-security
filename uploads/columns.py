@@ -131,9 +131,8 @@ def _of_jobs(event):
 
 
 def _of_marking(event):
-    judge = "Faculty (email, employee ID, login ID or name)" if event.is_hackathon else "Judge (email, employee ID or name)"
-    for key, label in (("round", "Round"), ("faculty", judge), ("team", "Team"), ("member", "Or a team member (email or KL ID)"),
-                       ("room", "Or a whole room")):
+    for key, label in (("round", "Round"), ("faculty", "Judge (email, employee ID or name)"), ("team", "Team"),
+                       ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):
         yield Target(key, label, key == "faculty", headings.MARKING[key])
 
 

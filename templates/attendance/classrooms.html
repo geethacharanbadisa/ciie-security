@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
 {% comment %}Attendance room by room, for admins. form: LinksForm. rows: [(how a classroom's list stands, its link)], see attendance/selectors.py.
 waiting: the requests that need an answer.{% endcomment %}
 {% block title %}Attendance · {{ event.title }}{% endblock %}
@@ -14,7 +13,6 @@ waiting: the requests that need an answer.{% endcomment %}
     <a class="btn btn-primary" href="{% url 'event_export' event.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance report (Excel)</a>
   </div>
 </header>
-{% hackathon_nav "attendance" %}
 
 {% if waiting %}
 <section class="panel mb-4" data-testid="pending-requests">

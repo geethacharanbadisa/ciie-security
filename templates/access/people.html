@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% load hackathon_nav letters %}
+{% load letters %}{% comment %}Who has which job at an event. lists: [(a job, who has it, whether whoever looks may give it, whether they may change something
+about it, and the group whose login details they may send to these people)]; total: how many they are; found: [(somebody who matches what was typed, [(a job, theirs if they have it, whether it can be
+changed)])]; asking: how many people ask to be a judge here; join_url: the link with which volunteers join by themselves.{% endcomment %}
 {% block title %}Who does what · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -9,21 +11,23 @@
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Who does what</h1>
-    <p>Organisers run the event. Volunteers mark who came{% if "judges" in event.blocks %} and never see marks{% endif %}.{% if "mentors" in event.blocks %} Mentors help their teams and never judge them.{% endif %}{% if event.is_hackathon %} The judges are on the <a href="{% url 'hackathon_manage_faculty' event.slug %}">Faculty</a> page.{% elif "judges" in event.blocks %} Judges are faculty members. They mark only the teams you give them.{% endif %}</p>
+    <p>Organisers run the event. Volunteers mark who came{% if "judges" in event.blocks %} and never see marks{% endif %}.{% if "mentors" in event.blocks %} Mentors help their teams and never judge them.{% endif %}{% if "judges" in event.blocks %} Judges are faculty members. They mark only the teams you give them.{% endif %}</p>
   </div>
-  {% if can.is_admin %}
-  <div class="tool-actions">
-    {% if "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=people">{% include "ui/icon.html" with name="download" %}Import from Excel</a>{% endif %}
-    {% if "teams" in event.blocks %}<a class="btn btn-quiet" href="{% url 'event_login_details' event.slug 'people' %}">{% include "ui/icon.html" with name="mail" %}Email login details</a>{% endif %}
-  </div>
-  {% endif %}
+  {% if can.is_admin and "excel" in event.blocks %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=people">Upload an Excel sheet</a></div>{% endif %}
 </header>
-{% hackathon_nav "people" %}
 {% letter_hint "jobs" %}
+
+{% if asking %}
+<section class="next-step is-quiet mb-4" data-testid="asking">
+  <div><h2 class="heading-6">{{ asking }} {{ asking|pluralize:"person asks,people ask" }} to be a judge here</h2></div>
+  <a class="btn btn-quiet btn-sm" href="{% url 'faculty_requests' %}">Answer them</a>
+</section>
+{% endif %}
+{% if total > 12 %}<nav class="link-row mb-4" aria-label="The jobs on this page">{% for job, rows, may_give, may_change, logins_of in lists %}{% if rows %}<a href="#{{ job.value }}s">{{ job.label }}s ({{ rows|length }})</a>{% endif %}{% endfor %}</nav>{% endif %}
 
 {% if gives %}
 <section class="form-card mb-4" aria-labelledby="give">
-  <h2 class="heading-5" id="give">Give someone a job</h2>
+  <h2 class="heading-5" id="give">Find someone, or give them a job</h2>
   <form method="get" role="search">
     <label class="form-label" for="q">Their KL ID, employee ID, email or name</label>
     <div class="box-and-button">
@@ -37,7 +41,7 @@
     <li class="reg-row" data-testid="found-person">
       <div class="person">{% include "access/_person.html" %}</div>
       <form method="post" action="{% url 'event_give_job' event.slug %}" class="person-actions">{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}">
-        {% for job, has_it in jobs %}{% if has_it %}<span class="tag">{{ job.label }} here</span>
+        {% for job, row, may_change in jobs %}{% if row %}<span class="tag">{{ job.label }} here</span>{% if may_change %}<a class="btn btn-quiet btn-sm" href="{% url 'event_job' event.slug row.pk %}">Change</a>{% endif %}
         {% else %}<button class="btn btn-quiet btn-sm" type="submit" name="job" value="{{ job.value }}">Make {{ job.label|lower }}</button>{% endif %}{% endfor %}
       </form>
     </li>
@@ -59,14 +63,14 @@
 </section>
 {% endif %}
 
-{% for job, rows, may_give, may_change, may_send_logins in lists %}
+{% for job, rows, may_give, may_change, logins_of in lists %}
 <section class="mb-5" aria-labelledby="{{ job.value }}s">
   <h2 class="heading-5 mb-3" id="{{ job.value }}s">{{ job.label }}s ({{ rows|length }})</h2>
-  {% if job.value == "mentor" and can.edit_teams %}<p class="text-secondary">Which teams someone mentors is chosen on each team's own page, under <a href="{% url 'event_teams' event.slug %}">Teams</a>.</p>
-  {% elif job.value == "judge" %}<div class="link-row mb-3">
-    {% if rows %}<a href="{% url 'event_judges' event.slug %}">Who marks which team</a>{% endif %}
-    {% if can.import and "excel" in event.blocks %}<a href="{% url 'upload_start' event.slug %}?kind=faculty">Upload an Excel sheet of judges</a>{% endif %}
-    {% if may_send_logins and rows %}<a href="{% url 'event_login_details' event.slug 'faculty' %}">Email the judges their login details</a>{% endif %}
+  {% if job.value == "judge" or rows and logins_of or rows and job.value == "mentor" and "rooms" in event.blocks %}<div class="link-row mb-3">
+    {% if job.value == "judge" and rows %}<a href="{% url 'event_judges' event.slug %}">Who marks which team</a>{% endif %}
+    {% if job.value == "judge" and can.import and "excel" in event.blocks %}<a href="{% url 'upload_start' event.slug %}?kind=faculty">Upload an Excel sheet of judges</a>{% endif %}
+    {% if job.value == "mentor" and rows and "rooms" in event.blocks %}<a href="{% url 'event_who_goes_where' event.slug %}">Give them teams</a>{% endif %}
+    {% if logins_of and rows %}<a href="{% url 'event_login_details' event.slug logins_of %}">Login details</a>{% endif %}
   </div>{% endif %}
   {% if rows %}
   <ul class="reg-list">
@@ -82,7 +86,7 @@
       {% if may_give %}
       <div class="person-actions">
         {% if row.may_send %}
-        <form method="post" action="{% if job.value == 'judge' %}{% url 'event_login_details' event.slug 'faculty' %}{% else %}{% url 'event_login_details' event.slug 'people' %}{% endif %}"{% if row.login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if row.login.done or row.login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
+        <form method="post" action="{% url 'event_login_details' event.slug logins_of %}"{% if row.login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if row.login.done or row.login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
         {% endif %}
         {% if may_change %}<a class="btn btn-quiet btn-sm" href="{% url 'event_job' event.slug row.pk %}">{% if job.value == "volunteer" and not can.is_admin %}Rooms{% else %}Change{% endif %}</a>{% endif %}
         <form method="post" action="{% url 'event_job_remove' event.slug row.pk %}" onsubmit="return confirm('Remove {{ person.display_name|escapejs }} as {{ job.label|lower }}?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Remove</button></form>

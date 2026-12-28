@@ -99,7 +99,7 @@ def test_columns_are_matched_and_the_default_is_number_named_from_the_name_colum
     page = step(client, url).content.decode()
     assert "All 9 rows look right" in page  # the 1,000 empty rows are ignored
     assert ("3 teams by Team No: 2 named from Name of the Team, 1 will be called Team &lt;number&gt;. "
-            "2 students have no team number and will be listed under Not in a team yet.") in page
+            "2 people have no team number and will be listed under Not in a team yet.") in page
     # Team 3's rows give different project titles: a warning, not an error.
     assert "The rows of team number 3 (rows 7, 8) give different project titles; the one in row 7 is used." in page
 
@@ -139,7 +139,7 @@ def test_form_by_team_name(client, hack, admin_user):
     client.force_login(admin_user)
     url = start(client, hack, sheet_file())
     page = step(client, url, mode="name").content.decode()
-    assert "2 teams by Name of the Team. 5 students have no team name" in page
+    assert "2 teams by Name of the Team. 5 people have no team name" in page
     step(client, url, "import")
     teams = {t.name: t for t in Team.objects.filter(event=hack)}
     assert set(teams) == {"Rockets", "Comets"}
@@ -226,8 +226,7 @@ def test_teams_tab_and_exports_show_number_and_category(client, hack, admin_user
     client.force_login(admin_user)
     step(client, start(client, hack, sheet_file()), "import")
     Team.objects.create(event=hack, name="Zeta", number="10")
-    page = client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()
-    assert "Campus" in page
+    page = client.get(reverse("event_teams", args=[hack.slug])).content.decode()
     assert page.index("Rockets") < page.index("Team 2") < page.index("Comets") < page.index("Zeta")  # 1, 2, 3, 10
     teams = rows_of(build_export(hack, "teams", admin_user)[1], "Teams")
     header = teams[0]

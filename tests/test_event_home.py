@@ -17,13 +17,12 @@ from feedback.services import say
 from home.cards import cards_for
 from home.stops import stops_of
 from home.words import moment
-from judging.allocation import give_teams
 from judging.models import Criterion, Round
 from judging.rubric import decide
 from judging.services import save_ratings
 from registrations.services import register
 from teams.models import Room, Team
-from tests.marking import make_round
+from tests.marking import give_teams, make_round
 from tests.ticking import tick_here
 
 pytestmark = pytest.mark.django_db
@@ -393,14 +392,11 @@ def test_an_admin_has_a_card_for_each_event_that_waits(run, client, organiser, a
     assert mine.note.startswith("An admin wants something changed first") and mine.now
 
 
-def test_the_menu_with_twelve_pages_is_only_at_hackathons(run, client, organiser):
-    hack, ideathon = run("hackathon"), run("ideathon")
+def test_every_page_leads_back_to_the_event(run, client, organiser):
     client.force_login(organiser)
-    teams = lambda event: client.get(reverse("event_teams", args=[event.slug]), follow=True).content.decode()  # noqa: E731
-    menu = 'aria-label="Hackathon sections"'
-    assert menu in teams(hack) and menu not in teams(ideathon)
-    for event in (hack, ideathon):
-        assert f'class="back-link" href="{reverse("event_home", args=[event.slug])}"' in teams(event)
+    for event in (run("hackathon"), run("ideathon")):
+        teams = client.get(reverse("event_teams", args=[event.slug])).content.decode()
+        assert f'class="back-link" href="{reverse("event_home", args=[event.slug])}"' in teams
 
 
 def test_rooms_only_where_there_are_rooms(run, client, organiser):
@@ -409,4 +405,4 @@ def test_rooms_only_where_there_are_rooms(run, client, organiser):
     for name in ("event_rooms", "hackathon_floors", "event_teams", "event_marks"):
         assert client.get(reverse(name, args=[session.slug])).status_code == 404, name
     Room.objects.create(event=hack, name="L501")
-    assert "L501" in client.get(reverse("hackathon_manage_rooms", args=[hack.slug])).content.decode()
+    assert "L501" in client.get(reverse("event_rooms", args=[hack.slug])).content.decode()

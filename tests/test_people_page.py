@@ -107,9 +107,8 @@ def test_it_lists_who_organises_and_who_volunteers(client, page, hack, admin_use
     assert "Vol Example" in html and "Rooms: L502, L503" in html
     away = html[:html.index("Vol Example")][html.index("Away Example"):]
     assert ">Off</span>" in away and "No rooms yet" in away
-    assert "Dr. Judge 1" not in html  # judges are on the Faculty page
-    overview = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    assert f'href="{page(event).url()}">Who does what</a>' in overview
+    assert html.count('data-testid="judge"') == 2 and "Dr. Judge 1" in html and "Teams: Team L502" in html
+    assert f'href="{page(event).url()}"' in client.get(reverse("event_home", args=[event.slug])).content.decode()
     for old in ("helpers/", "supervisors/", "volunteers/add/"):
         assert client.get(f"/manage/{event.slug}/hackathon/{old}")["Location"] == page(event).url()
 
@@ -150,7 +149,7 @@ def test_someone_new_gets_an_account_and_nobody_gets_a_second_one(client, page, 
     assert new_fac.is_faculty and new_fac.email == "newfac@example.com"
     assert not new_stu.is_faculty and (new_stu.email, new_stu.contact_email) == ("2300000403@kluniversity.in", "newstu@example.com")
 
-    assert refused(page(talk).add(name="No Id", job="volunteer"), "This field is required.")
+    assert refused(page(talk).add(name="No Id", job="volunteer"), "Give their ID number or their email.")
     assert refused(page(talk).add(name="No Job", id_number="2300000404"), "This field is required.")
     # What they searched for is filled in: a name, an ID number or an email.
     for typed, box in (("New Name", "name"), ("2300000999", "id_number"), ("a@example.com", "email")):
@@ -400,7 +399,6 @@ def test_judges_are_on_the_same_page_with_their_teams(client, page, ideathon, ad
     assert html.count('data-testid="judge"') == 1 and "Teams: Comet, Rocket" in html and "Make judge" in html and "Mentor" not in html
     assert page(event).give(other, "judge")["Location"] == page(event).url()
     assert event.jobs.get(person=other).job == "judge" and "No teams yet" in page(event).html()
-    assert client.get(reverse("hackathon_manage_faculty", args=[event.slug]))["Location"] == page(event).url()  # where a hackathon lists them
     student = make_person(full_name="Stu Dent", student_id="2300000801")
     assert "Make judge" not in page(event).html(q="2300000801") and page(event).give(student, "judge").status_code == 403
 
@@ -437,9 +435,9 @@ def test_judges_get_their_login_details_from_that_page(client, page, ideathon, a
     event = ideathon["event"]
     client.force_login(admin_user)
     html, url = page(event).html(), reverse("event_login_details", args=[event.slug, "faculty"])
-    assert "Email the judges their login details" in html and url in html
+    assert f'<a href="{url}">Login details</a>' in html and "Login details: " in html
     details = client.get(url).content.decode()
-    assert "Send to the 1 " in details and f'href="{page(event).url()}"' in details
+    assert "Send to the only one" in details and f'href="{page(event).url()}"' in details
     with django_capture_on_commit_callbacks(execute=True):
         assert client.post(url, {"person": ideathon["judge"].person.pk})["Location"] == page(event).url()
     assert [message.to for message in mail.outbox] == [["asha@example.com"]]
@@ -506,11 +504,10 @@ def test_an_admin_emails_them_their_login_details(client, page, hack, talk, admi
     give_job(event, make_person(email="v1@example.com", full_name="Vol One", student_id="2300000701"), Job.VOLUNTEER)
     client.force_login(admin_user)
     html = page(event).html()
-    assert "Email login details" in html and html.count(">Email login</button>") == 2
-    assert "Email login" not in page(talk).html()
+    assert html.count("Email login</button>") == 4 and "Email login" not in page(talk).html()  # with the two judges
     url = reverse("event_login_details", args=[event.slug, "people"])
     details = client.get(url).content.decode()
-    assert "Send to the 2 " in details and f'href="{page(event).url()}"' in details
+    assert "Send to all 2" in details and f'href="{page(event).url()}"' in details
     with django_capture_on_commit_callbacks(execute=True):
         assert client.post(url, {"scope": "remaining"})["Location"] == page(event).url()
     assert sorted(m.to[0] for m in mail.outbox) == ["o1@example.com", "v1@example.com"]

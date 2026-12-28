@@ -5,6 +5,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
+from judging.selectors import who_changes_floors
 from ops.words import counted
 from registrations.models import Registration
 from registrations.notify import tell_all_added
@@ -25,6 +26,7 @@ from .teams import bring_in_teams
 
 HOW = {kinds.STUDENTS: bring_in_people, kinds.TEAMS: bring_in_teams, kinds.FACULTY: bring_in_judges, kinds.JOBS: bring_in_jobs,
        kinds.ROOMS: bring_in_rooms, kinds.MARKING: bring_in_marking}
+SAY_WHERE = (kinds.STUDENTS, kinds.TEAMS, kinds.MARKING)  # these can send a judge or a mentor to rooms on more than one floor
 LISTS_OF_TEAMS = {kinds.STUDENTS: kinds.TEAMS, kinds.TEAMS: kinds.STUDENTS}  # one row per person, or one per team: easy to mix up
 WHO = re.compile(r"(m\d+_)?(student_id|email)")  # the columns that tell people apart, in either of them
 
@@ -101,6 +103,8 @@ def bring_in(sheet, by=None) -> Report:
     wrong, replacing = row_checks(sheet), replace.wanted(sheet)
     old = replace.carry_out(sheet, by) if replacing and sheet.kind == kinds.TEAMS else None
     report = HOW[sheet.kind](sheet, {number for number in sheet.table.numbers if number not in wrong}, by)
+    if sheet.kind in SAY_WHERE:
+        report.warnings += who_changes_floors(sheet.event).values()
     report.skipped = wrong | report.skipped
     if replacing:
         old = old or replace.carry_out(sheet, by)

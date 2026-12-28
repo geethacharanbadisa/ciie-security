@@ -48,13 +48,13 @@ def sent_password(capture, client, *args, **kwargs):
 def test_send_to_everyone_then_only_the_remaining(client, hack, admin_user, django_capture_on_commit_callbacks):
     a, b = faculty(hack, "A"), faculty(hack, "B")
     client.force_login(admin_user)
-    page = client.get(reverse("hackathon_manage_faculty", args=[hack.slug])).content.decode()
-    assert "Email login details" in page and "Login details" in page and "Not sent" in page
+    page = client.get(reverse("event_people", args=[hack.slug])).content.decode()
+    assert url(hack, "faculty") in page and page.count("Email login</button>") == 2 and page.count("Login details: Not sent") == 2
     confirm = client.get(url(hack, "faculty")).content.decode()
-    assert "Nobody has been sent login details yet" in confirm and "Send to the 2 faculty" in confirm
+    assert "Nobody has been sent one yet." in confirm and "Send to all 2" in confirm
 
     response, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "remaining"})
-    assert response["Location"] == reverse("hackathon_manage_faculty", args=[hack.slug]) and len(passwords) == 2
+    assert response["Location"] == reverse("event_people", args=[hack.slug]) and len(passwords) == 2
     email = login_emails(a).get()
     assert email.status == OutboxEmail.Status.SENT and email.text_body == LOGIN_BODY_REMOVED  # the password isn't kept
     assert "login details" in email.subject
@@ -62,7 +62,7 @@ def test_send_to_everyone_then_only_the_remaining(client, hack, admin_user, djan
     # A third faculty member is added; the page now says who already has theirs.
     c = faculty(hack, "C")
     confirm = client.get(url(hack, "faculty")).content.decode()
-    assert "2 of 3 already have their login details" in confirm and "Send to the 1 remaining" in confirm and "Send to all 3" in confirm
+    assert "2 of 3 already have their login details" in confirm and "Send to the 1 without" in confirm and "Send to all 3" in confirm
     _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "remaining"})
     assert len(passwords) == 1 and login_emails(c).count() == 1 and login_emails(a).count() == 1
 
@@ -86,7 +86,7 @@ def test_send_to_all_again_replaces_passwords(client, hack, admin_user, django_c
     assert not a.check_password(first[0]) and a.check_password(second[0])
     state = login_states([a])[a.pk]
     assert state.code == "sent" and state.times_sent == 2
-    assert "(2 times)" in client.get(reverse("hackathon_manage_faculty", args=[hack.slug])).content.decode()
+    assert "(2 times)" in client.get(url(hack, "faculty")).content.decode()
 
 
 def test_one_person_from_the_list_and_no_double_send(client, hack, admin_user, django_capture_on_commit_callbacks):
@@ -99,7 +99,7 @@ def test_one_person_from_the_list_and_no_double_send(client, hack, admin_user, d
     assert again == [] and login_emails(a).count() == 1
     a.refresh_from_db()
     assert a.check_password(passwords[0])
-    page = client.get(reverse("hackathon_manage_faculty", args=[hack.slug])).content.decode()
+    page = client.get(reverse("event_people", args=[hack.slug])).content.decode()
     assert "Email again" in page and "already has login details" in page  # a confirm before resending
 
 
@@ -112,7 +112,7 @@ def test_remaining_skips_own_passwords_and_people_without_email(client, hack, ad
     fresh = faculty(hack, "Fresh")
     client.force_login(admin_user)
     confirm = client.get(url(hack, "faculty")).content.decode()
-    assert "1 has set their own password" in confirm and "Send to the 1 remaining" in confirm
+    assert "1 has set their own password" in confirm and "Send to the 1 without" in confirm
     _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "remaining"})
     assert len(passwords) == 1 and login_emails(fresh).exists() and not login_emails(own).exists()
     own.refresh_from_db()
@@ -126,7 +126,7 @@ def test_students_get_login_details_and_only_admins_send_them(client, hack, orga
     give_job(hack, organiser, "organiser", switches={"make_logins": True})
     client.force_login(organiser)
     assert client.get(url(hack, "students")).status_code == 403
-    assert "Email login details" not in client.get(reverse("hackathon_manage_students", args=[hack.slug])).content.decode()
+    assert "Email login details" not in client.get(reverse("participants", args=[hack.slug])).content.decode()
 
     client.force_login(admin_user)
     _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "students"), {"scope": "remaining"})
@@ -134,8 +134,7 @@ def test_students_get_login_details_and_only_admins_send_them(client, hack, orga
     from django.core import mail
 
     assert "my_hackathon" not in mail.outbox[-1].body and f"/me/hackathon/{hack.slug}/" in mail.outbox[-1].body
-    page = client.get(reverse("hackathon_manage_students", args=[hack.slug])).content.decode()
-    assert page.count("Sent ") >= 2
+    assert client.get(url(hack, "students")).content.decode().count("Sent ") >= 2
 
 
 def test_organisers_send_only_to_plain_faculty_and_never_to_themselves(client, hack, make_event, organiser, admin_user, django_capture_on_commit_callbacks):

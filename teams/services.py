@@ -18,7 +18,7 @@ from registrations.models import Registration
 from spreadsheets.reading import plain
 
 from .models import Room, Team, TeamMember, TeamRules, clean_room_code, clean_team_name, parse_room_code
-from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, rules_of, size_limits
+from .selectors import find_team, is_used, locked_reason, membership_of, rules_of, size_limits, why_not_there
 
 
 class TeamError(Exception):
@@ -179,28 +179,6 @@ def make_team(event, name, registrations) -> Team:
     return put_in_team(event, registrations, new_name=name)[0] if registrations else new_team(event, name)
 
 
-@transaction.atomic
-def add_to_team(event, registrations, team=None, new_name="") -> Team:
-    """The same for people who are in no team yet. A new team starts with as many members as a team needs here."""
-    registrations = list(registrations)
-    taken = next((r for r in registrations if membership_of(r)), None)
-    if taken:
-        raise TeamError(f"{taken.person.display_name} is already in a team.")
-    low, high = size_limits(event)
-    if team is None and clean_team_name(new_name) and registrations and not low <= len(registrations) <= high:
-        raise TeamError(f"A new team needs {low} to {high} members; you chose {len(registrations)}.")
-    return put_in_team(event, registrations, team, new_name)[0]
-
-
-@transaction.atomic
-def dissolve_made_up_teams(event) -> tuple[int, list[tuple[Team, str]]]:
-    """How many people are now in no team, and the teams that were kept."""
-    dissolve, keep = made_up_teams(event)
-    for team in dissolve:
-        team.delete()
-    return len(dissolve), keep
-
-
 # --- Rooms ----------------------------------------------------------------------------------------
 
 
@@ -223,8 +201,25 @@ def room_called(event, name) -> Room | None:
 
 
 @transaction.atomic
+def save_team(team, *, by) -> Team:
+    """Save what an organiser changed about a team, or a new one. TeamError says why it can't go to its new room, or that
+    another team was faster to take its name."""
+    before = Team.objects.filter(pk=team.pk).first()
+    if before and team.room and team.room_id != before.room_id and (why := why_not_there([before], team.room)):
+        raise TeamError(why, box="room")
+    try:
+        with transaction.atomic():
+            team.save()
+    except IntegrityError:
+        raise TeamError("Another team already has this name or number.", box="name") from None
+    if team.event.has("mentors"):
+        set_mentor(team, team.mentor, team.mentor_name, by=by)
+    return team
+
+
+@transaction.atomic
 def move_to_room(teams, room) -> None:
-    """Put these teams in one room, or in none. Whether they fit there is asked first (judging.rooms.why_not_move)."""
+    """Put these teams in one room, or in none. Whether they fit there is asked first (selectors.why_not_there)."""
     Team.objects.filter(pk__in=[team.pk for team in teams]).update(room=room)
 
 

@@ -14,6 +14,7 @@ from access.models import EventJob
 from events.models import Event
 from ops.words import counted
 from teams.models import Room, Team, room_order, team_number_order
+from teams.selectors import floor_name
 from teams.services import move_to_room, save_room, set_mentor_of_many
 
 from .allocation import SHARED_OUT, Rules, give, give_only
@@ -103,19 +104,13 @@ class Plan:
 
     # --- To look at -----------------------------------------------------------------------------------
 
-    def floor_name(self, on_floor) -> str:
-        """"floor 2", or "block R, floor 2" where the rooms are in more than one block."""
-        block, floor = on_floor
-        blocks = {room.block for room in self.rooms if room.block}
-        return ", ".join(([f"block {block}"] if block and (len(blocks) > 1 or not floor) else []) + ([f"floor {floor}"] if floor else [])) or "an unknown floor"
-
     def floors(self) -> list[tuple[str, list[RoomInPlan]]]:
         """[(a floor, its rooms that have teams)]"""
         teams_in = defaultdict(list)
         for team in self.teams:
             teams_in[team.room].append(team)
         used = [room for room in self.rooms if teams_in[room]]
-        return [(capfirst(self.floor_name(on_floor)), [self._in_room(room, teams_in[room]) for room in rooms])
+        return [(capfirst(floor_name(on_floor, self.rooms)), [self._in_room(room, teams_in[room]) for room in rooms])
                 for on_floor, rooms in groupby(used, key=lambda room: room.on_floor)]
 
     def _in_room(self, room, teams) -> RoomInPlan:
@@ -201,7 +196,7 @@ class Plan:
         return there
 
     def _stay_on_a_floor(self, where_they_are) -> Check:
-        walking = [f"{person.display_name} ({get_text_list([self.floor_name(floor) for floor in sorted(floors)], 'and')})"
+        walking = [f"{person.display_name} ({get_text_list([floor_name(floor, self.rooms) for floor in sorted(floors)], 'and')})"
                    for person, floors in where_they_are.items() if len(floors) > 1]
         return Check(f"{counted(len(walking), 'person has', 'people have')} to change floors." if walking else "Nobody has to change floors.", sorted(walking))
 

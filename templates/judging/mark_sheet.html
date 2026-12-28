@@ -49,7 +49,7 @@
     {% for row in form.rows %}
       {% include "judging/_stars.html" with show_details=True %}
     {% empty %}
-      <p class="text-secondary">The {% if event.is_hackathon %}rubric{% else %}mark sheet{% endif %} for this round isn't ready yet.</p>
+      <p class="text-secondary">The mark sheet for this round isn't ready yet.</p>
     {% endfor %}
     {% for f in form.comment_rows %}<div class="mt-3"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
     {% if form.red_flags %}<fieldset class="mt-3"><legend class="form-label">Red flags</legend>{% for cb in form.red_flags %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% endfor %}</fieldset>{% endif %}

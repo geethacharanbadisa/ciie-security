@@ -219,11 +219,11 @@ def _stopped(problem, public_problem="") -> Found:
     return Found(problem=problem, public_problem=public_problem or problem)
 
 
-def _new_person(student_id, employee_id, email, source) -> Person:
+def _new_person(student_id, employee_id, email, source, is_faculty) -> Person:
     """A student signs in with the KL email of their KL ID, and any other address is kept as a contact address.
     An employee ID makes a faculty member."""
     kl_email = kl_email_for(student_id) if not employee_id else ""
-    person = Person(source=source, kind=Person.Kind.FACULTY if employee_id else Person.Kind.STUDENT)
+    person = Person(source=source, kind=Person.Kind.FACULTY if employee_id or is_faculty else Person.Kind.STUDENT)
     if kl_email:
         person.email = person.kl_email = kl_email
         person.contact_email = email if email != kl_email else ""
@@ -237,11 +237,12 @@ def _new_person(student_id, employee_id, email, source) -> Person:
 
 
 def find_or_create(*, name="", student_id="", employee_id="", email="", phone="", source=Person.Source.IMPORT,
-                   id_first=False, fill=True, needs_name=True, **details) -> Found:
+                   id_first=False, fill=True, needs_name=True, is_faculty=False, **details) -> Found:
     """The person these details belong to, or a new one. Nothing that someone already has is ever changed.
 
     fill: add what is missing to someone already here. Only for what organisers enter, never for what one student
     types about another. needs_name: False where an ID is enough for now, because they say their name when they sign in.
+    is_faculty: somebody new is faculty, also without an employee ID.
     details: anything else about them, such as branch and designation.
     """
     student_id, employee_id, email = clean_id(student_id), clean_id(employee_id), normalise_email(email) or ""
@@ -254,7 +255,7 @@ def find_or_create(*, name="", student_id="", employee_id="", email="", phone=""
     person, created = match.person, match.person is None
     if person and not fill:
         return Found(person)
-    if created and not employee_id:
+    if created and not (employee_id or is_faculty):
         student_id = student_id or student_id_from_kl_email(email)  # a student's KL address is their KL ID
     values = {"full_name": " ".join(str(name or "").split()), "student_id": student_id, "employee_id": employee_id,
               "phone": clean_phone(phone), **details}
@@ -263,7 +264,7 @@ def find_or_create(*, name="", student_id="", employee_id="", email="", phone=""
     if person and taken_by("email", email, besides=person):
         email = ""  # it is somebody else's address: the KL ID says who this is, so don't give them that one
     if created:
-        person = _new_person(student_id, employee_id, email, source)
+        person = _new_person(student_id, employee_id, email, source, is_faculty)
     elif email and email not in (person.email, person.kl_email):
         values["contact_email" if person.email else "email"] = email
     blanks = {field: value for field, value in values.items() if value and not getattr(person, field)}

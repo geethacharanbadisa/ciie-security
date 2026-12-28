@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
 {% comment %}The list of one classroom, for admins. on: the list. groups: who is on it, team by team. came_later: who is in the classroom now
 and wasn't when the list was taken. link: the one for its attendance-takers.{% endcomment %}
 {% block title %}{{ on.name }} · {{ event.title }}{% endblock %}
@@ -11,7 +10,6 @@ and wasn't when the list was taken. link: the one for its attendance-takers.{% e
     <p>{{ on.opens_at|date:"j M, g:i A" }} to {{ on.closes_at|date:"j M, g:i A" }} · {% include "attendance/_state.html" %}</p></div>
   {% if not on.is_final %}<form method="post" onsubmit="return confirm('End this link now? The attendance becomes final.');">{% csrf_token %}<button class="btn btn-quiet" name="action" value="end" type="submit">End the link now</button></form>{% endif %}
 </header>
-{% hackathon_nav "attendance" %}
 <div class="panel mb-4"><label class="form-label" for="session-link">Link for this classroom's attendance-takers</label>
   <input id="session-link" class="form-control" value="{{ link }}" readonly onclick="this.select()"></div>
 <section class="panel mb-4">

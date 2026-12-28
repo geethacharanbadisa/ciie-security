@@ -3,7 +3,7 @@
 import pytest
 from django.urls import reverse
 
-from access.services import give_job
+from access.services import change_job, give_job
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -56,9 +56,9 @@ def as_admin(client):
 
 def add_student_form(client, hack, kl_id, email):
     as_admin(client)
-    data = {"d-f_name": "As Typed", "d-f_student_id": kl_id, "d-f_email": email, "t-team": ""}
-    page = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), data, follow=True).content.decode()
-    assert "Asha Rao was already on the portal, so that account was added here." in page
+    data = {"d-f_name": "As Typed", "d-f_student_id": kl_id, "d-f_email": email}
+    page = client.post(reverse("participant_new", args=[hack.slug]), data, follow=True).content.decode()
+    assert "Asha Rao has a place now." in page
 
 
 def new_volunteer_form(client, hack, kl_id, email):
@@ -136,16 +136,14 @@ def test_a_faculty_member_already_here_is_used_again_by_a_sheet(hack, make_perso
 
 
 @pytest.mark.parametrize(("employee_id", "email"), [("klf100", "new@gmail.com"), ("", "kavya@kluniversity.in"), ("KLF100", "kavya@gmail.com")])
-def test_the_faculty_form_and_the_quick_box_use_the_faculty_member_already_here(client, hack, admin_user, make_person, employee_id, email):
+def test_the_form_for_a_new_judge_uses_the_faculty_member_already_here(client, hack, admin_user, make_person, employee_id, email):
     kavya = make_person(**FACULTY)
     before = Person.objects.count()
     client.force_login(admin_user)
-    data = {"d-f_name": "As Typed", "d-f_employee_id": employee_id, "d-f_email": email, "a-is_active": "on"}
-    page = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]), data, follow=True).content.decode()
-    assert "Dr. Kavya was already on the portal" in page and hack.jobs.judges().get().person == kavya
-    # The quick add box takes one email or ID.
-    typed = client.post(reverse("hackathon_add_faculty", args=[hack.slug]), {"who": employee_id or email}, follow=True).content.decode()
-    assert "Dr. Kavya is already on this event&#x27;s faculty." in typed
+    data, url = {"job": "judge", "kind": "faculty", "name": "As Typed", "id_number": employee_id, "email": email}, reverse("event_people_add", args=[hack.slug])
+    page = client.post(url, data, follow=True).content.decode()
+    assert "Dr. Kavya is now a judge here." in page and hack.jobs.judges().get().person == kavya
+    assert "Dr. Kavya already was a judge here." in client.post(url, data, follow=True).content.decode()
     assert Person.objects.count() == before
     kavya.refresh_from_db()
     assert (kavya.full_name, kavya.email, kavya.employee_id) == ("Dr. Kavya", "kavya@gmail.com", "KLF100")
@@ -159,7 +157,7 @@ def test_replacing_the_faculty_list_keeps_everyone_the_sheet_names(client, hack,
     client.force_login(admin_user)
     url = upload(client, hack, "faculty", xlsx([["Name", "Email"], ["Dr. Kavya", "kavya@kluniversity.in"], ["Dr. New", "new@kluniversity.in"]]))
     page = client.post(url, {"action": "check", "old_list": "replace", "col_0": "name", "col_1": "email"}).content.decode()
-    assert "1 faculty member not in this sheet will be removed" in page and "Dr. Other" in page
+    assert "1 judge not in this sheet will be removed" in page and "Dr. Other" in page
     client.post(url, {"action": "import", "old_list": "replace", "confirm_replace": "1", "col_0": "name", "col_1": "email"})
     assert set(hack.jobs.judges().values_list("person__full_name", flat=True)) == {"Dr. Kavya", "Dr. New"}
 
@@ -176,42 +174,43 @@ def test_the_import_check_names_both_people_a_row_mixes_up(client, hack, admin_u
 # --- The add forms and the search box -------------------------------------------------------------
 
 
-def test_adding_someone_already_in_this_hackathon_opens_their_page_and_changes_nothing(client, hack, admin_user, make_person):
+def test_adding_someone_who_is_there_already_opens_their_page_and_changes_nothing(client, hack, admin_user, make_person):
     asha, kavya = make_person(full_name="Asha Rao", **STUDENTS["added from a sheet"]), make_person(**FACULTY)
     registration, _ = register(event=hack, person=asha)
     team = Team.objects.create(event=hack, name="Comet")
     TeamMember.objects.create(team=team, registration=registration, is_leader=True)
     role, _ = give_job(hack, kavya, "judge")
     client.force_login(admin_user)
-    response = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]),
-                           {"d-f_name": "Asha Rao", "d-f_student_id": ID, "d-f_email": "", "t-team": ""}, follow=True)
-    page = response.content.decode()
-    assert response.redirect_chain[-1][0] == reverse("hackathon_manage_student_edit", args=[hack.slug, registration.pk])
-    assert "Asha Rao is already in this event, so nobody was added. These are their details." in page
+    response = client.post(reverse("participant_new", args=[hack.slug]), {"d-f_name": "Asha", "d-f_student_id": ID, "d-f_email": ""}, follow=True)
+    assert response.redirect_chain[-1][0] == reverse("participant", args=[hack.slug, registration.pk])
+    assert "Asha Rao has a place here already." in response.content.decode()
     assert team.members.get().registration == registration  # still in their team
-    response = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]),
-                           {"d-f_name": "Dr. Kavya", "d-f_employee_id": "KLF100", "d-f_email": "kavya@gmail.com"}, follow=True)
-    assert response.redirect_chain[-1][0] == reverse("hackathon_manage_faculty_edit", args=[hack.slug, role.pk])
+    change_job(role, is_active=False)
+    client.post(reverse("event_people_add", args=[hack.slug]),
+                {"job": "judge", "kind": "faculty", "name": "Dr. Kavya", "id_number": "KLF100", "email": "kavya@gmail.com"})
     role.refresh_from_db()
-    assert role.is_active  # the unticked box on the add form is not theirs
+    assert not role.is_active  # taken off the list on purpose, while their marks stayed
 
 
 def test_someone_new_is_added_with_everything_typed(client, hack, admin_user):
     client.force_login(admin_user)
-    team = Team.objects.create(event=hack, name="Comet")
-    page = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), {
-        "d-f_name": "New Student", "d-f_student_id": "2300088888", "d-f_email": "new@gmail.com", "d-f_branch": "CSE", "d-f_year": "2",
-        "d-f_phone": "9876543210", "t-team": team.pk}, follow=True).content.decode()
+    url = reverse("participant_new", args=[hack.slug])
+    page = client.post(url, {"d-f_name": "New Student", "d-f_student_id": "2300088888", "d-f_email": "new@gmail.com", "d-f_branch": "CSE",
+                             "d-f_year": "2", "d-f_phone": "9876543210"}, follow=True).content.decode()
     new = Person.objects.get(student_id="2300088888")
-    assert "Added New Student." in page and team.members.get().registration.person == new
+    assert "New Student has a place now." in page and hack.registrations.get().person == new
     assert (new.email, new.contact_email) == ("2300088888@kluniversity.in", "new@gmail.com")
     assert (new.branch, new.year_of_study, new.phone, new.kind) == ("CSE", "2", "9876543210", "student")
-    client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]), {
-        "d-f_name": "Dr. New", "d-f_employee_id": "KLF900", "d-f_email": "dr.new@kluniversity.in", "d-f_department": "ECE", "a-is_active": "on"})
+    client.post(reverse("event_people_add", args=[hack.slug]), {
+        "job": "judge", "kind": "faculty", "name": "Dr. New", "id_number": "KLF900", "email": "dr.new@kluniversity.in"})
     new = Person.objects.get(employee_id="KLF900")
+    client.post(reverse("event_job_details", args=[hack.slug, hack.jobs.get().pk]), {
+        "d-f_name": "Dr. New", "d-f_employee_id": "KLF900", "d-f_email": "dr.new@kluniversity.in", "d-f_department": "ECE"})
+    new.refresh_from_db()
     assert (new.email, new.kl_email, new.branch, new.kind) == ("dr.new@kluniversity.in", "dr.new@kluniversity.in", "ECE", "faculty")
-    nothing = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), {"d-f_name": "No Details", "t-team": ""}).content.decode()
-    assert "Give their email or their KL ID." in nothing
+    assert "Give their email or their KL ID." in client.post(url, {"d-f_name": "No Details"}).content.decode()
+    nobody = client.post(reverse("event_people_add", args=[hack.slug]), {"job": "judge", "kind": "faculty", "name": "No Details"})
+    assert "Give their ID number or their email." in nobody.content.decode() and hack.jobs.count() == 1
 
 
 def test_the_people_page_finds_people_by_any_email_or_id(client, hack, admin_user, make_person):

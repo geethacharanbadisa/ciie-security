@@ -11,10 +11,10 @@ from teams.exports import idea_headings, kl_ids, problem_of
 from teams.models import team_number_order
 
 from . import rubric
-from .allocation import not_theirs_any_more, two_rooms
+from .allocation import not_theirs_any_more
 from .models import Assignment, MarkChange
 from .rubric_file import band_rows
-from .selectors import ranking
+from .selectors import ranking, who_changes_floors
 
 
 def _number(value):
@@ -39,8 +39,8 @@ def allocations_workbook(event, book) -> None:
         ],
         text_columns=["Employee ID", "Team no"], if_filled=only_if_filled(event),
     )
-    problems = two_rooms(event) + not_theirs_any_more(event)
-    fine = [words for words, is_a_rule in {"every faculty member judges one room per round": event.is_hackathon,
+    problems = [*who_changes_floors(event).values(), *not_theirs_any_more(event)]
+    fine = [words for words, is_a_rule in {"nobody has to change floors": event.has("rooms"),
                                            "no mentor judges their own team": event.has("mentors")}.items() if is_a_rule]
     book.add("Warnings", ["Check these"], [[p] for p in problems] or [[f"None: {get_text_list(fine, 'and')}." if fine else "None."]])
     _staff(event, book)
@@ -100,7 +100,7 @@ def _final(event, rounds, sheets, book) -> None:
     book.add(
         "Final",
         ["Team no", "Team", "Problem", idea_headings(event)[0], "Category", "Members", "Members' KL IDs", "Room"]
-        + [f"{f'Round {round_.position}' if event.is_hackathon else round_.name} (out of 100)" for round_ in rounds]
+        + [f"{round_.name} (out of 100)" for round_ in rounds]
         + (["Weighted total (out of 100)"] if all_count else [])
         + ["Rank", "Furthest round reached", "Self-score gap (faculty % minus self-score %)", "Recommendation", "Red flags"],
         rows, text_columns=["Team no", "Members' KL IDs"], if_filled=only_if_filled(event), note=_so_far(sheets),
@@ -117,7 +117,7 @@ def _self_score_gap(rounds, row, out_of) -> Decimal | None:
 
 
 def _round(event, round_, sheets, book) -> None:
-    lines, prompts = list(round_.criteria.all()), rubric.prompts(round_)
+    lines, prompts = list(round_.criteria.all()), round_.comment_prompts
     headings = ["Team no", "Team", "Room", "Evaluator", "Employee ID"]
     for line in lines:
         headings += [f"{line.label} (/{line.max_marks.normalize():f})", f"{line.label} stars", f"{line.label} band"]
@@ -159,7 +159,7 @@ def _rubric(event, rounds, book) -> None:
     for round_ in rounds:
         rows.append([round_.name, "", "", _number(round_.total_marks), "", "",
                      _number(rubric.weight(round_)) if settings.all_rounds_count else None, round_.focus, _to_go_on(round_),
-                     " / ".join(rubric.prompts(round_))])
+                     " / ".join(round_.comment_prompts)])
         rows += [["", line.label, line.tag, _number(line.max_marks), line.strong_text, line.weak_text, None] for line in round_.criteria.all()]
     rows += [[], ["Bands", "From % of the maximum", "To %", "Meaning"]]
     rows += [[band["name"], band["min_percent"], band["max_percent"], band["meaning"]] for band in band_rows(event)]

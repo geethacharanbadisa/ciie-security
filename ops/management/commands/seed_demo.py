@@ -11,9 +11,9 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import give_job
 from events.models import Event, EventKind, Question
-from judging.allocation import set_volunteer_rooms, share_out
+from judging.allocation import set_volunteer_rooms
 from judging.models import Criterion, Round
-from judging.rooms import apply_plan
+from judging.planner import Wishes, make_plan
 from people.accounts import Level, give_level
 from people.models import Person
 from people.services import issue_temp_password
@@ -144,20 +144,20 @@ class Command(BaseCommand):
         for room, capacity in ((lab1, 4), (lab2, 4), (s101, 3)):
             room.capacity = room.capacity or capacity
             room.save()
-        plan = [
-            ("Team Nova", "Smart attendance", "Face-based attendance for labs, with an offline mode.", lab1, None, students[0:2]),
-            ("Team Byte", "Canteen queue", "Pre-order and pick-up slots to cut the lunch queue.", lab1, None, students[2:4]),
-            ("Team Pulse", "Clinic finder", "Find the nearest open campus clinic and its wait time.", lab2, faculty["KLF102"], students[4:5]),
-            ("Team Solo", "Lab booking", "Book lab benches by the hour.", lab2, None, students[5:6]),
-            ("Team Orbit", "Bus tracker", "Live campus bus positions.", None, None, students[6:7]),
-            ("Team Quill", "Notes swap", "Share class notes by course.", None, None, students[7:8]),
-            ("Team Volt", "Energy meter", "Show each block's power use.", None, None, students[8:9]),
-            ("Team Kite", "Event buddy", "Find people to go to events with.", None, None, students[9:10]),
-            ("Team Lens", "Lost and found", "Photos of found items by place.", None, None, students[10:12]),
+        teams = [
+            ("Team Nova", "Smart attendance", "Face-based attendance for labs, with an offline mode.", None, students[0:2]),
+            ("Team Byte", "Canteen queue", "Pre-order and pick-up slots to cut the lunch queue.", None, students[2:4]),
+            ("Team Pulse", "Clinic finder", "Find the nearest open campus clinic and its wait time.", faculty["KLF102"], students[4:5]),
+            ("Team Solo", "Lab booking", "Book lab benches by the hour.", None, students[5:6]),
+            ("Team Orbit", "Bus tracker", "Live campus bus positions.", None, students[6:7]),
+            ("Team Quill", "Notes swap", "Share class notes by course.", None, students[7:8]),
+            ("Team Volt", "Energy meter", "Show each block's power use.", None, students[8:9]),
+            ("Team Kite", "Event buddy", "Find people to go to events with.", None, students[9:10]),
+            ("Team Lens", "Lost and found", "Photos of found items by place.", None, students[10:12]),
         ]
-        for name, title, description, room, mentor, members in plan:
+        for name, title, description, mentor, members in teams:
             team = Team.objects.filter(event=event, name=name).first() or Team.objects.create(event=event, name=name)
-            team.project_title, team.project_description = title, description  # rooms come from the room assignment below
+            team.project_title, team.project_description = title, description  # the plan below gives them rooms and judges
             team.save()
             set_mentor(team, mentor.person if mentor else None)
             for registration in members:
@@ -177,13 +177,8 @@ class Command(BaseCommand):
             for i, (label, top) in enumerate([("Final pitch", 20), ("Impact", 10)], start=1):
                 Criterion.objects.create(round=round2, label=label, max_marks=top, position=i)
 
-        # Faculty to teams first (at random, never a mentor), then rooms by capacity, one room per faculty.
         if not round1.assignments.exists():
-            share_out([round1], 1, in_groups=True)
-        try:
-            apply_plan(round1)
-        except Exception as exc:  # noqa: BLE001 - show it, the demo still works
-            self.stdout.write(f"  rooms not assigned: {exc}")
+            make_plan(event, Wishes(per_team=1, who_mentors="")).carry_out(by=organiser)
         volunteer_person = Person.objects.filter(email="volunteer@example.com").first() or Person.objects.create_user(
             email="volunteer@example.com", full_name="Demo Volunteer", phone="9000000300", source=Person.Source.IMPORT, profile_completed_at=now,
         )

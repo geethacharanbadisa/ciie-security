@@ -50,18 +50,17 @@ def test_preview_then_confirm_imports_the_whole_rubric(client, hack, admin_user)
     client.force_login(admin_user)
     times = {r.position: (r.opens_at, r.closes_at) for r in Round.objects.filter(event=hack)}
     page = preview(client, hack, sample()).content.decode()
-    # The preview lists rounds, criteria with their max marks, bands and weights, and warns about the existing rubric.
+    # The page shows the rounds, the lines with their marks, the bands and how much a round counts, and what is there already.
     assert page.count('data-testid="preview-round"') == 3
-    assert "Sample criterion A" in page and ">60<" in page and "Weight 0.2" in page
+    assert "Sample criterion A" in page and "<span>60</span>" in page and "Counts 20" in page
     assert "Bright</strong> 80–100%" in page
-    assert "already has rubric content" in page
-    assert "A new round, with no times set" in page
+    assert "Takes the place of" in page and "A new round, without a time yet" in page
     # Nothing is saved before the confirm, and the confirm box must be ticked.
     assert not Round.objects.filter(event=hack, name="Sample round one").exists()
     confirm(client, hack, sample(), tick=False)
     assert not Round.objects.filter(event=hack, name="Sample round one").exists()
     response = confirm(client, hack, sample())
-    assert "Rubric imported: 3 round(s), 3 bands." in response.content.decode()
+    assert "Done. 3 rounds have their mark sheets from the file." in response.content.decode()
     rounds = list(Round.objects.filter(event=hack).prefetch_related("criteria"))
     assert [r.name for r in rounds] == ["Sample round one", "Sample round two", "Sample round three"]
     one, two, three = rounds
@@ -73,7 +72,7 @@ def test_preview_then_confirm_imports_the_whole_rubric(client, hack, admin_user)
     assert one.key_criterion.label == "Sample criterion A" and one.key_min_band == "Fair" and one.min_total == 50
     assert not one.allow_override and two.allow_override and two.key_criterion is None and two.min_total == 60
     assert three.min_total is None and three.key_criterion is None
-    assert [r.weight for r in rounds] == [Decimal("0.20"), Decimal("0.30"), Decimal("0.50")] and not rubric.weights_problem(hack)
+    assert [r.weight for r in rounds] == [Decimal("0.20"), Decimal("0.30"), Decimal("0.50")]
     assert one.comment_prompts == ["Sample prompt: a good point", "Sample prompt: a next step"]
     assert two.criteria.first().tag == "S2 and a longer sample tag"
     settings_row = rubric.settings_for(hack)
@@ -118,9 +117,9 @@ def test_a_round_with_marks_is_locked_and_nothing_is_imported(client, setup, adm
     assert Score.objects.exists()
     client.force_login(admin_user)
     page = preview(client, event, sample()).content.decode()
-    assert "Marks already exist in Round 1" in page and "Import the rubric" not in page
+    assert "There are marks in Round 1 already" in page and "Bring it in" not in page
     response = confirm(client, event, sample())
-    assert "Nothing was imported: marks already exist in Round 1" in response.content.decode()
+    assert "Nothing came in: there are marks in Round 1 already, so its mark sheet has to stay." in response.content.decode()
     # All or nothing: round 2 (no marks) and the settings are unchanged too.
     round2.refresh_from_db()
     assert round2.name == "Round 2" and list(round2.criteria.values_list("label", flat=True)) == ["Pitch"]
@@ -190,9 +189,9 @@ def test_bad_file_shows_the_errors_on_the_page(client, hack, admin_user):
     bad = sample()
     bad["round_weights"] = [0.2, 0.3, 0.4]
     page = preview(client, hack, bad).content.decode()
-    assert "This file can't be imported" in page and "must add up to 1" in page
+    assert "This file doesn't work:" in page and "must add up to 1" in page
     page = client.post(reverse("rubric_import", args=[hack.slug]), {"action": "preview"}).content.decode()
-    assert "Choose a rubric file" in page
+    assert "Choose the file first." in page
 
 
 def test_only_admins_and_organisers_with_the_rubric_switch(client, setup, organiser, make_person):
@@ -204,7 +203,7 @@ def test_only_admins_and_organisers_with_the_rubric_switch(client, setup, organi
     assert preview(client, event, sample()).status_code == 403
     change_job(row, switches={"manage_fields": True})
     assert client.get(reverse("rubric_download", args=[event.slug])).status_code == 200
-    assert "Download this rubric as a file" in client.get(reverse("rubric_settings", args=[event.slug])).content.decode()
+    assert reverse("rubric_download", args=[event.slug]) in client.get(reverse("rubric_settings", args=[event.slug])).content.decode()
     volunteer = make_person(full_name="Vol Example")
     give_job(event, volunteer, "volunteer")
     client.force_login(volunteer)
@@ -227,12 +226,8 @@ def test_guidance_and_band_meanings_show_on_the_marksheet(client, setup):
 def test_rubric_settings_form_keeps_meanings_and_allows_no_self_score(client, hack, admin_user):
     import_sample(hack)
     client.force_login(admin_user)
-    rounds = list(Round.objects.filter(event=hack))
-    data = {"guidance": "Changed sample guidance", "bands": "Bright 80\nFair 50\nDim 0", "red_flags": "",
-            "self_score_max": "", "recommendations": ""}
-    data.update({f"w_{r.pk}": str(r.weight) for r in rounds})
-    response = client.post(reverse("rubric_settings", args=[hack.slug]), data)
-    assert response.status_code == 302
-    settings_row = rubric.settings_for(hack)
-    assert settings_row.self_score_max is None and settings_row.guidance == "Changed sample guidance"
+    data = {"bands": "Bright 80\nFair 50\nDim 0", "red_flags": "", "self_score_max": "", "recommendations": ""}
+    assert client.post(reverse("rubric_settings", args=[hack.slug]), data).status_code == 302
+    rubric.look_again()
+    assert rubric.settings_for(hack).self_score_max is None
     assert rubric_file.export_rubric(hack)["bands"] == copy.deepcopy(sample()["bands"])

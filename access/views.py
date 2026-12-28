@@ -3,8 +3,8 @@ admins' list of who may start new events."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,6 +13,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from attendance.selectors import where_to_tick
+from details.fields import details_of
+from details.forms import CLASH, DetailsForm
 from events.models import Event
 from judging.allocation import RoomsRefused, set_volunteer_rooms, still_to_mark
 from judging.selectors import judged_teams
@@ -29,19 +31,14 @@ from .forms import JobForm, NewHelperForm
 from .models import EventJob, EventStarter
 from .parts import jobs_at, presets_for
 from .rules import Rights
-from .selectors import event_for, own_password_only
+from .selectors import event_for, own_password_only, requests_to_answer
 from .services import change_job, give_job, let_start_events, remove_job, stop_starting_events
 
 Job = EventJob.Job
 
 
-def _jobs_listed(event) -> list:
-    """The jobs on this event's page. A hackathon's judges are on its Faculty page."""
-    return [Job(job) for job in jobs_at(event) if not (job == Job.JUDGE and event.is_hackathon)]
-
-
 def _jobs_they_give(rights, event) -> list:
-    return [job for job in _jobs_listed(event) if rights.can_give(job)]
+    return [job for job in map(Job, jobs_at(event)) if rights.can_give(job)]
 
 
 def _may_have(person, job) -> bool:
@@ -57,18 +54,20 @@ def _typed(request) -> str:
 @login_required
 def people(request, slug):
     event = event_for(request.user, slug)
-    rights = Rights(request.user, event)
+    rights, jobs = Rights(request.user, event), [Job(job) for job in jobs_at(event)]
     gives = _jobs_they_give(rights, event)
-    rows = list(event.jobs.filter(job__in=_jobs_listed(event)).select_related("person").prefetch_related("rooms"))
+    rows = list(event.jobs.filter(job__in=jobs).select_related("person").prefetch_related("rooms"))
     query = _typed(request)
-    here = {(row.person_id, row.job) for row in rows}
-    found = [(person, [(job, (person.pk, job) in here) for job in gives if _may_have(person, job)]) for person in search(query)] if gives else []
+    here = {(row.person_id, row.job): row for row in rows}
+    found = [(person, [(job, here.get((person.pk, job)), _can_be_changed(job, rights, event)) for job in gives if _may_have(person, job)])
+             for person in search(query)] if gives else []
     _add_teams(rows, event)
     _add_logins(rows, rights, event, request.user)
-    lists = [(job, [row for row in rows if row.job == job], job in gives, _can_be_changed(job, rights, event), _may_send_login(job, rights, event))
-             for job in _jobs_listed(event)]
+    lists = [(job, [row for row in rows if row.job == job], job in gives, _can_be_changed(job, rights, event), _logins_of(job, rights, event))
+             for job in jobs]
     return render(request, "access/people.html", {
-        "event": event, "can": rights, "lists": lists, "gives": gives, "query": query, "found": found,
+        "event": event, "can": rights, "lists": lists, "total": len(rows), "gives": gives, "query": query, "found": found,
+        "asking": requests_to_answer(request.user).waiting().filter(event=event).count() if event.has("judges") else 0,
         "join_url": request.build_absolute_uri(reverse("volunteer_join", args=[slug, event.door_token]))
         if Job.VOLUNTEER in gives and event.has_name_lists and not event.is_over else "",
     })
@@ -82,14 +81,15 @@ def _add_teams(rows, event) -> None:
         row.teams = {Job.JUDGE: judged, Job.MENTOR: mentored}.get(row.job, {}).get(row.person_id, [])
 
 
-def _may_send_login(job, rights, event) -> bool:
-    """Whether they may email the people with this job a temporary password (notices/login_views.py)."""
-    return logins.may_send(rights, event, "faculty" if job == Job.JUDGE else "people")
+def _logins_of(job, rights, event) -> str:
+    """The group whose login details the people with this job get (notices/logins.py), for whoever may send them, else ""."""
+    group = logins.group_of(job)
+    return group if logins.may_send(rights, event, group) else ""
 
 
 def _add_logins(rows, rights, event, by) -> None:
     """row.login: how someone's login details stand, for whoever may send them; row.may_send: whether they may to this person."""
-    rows = [row for row in rows if _may_send_login(row.job, rights, event)]
+    rows = [row for row in rows if _logins_of(row.job, rights, event)]
     people = [row.person for row in rows]
     states, left_out = login_states(people), own_password_only(people, by)
     for row in rows:
@@ -99,7 +99,7 @@ def _add_logins(rows, rights, event, by) -> None:
 
 def _can_be_changed(job, rights, event) -> bool:
     """Whether the page of someone with this job (see job() and JobForm) has anything for this person to change."""
-    return job == Job.JUDGE or (job != Job.MENTOR and (rights.is_admin or (job == Job.VOLUNTEER and event.has("rooms"))))
+    return job in EventJob.FOR_FACULTY or rights.is_admin or (job == Job.VOLUNTEER and event.has("rooms"))
 
 
 def _the_job(row) -> str:
@@ -159,7 +159,7 @@ def _job_here(request, slug, pk):
     """(their row, my rights) for a job at this event that I may change."""
     event = event_for(request.user, slug)
     rights = Rights(request.user, event)
-    row = get_object_or_404(event.jobs.filter(job__in=_jobs_listed(event)).select_related("person"), pk=pk)
+    row = get_object_or_404(event.jobs.filter(job__in=jobs_at(event)).select_related("person"), pk=pk)
     if not rights.can_give(row.job):
         raise PermissionDenied
     return row, rights
@@ -168,12 +168,13 @@ def _job_here(request, slug, pk):
 @never_cache
 @login_required
 def job(request, slug, pk):
-    """What one person does here: their rooms, and for admins the switches. Nobody else changes what a job allows."""
+    """What one person does here: their rooms, and for admins the switches. Nobody else changes what a job allows. For someone of the
+    faculty also what is known about them."""
     row, rights = _job_here(request, slug, pk)
     presets = presets_for(row.event) if rights.is_admin and row.job == Job.ORGANISER else {}
     _, _, filled_in = presets.get(request.GET.get("preset"), ("", "", None))
-    form = JobForm(request.POST or None, row=row, switches=rights.is_admin, parts=filled_in)
-    if not form.fields:
+    form, is_faculty = JobForm(request.POST or None, row=row, switches=rights.is_admin, parts=filled_in), row.job in EventJob.FOR_FACULTY
+    if not form.fields and not is_faculty:
         raise Http404
     if request.method == "POST" and form.is_valid():
         try:
@@ -192,7 +193,31 @@ def job(request, slug, pk):
     return render(request, "access/job.html", {
         "event": row.event, "row": row, "form": form, "filled_in": filled_in is not None,
         "presets": [(key, label, help_text) for key, (label, help_text, _) in presets.items()],
+        "is_faculty": is_faculty, "details": details_of(row.event, row.person, "faculty") if is_faculty else [],
     })
+
+
+@never_cache
+@login_required
+def job_details(request, slug, pk):
+    """The name, the email, the department and so on of a judge or a mentor."""
+    row, _ = _job_here(request, slug, pk)
+    if row.job not in EventJob.FOR_FACULTY:
+        raise Http404
+    form = DetailsForm(request.POST or None, event=row.event, applies_to="faculty", person=row.person, by=request.user, prefix="d")
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                form.save_to(row.person)
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        except IntegrityError:
+            form.add_error(None, CLASH)
+        else:
+            messages.success(request, f"Saved {row.person.display_name}.")
+            return redirect("event_job", slug, pk)
+    return render(request, "layouts/boxes.html", {"form": form, "heading": "Change their details", "title": row.person.display_name,
+                                                  "back_url": reverse("event_job", args=[slug, pk]), "back_name": row.person.display_name})
 
 
 @login_required

@@ -73,8 +73,11 @@ def test_someone_is_added_once(page_of, admin_user):
     kavya = Person.objects.get(employee_id="KLF100")
     assert (kavya.kind, kavya.email) == ("faculty", "kavya@example.com")
     assert "These details belong to different people" in add(id_number="2300011111", email="kavya@example.com")
-    assert "This field is required." in add(name="Nobody")
-    assert Person.objects.exclude(pk=admin_user.pk).count() == 2
+    assert "Give their ID number or their email." in add(name="Nobody")
+    assert "Prof. Guest has an account now." in add(kind="faculty", name="Prof. Guest", email="guest@example.com")  # from outside, without an ID
+    guest = Person.objects.get(email="guest@example.com")
+    assert (guest.kind, guest.employee_id, guest.student_id) == ("faculty", "", "")
+    assert Person.objects.exclude(pk=admin_user.pk).count() == 3
     assert 'value="2300033333"' in page_of(admin_user, "admin_person_add", query="?q=2300033333")  # what they searched for is typed already
 
 
@@ -225,27 +228,26 @@ def test_a_hackathons_forms_turn_clashes_into_messages(client, admin_user, make_
     make_person(email="taken@example.com", student_id="2300099999", employee_id="KLF77")
     # A KL ID and an email that belong to two different people.
     make_person(email="other@example.com", full_name="Other One")
-    page = client.post(reverse("hackathon_manage_student_add", args=[slug]), {"d-f_name": "New", "d-f_email": "other@example.com", "d-f_student_id": "2300099999", "t-team": ""})
+    page = client.post(reverse("participant_new", args=[slug]), {"d-f_name": "New", "d-f_email": "other@example.com", "d-f_student_id": "2300099999"})
     assert page.status_code == 200 and b"These details belong to different people: the KL ID to" in page.content
     # A KL ID already on the portal reuses that profile; a new email is kept as a contact address.
-    page = client.post(reverse("hackathon_manage_student_add", args=[slug]), {"d-f_name": "New", "d-f_email": "new@example.com", "d-f_student_id": "2300099999", "t-team": ""})
+    page = client.post(reverse("participant_new", args=[slug]), {"d-f_name": "New", "d-f_email": "new@example.com", "d-f_student_id": "2300099999"})
     taken = Person.objects.get(student_id="2300099999")
     assert page.status_code == 302 and taken.email == "taken@example.com" and taken.contact_email == "new@example.com"
     assert not Person.objects.filter(email="new@example.com").exists()
     # Faculty with an employee ID someone already has (in other capitals): adding uses that person, editing is refused.
-    page = client.post(reverse("hackathon_manage_faculty_add", args=[slug]), {"d-f_name": "Dr. X", "d-f_email": "x@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"}, follow=True)
-    assert b"was already on the portal, so that account was added here" in page.content
+    client.post(reverse("event_people_add", args=[slug]), {"job": "judge", "kind": "faculty", "name": "Dr. X", "email": "x@example.com", "id_number": "klf77"})
     assert taken.jobs.judges().filter(event=event).exists() and not Person.objects.filter(email="x@example.com").exists()
     role, _ = give_job(event, make_person(email="y@example.com", full_name="Dr. Y", employee_id="KLF78"), "judge")
-    page = client.post(reverse("hackathon_manage_faculty_edit", args=[slug, role.pk]), {"d-f_name": "Dr. Y", "d-f_email": "y@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"})
+    page = client.post(reverse("event_job_details", args=[slug, role.pk]), {"d-f_name": "Dr. Y", "d-f_email": "y@example.com", "d-f_employee_id": "klf77"})
     assert page.status_code == 200 and b"Someone already uses this Employee ID" in page.content
     # Rooms and teams with names already used (in other capitals).
     Room.objects.create(event=event, name="R206")
-    page = client.post(reverse("hackathon_manage_room_add", args=[slug]), {"name": "r206"})
+    page = client.post(reverse("event_rooms", args=[slug]), {"name": "r206"})
     assert b"There is already a room R206 in this event." in page.content
     Team.objects.create(event=event, name="Rocket")
-    page = client.post(reverse("hackathon_manage_team_add", args=[slug]), {"name": "ROCKET", "project_title": "", "project_description": "", "room": "", "mentor": "", "mentor_name": ""})
-    assert b"Another team already has this name." in page.content
+    page = client.post(reverse("event_team_new", args=[slug]), {"name": "ROCKET"})
+    assert "Another team already has the name" in page.content.decode()
 
 
 def test_the_email_of_an_admin_is_closed_to_others_at_a_hackathon_too(client, admin_user, superuser, make_event):
@@ -254,7 +256,7 @@ def test_the_email_of_an_admin_is_closed_to_others_at_a_hackathon_too(client, ad
     row, _ = give_job(event, superuser, "judge")
     give_level(superuser, Level.MAIN)
     client.force_login(admin_user)
-    page = reverse("hackathon_manage_faculty_edit", args=[event.slug, row.pk])
+    page = reverse("event_job_details", args=[event.slug, row.pk])
     assert b"They are an admin, so only a main admin can change this." in client.get(page).content
     client.post(page, {"d-f_name": "Root", "d-f_email": "mine@example.com", "d-f_employee_id": "KLF1", "a-is_active": "on"})
     superuser.refresh_from_db()

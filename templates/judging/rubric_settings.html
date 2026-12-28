@@ -1,24 +1,37 @@
-{% extends "layouts/form.html" %}
-{% comment %}What goes for all the mark sheets of an event. Beside it: the whole rubric as a file, and copying the one of another event.{% endcomment %}
-{% block beside %}
-<div class="col-lg-5">
-  <section class="panel mb-4">
-    <h2 class="panel-title">Rubric file</h2>
-    <p class="caption-2 text-secondary">The whole rubric as one file: rounds, criteria, descriptors, advance rules, prompts, bands, weights, red flags, recommendations, self-score and guidance.</p>
-    <div class="d-flex flex-wrap gap-2">
-      <a class="btn btn-quiet btn-sm" href="{% url 'rubric_import' event.slug %}">{% include "ui/icon.html" with name="plus" %}Import rubric from a file</a>
-      <a class="btn btn-quiet btn-sm" href="{% url 'rubric_download' event.slug %}">{% include "ui/icon.html" with name="download" %}Download this rubric as a file</a>
+{% extends "base.html" %}
+{% comment %}What most mark sheets do without, and the mark sheets of an event as one file or taken over from another one.
+form: judging.forms.ExtrasForm. others: the events to take them over from.{% endcomment %}
+{% block title %}More for the mark sheets · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_mark_sheets' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All the mark sheets</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">More for the mark sheets</h1>
+      <p>Most events do without these. They go for every round.</p>
+    </div>
+  </header>
+  <form class="form-card mb-4" method="post" novalidate data-validate>{% csrf_token %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+  {% if others %}
+  <form class="form-card mb-4" method="post" onsubmit="return confirm('Put the rounds and mark sheets of that event in the place of the ones here?');">{% csrf_token %}<input type="hidden" name="action" value="copy">
+    <h2 class="heading-5">The same as at another event</h2>
+    <p class="text-secondary">Its rounds and their mark sheets take the place of the ones here, and so does all of the above. A round that has marks already stays as it is.</p>
+    <div class="field"><label class="form-label" for="source">Which event?</label><select class="form-select form-control-lg" id="source" name="source">{% for other in others %}<option value="{{ other.pk }}">{{ other.title }}</option>{% endfor %}</select></div>
+    <button class="btn btn-quiet" type="submit">Take them over</button>
+  </form>
+  {% endif %}
+  <section class="form-card">
+    <h2 class="heading-5">All of it as one file</h2>
+    <p class="text-secondary">The rounds, their mark sheets and all of the above, to keep them or to use them somewhere else.</p>
+    <div class="tool-actions">
+      <a class="btn btn-quiet" href="{% url 'rubric_download' event.slug %}" data-no-busy>{% include "ui/icon.html" with name="download" %}Download the file</a>
+      <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">{% include "ui/icon.html" with name="file-text" %}Bring in a file</a>
     </div>
   </section>
-  {% if others %}
-  <section class="panel">
-    <h2 class="panel-title">Copy from another event</h2>
-    <p class="caption-2 text-secondary">Copies the rounds (by their order), each round's criteria and rules, and these settings. Rounds here that already have marks are left alone.</p>
-    <form method="post" class="d-flex flex-wrap gap-2">{% csrf_token %}<input type="hidden" name="action" value="copy">
-      <select name="source" class="form-select form-select-sm" aria-label="Event to copy from">{% for e in others %}<option value="{{ e.pk }}">{{ e.title }}</option>{% endfor %}</select>
-      <button class="btn btn-quiet btn-sm" type="submit" onclick="return confirm('Replace this event\'s rubric with the copy?');">Copy rubric</button>
-    </form>
-  </section>
-  {% endif %}
 </div>
 {% endblock %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% comment %}The teams of one judge in a round, to tick. rows: every team of the round; closed says why this judge never marks it, marked is what
-they gave marks on already.{% endcomment %}
+{% comment %}The teams of one judge in a round, to tick. rooms: [(a room or nothing, the rows of its teams)], with every team of the round; closed
+says why this judge never marks it, marked is what they gave marks on already.{% endcomment %}
 {% block title %}The teams of {{ judge.person.display_name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -15,6 +15,8 @@ they gave marks on already.{% endcomment %}
   </header>
   {% include "judging/_round_tabs.html" %}
   <form class="form-card" method="post">{% csrf_token %}
+    {% for room, rows in rooms %}
+    {% if room %}<h2 class="heading-5">{{ room }}</h2>{% elif rooms|length > 1 %}<h2 class="heading-5">No room yet</h2>{% endif %}
     <ul class="tick-list">
       {% for row in rows %}
       <li>
@@ -26,6 +28,7 @@ they gave marks on already.{% endcomment %}
       </li>
       {% endfor %}
     </ul>
+    {% endfor %}
     {% if rounds|length > 1 %}<div class="switches"><label class="switch-row" for="every-round"><span><span class="switch-name">The same teams in every round</span></span><input class="switch" type="checkbox" id="every-round" name="every_round" value="1"{% if every_round %} checked{% endif %}></label></div>{% endif %}
     <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
   </form>

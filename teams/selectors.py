@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from events.models import Event
 from ops.moments import in_words
+from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
@@ -36,9 +37,7 @@ def locked_reason(event) -> str:
     if not rules_of(event).people_make_teams:
         return "The organisers have locked teams."
     if event.teams.filter(assignments__isnull=False).exists():
-        if not event.is_hackathon:
-            return "Teams can't change any more, because the judges know which ones they mark."
-        return "Teams are locked: faculty have been allocated to judge them."
+        return "Teams can't change any more, because the judges know which ones they mark."
     return ""
 
 
@@ -68,9 +67,11 @@ def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:
     if work.has_problems:
         lacks["no_problem"] = ("No problem yet", lambda team: team.problem_id is None)
     if work.has_ideas:
-        lacks["no_idea"] = ("No idea yet", lambda team: not team.has_idea)
+        lacks["no_idea"] = (f"No {event.idea_word} yet", lambda team: not team.has_idea)
     if event.has("rooms"):
         lacks["no_room"] = ("No room", lambda team: team.room_id is None)
+    if event.has("mentors"):
+        lacks["no_mentor"] = ("No mentor", lambda team: not team.mentor_display)
     return lacks
 
 
@@ -198,6 +199,25 @@ def work_of(event) -> Work:
     )
 
 
+# --- Rooms --------------------------------------------------------------------------------------
+
+
+def why_not_there(teams, room) -> str:
+    """Why these teams don't fit into this room together, or ""."""
+    there = room.teams.exclude(pk__in=[team.pk for team in teams]).count()
+    if not room.capacity or there + len(teams) <= room.capacity:
+        return ""
+    if len(teams) == 1:
+        return f"{room.name} already has {there} of {room.capacity} teams."
+    return f"{room.name} holds {counted(room.capacity, 'team')}; {there} {'is' if there == 1 else 'are'} already there and you picked {len(teams)}."
+
+
+def floor_name(on_floor, rooms) -> str:
+    """"floor 2", or "block R, floor 2" where these rooms are in more than one block. on_floor: as Room.on_floor says it."""
+    (block, floor), blocks = on_floor, {room.block for room in rooms if room.block}
+    return ", ".join(([f"block {block}"] if block and (len(blocks) > 1 or not floor) else []) + ([f"floor {floor}"] if floor else [])) or "an unknown floor"
+
+
 # --- What is recorded for a team ----------------------------------------------------------------
 
 
@@ -209,22 +229,3 @@ def is_used(team) -> bool:
 def named_after(team, person) -> bool:
     """The team's name is only this person's name, email or KL ID: a team that was made up for one person."""
     return clean_team_name(team.name).lower() in {clean_team_name(v).lower() for v in (person.full_name, person.email, person.student_id) if v}
-
-
-def made_up_teams(event) -> tuple[list[Team], list[tuple[Team, str]]]:
-    """The teams of one that are named after their only member, as older sheets made them: the ones to dissolve, and the ones
-    to keep, each with what is recorded for it."""
-    dissolve, keep = [], []
-    teams = Team.objects.filter(event=event).annotate(size=Count("members")).filter(size=1).order_by("name")
-    for team in teams.prefetch_related("members__registration__person"):
-        if not named_after(team, team.members.all()[0].registration.person):
-            continue
-        reasons = [label for label, used in (("allocations", team.assignments.exists()),
-                                             ("marks", team.assignments.filter(scores__isnull=False).exists()),
-                                             ("attendance", team.presences.exists() or team.attendance.exists()),
-                                             ("a round decision", team.outcomes.exists())) if used]
-        if reasons:
-            keep.append((team, "has " + ", ".join(reasons)))
-        else:
-            dissolve.append(team)
-    return dissolve, keep

@@ -3,7 +3,6 @@
 from django.db import IntegrityError, transaction
 
 from details.services import save_from_sheet
-from judging.rooms import put_in_room
 from people.finder import clean_id
 from people.models import normalise_email
 from registrations.answers import read_answer
@@ -12,7 +11,7 @@ from registrations.services import RegistrationError, add_person
 from teams.ideas import fill_in_work, read_work
 from teams.models import Team, clean_team_name
 from teams.selectors import find_team, membership_of, named_after
-from teams.services import TeamError, drop_if_empty, join, leave, room_called, set_mentor
+from teams.services import TeamError, drop_if_empty, join, leave, move_to_room, room_called, set_mentor
 
 from .grouping import BY_NAME, plan_teams
 from .sheet import Refused, Report, added_cells, job_of, who_in_row
@@ -166,9 +165,9 @@ def _fill_in(team, work, mentor, room, row, report, by) -> None:
         if job and team.mentor_id != job.person_id:
             set_mentor(team, job.person, by=by)
             if team.assignments.filter(faculty__person=job.person).exists():
-                report.warn(row, f"{job} mentors {team.name} now, but is also allocated to judge it. Remove that allocation.")
+                report.warn(row, f"{job} mentors {team.name} now, and marks it too. Give it another judge.")
         elif not job and team.mentor_name != mentor and not team.mentor_id:
             set_mentor(team, None, mentor)
-    if room:
-        for warning in put_in_room(team, room_called(team.event, room)):
-            report.warn(row, warning)
+    if room and (its_room := room_called(team.event, room)).pk != team.room_id:
+        move_to_room([team], its_room)
+        team.room = its_room

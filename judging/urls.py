@@ -17,6 +17,7 @@ urlpatterns = [
     path("manage/<slug:slug>/who-goes-where/plan/", plan_views.plan, name="event_plan"),
     path("manage/<slug:slug>/judges/", manage_views.judges, name="event_judges"),
     path("manage/<slug:slug>/judges/clear/", manage_views.judges_clear, name="event_judges_clear"),
+    path("manage/<slug:slug>/judges/start-over/", manage_views.start_over, name="event_judging_start_over"),
     path("manage/<slug:slug>/judges/<int:pk>/", manage_views.judge, name="event_judge"),
     path("manage/<slug:slug>/judges/<int:pk>/away/", manage_views.judge_away, name="event_judge_away"),
     path("manage/<slug:slug>/judges/sheets/<int:pk>/delete/", manage_views.sheet_delete, name="event_judge_sheet_delete"),

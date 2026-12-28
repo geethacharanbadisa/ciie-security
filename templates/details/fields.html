@@ -1,28 +1,32 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
-{% comment %}What an event asks students and faculty for: a line for each field, with a button for whoever may change them.{% endcomment %}
-{% block title %}Student and faculty fields · {{ event.title }}{% endblock %}
+{% comment %}What an event knows about the people in it, for whoever runs it. lists: [(whom it is about, its fields)].{% endcomment %}
+{% block title %}What you know about people · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-{% include "home/_back.html" %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'participants' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}People</a>
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ event.title }}</span>
-    <h1 class="heading-3">Student and faculty fields</h1>
-    <p>These fields appear on the student and faculty pages, in the Excel import's column matching, and in exports. Built-in fields are stored on the person's account.</p>
+    <h1 class="heading-3">What you know about people</h1>
+    <p>This stands on everybody's page, in the Excel files that you download, and among the columns of a sheet that you upload. Add what only this event needs, like a T-shirt size.</p>
   </div>
-  {% if can.manage_fields %}<div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="{% url 'event_field_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a field</a></div>{% endif %}
+  {% if can.manage_fields %}<div class="tool-actions"><a class="btn btn-primary" href="{% url 'event_field_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add something</a></div>{% endif %}
 </header>
-{% hackathon_nav "fields" %}
-<div class="panel"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
-  <thead><tr><th>For</th><th>Field</th><th>Type</th><th></th><th>Kind</th><th></th></tr></thead>
-  <tbody>{% for field in fields %}<tr>
-    <td>{{ field.get_applies_to_display }}</td>
-    <td>{{ field.label }}</td>
-    <td>{{ field.get_kind_display }}{% if field.choices %}: {{ field.choices|join:", " }}{% endif %}</td>
-    <td>{% if field.required or field.always_required %}Required{% else %}Optional{% endif %}</td>
-    <td>{% if field.builtin %}Built-in{% else %}Custom{% endif %}</td>
-    <td class="text-end text-nowrap">{% if can.manage_fields %}<a class="btn btn-quiet btn-sm" href="{% url 'event_field' event.slug field.pk %}">Edit</a>{% endif %}</td>
-  </tr>{% endfor %}</tbody>
-</table></div></div>
+
+{% for whom, fields in lists %}
+<h2 class="heading-6 mb-3">{{ whom }}</h2>
+<ul class="reg-list mb-4">
+  {% for field in fields %}
+  <li class="reg-row" data-testid="field">
+    <div class="person">
+      <div><span class="r-title">{{ field.label }}</span>{% if field.required or field.always_required %} <span class="tag">always filled in</span>{% endif %}{% if not field.builtin %} <span class="tag tag-blue">only here</span>{% endif %}</div>
+      <div class="caption-2 text-secondary">{{ field.get_kind_display }}{% if field.choices %}: {{ field.choices|join:", " }}{% endif %}</div>
+    </div>
+    {% if can.manage_fields %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_field' event.slug field.pk %}" aria-label="Change {{ field.label }}">Change</a></div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endfor %}
+</div>
 {% endblock %}

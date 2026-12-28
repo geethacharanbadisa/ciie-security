@@ -36,6 +36,14 @@ BUILTINS = {
 ATTR = {applies_to: {key: attr for key, _, _, attr in rows} for applies_to, rows in BUILTINS.items()}
 
 
+def whom_of(event) -> dict[str, str]:
+    """The people that this event knows something about: {"student" or "faculty": who that is}."""
+    whom = {"student": "Everyone who takes part"}
+    if event.has("judges") or event.has("mentors"):
+        whom["faculty"] = "Judges and mentors"
+    return whom
+
+
 def fields_of(event, applies_to) -> list[FieldDefinition]:
     """The fields for those who take part ("student") or for the faculty of this event. The built-in ones are made here, the first
     time somebody asks."""
@@ -75,11 +83,11 @@ def display(field, value) -> str:
     return str(value)
 
 
-def details_of(event, person, added_only=False) -> list[tuple[str, str]]:
-    """What this event knows about someone who takes part, besides their name: [(label, what it says)], without the empty ones.
-    added_only: not what is on their account."""
+def details_of(event, person, applies_to="student", *, added_only=False) -> list[tuple[str, str]]:
+    """What this event knows about someone who takes part ("student") or about one of its faculty, besides their name: [(label, what it
+    says)], without the empty ones. added_only: not what is on their account."""
     values = values_at(event, person)
-    known = [(field.label, display(field, value_of(field, person, values))) for field in fields_of(event, "student")
+    known = [(field.label, display(field, value_of(field, person, values))) for field in fields_of(event, applies_to)
              if field.builtin != "name" and not (added_only and field.builtin)]
     return [(label, text) for label, text in known if text]
 

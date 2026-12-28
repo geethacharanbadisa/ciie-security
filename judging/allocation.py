@@ -1,7 +1,7 @@
 """Who marks which team. Only this file gives a judge a team, and takes one away.
 
-There are several ways to pair judges and teams: by hand, shared out by the website, copied from another round, or read from an
-Excel sheet. They differ only in the pairs that they ask for. Which of those are allowed is the same for all of them (Rules).
+There are several ways to pair judges and teams: by hand, shared out by the website, or read from an Excel sheet. They differ only
+in the pairs that they ask for. Which of those are allowed is the same for all of them (Rules).
 """
 
 import random
@@ -18,10 +18,6 @@ from .rubric import eligible_team_ids, eligible_teams, settings_for, sheets_of
 from .selectors import floors_of_people
 
 BY_HAND, FROM_A_SHEET, SHARED_OUT = Assignment.Source.WEBSITE, Assignment.Source.IMPORT, Assignment.Source.RANDOM
-
-
-class AllocationError(Exception):
-    """Why nobody was given a team, in words for the page."""
 
 
 # --- Who may mark which team ------------------------------------------------------------------------
@@ -109,34 +105,6 @@ def take_away(sheets, with_marks=False) -> tuple[int, int]:
 
 
 @transaction.atomic
-def give_teams(round_, judges, teams) -> tuple[int, list[Refused]]:
-    """Each of these judges marks each of these teams. AllocationError says why nothing was given: at a hackathon, all the teams
-    that a judge marks in one round are in one room."""
-    if not judges or not teams:
-        raise AllocationError("Tick at least one faculty member and at least one team.")
-    if round_.event.is_hackathon:
-        _keep_to_one_room(round_, judges, teams)
-    return give(round_, [(judge, team) for team in teams for judge in judges], BY_HAND)
-
-
-def _keep_to_one_room(round_, judges, teams) -> None:
-    rooms = {team.room for team in teams}
-    if len(rooms) > 1:
-        names = ", ".join(sorted(map(_name_of, rooms)))
-        raise AllocationError(f"Pick teams from one room: one faculty member judges one room per round. You picked teams in {names}.")
-    elsewhere = (round_.assignments.filter(faculty__in=judges).exclude(team__room=rooms.pop())
-                 .select_related("faculty__person", "team__room").first())
-    if elsewhere:
-        raise AllocationError(
-            f"{elsewhere.faculty} already judges in {_name_of(elsewhere.team.room)} in {round_}. One faculty member judges one room "
-            "per round; remove that allocation first, or pick teams in that room.")
-
-
-def _name_of(room) -> str:
-    return room.name if room else "no room"
-
-
-@transaction.atomic
 def set_teams(judge, round_, teams) -> list[Team]:
     """Make these the teams that a judge marks in a round, less the ones they never mark. Returns the teams that stay although they
     aren't among these, because the judge has begun with them."""
@@ -145,13 +113,6 @@ def set_teams(judge, round_, teams) -> list[Team]:
     take_away(others)
     give(round_, [(judge, team) for team in teams], BY_HAND)
     return stay
-
-
-@transaction.atomic
-def copy_teams(round_, to) -> int:
-    """In the round "to", the judges get the teams that they have in this one, as far as those go on to it. Returns how many."""
-    rules, sheets = Rules(to.event), round_.assignments.filter(faculty__is_active=True).select_related("faculty__person", "team__room")
-    return give(to, [(sheet.faculty, sheet.team) for sheet in sheets if rules.is_in(sheet.team, to)], SHARED_OUT, rules)[0]
 
 
 # --- Sharing the teams out --------------------------------------------------------------------------
@@ -178,7 +139,7 @@ class _Sharing:
         self.round, self.rules, self.change = round_, rules, settings_for(round_.event).judges_change
         self.has = defaultdict(set)  # {team: its judges}
         self.known = defaultdict(set)  # {team: whoever marks it in another round}
-        self.many, self.room = Counter(), {}  # {judge: how many teams they have}, and the room of the last one
+        self.many = Counter()  # {judge: how many teams they have}
         self.pairs, elsewhere = [], defaultdict(set)
         for sheet in Assignment.objects.filter(round__event=round_.event, faculty__in=judges).select_related("team"):
             if sheet.round_id == round_.pk:
@@ -191,7 +152,6 @@ class _Sharing:
     def _note(self, judge_id, team) -> None:
         self.has[team.pk].add(judge_id)
         self.many[judge_id] += 1
-        self.room[judge_id] = team.room_id
 
     def _allowed(self, group, team) -> list[EventJob]:
         return [judge for judge in group if not self.rules.why_never(judge, team)]
@@ -200,10 +160,9 @@ class _Sharing:
         """Whether one of them marks this team in another round."""
         return not self.known[team.pk].isdisjoint(judge.pk for judge in group)
 
-    def best(self, team, groups, most=None) -> list:
+    def best(self, team, groups) -> list:
         """The groups that can take this team, the best one first: whoever knows it from another round, or whoever doesn't where
-        every round has other judges; then a group in which everyone may mark it, then the one with the fewest teams. most: a group
-        takes no more teams than this, all from one room, and one that has begun is filled up first."""
+        every round has other judges; then a group in which everyone may mark it, then the one with the fewest teams."""
 
         def load(group) -> int:
             return max(self.many[judge.pk] for judge in group)
@@ -212,13 +171,10 @@ class _Sharing:
             return {judge.pk for judge in group}
 
         def can_take_it(group) -> bool:
-            if self.has[team.pk] & ids(group) or not self._allowed(group, team):
-                return False
-            return not most or not load(group) or (load(group) < most and self.room[group[0].pk] == team.room_id)
+            return not self.has[team.pk] & ids(group) and bool(self._allowed(group, team))
 
         def order(group) -> tuple:
-            return (self.knows(group, team) == self.change, len(self._allowed(group, team)) < len(group),
-                    -load(group) if most else load(group), random.random())
+            return self.knows(group, team) == self.change, len(self._allowed(group, team)) < len(group), load(group), random.random()
 
         return sorted(filter(can_take_it, groups), key=order)
 
@@ -232,23 +188,22 @@ class _Sharing:
 
 
 @transaction.atomic
-def share_out(rounds, per_team: int, *, in_groups=False, most: int | None = None, again=False) -> Shared:
+def share_out(rounds, per_team: int, *, in_groups=False) -> Shared:
     """Give the teams judges until each has this many in each of these rounds. What a judge has already stays.
 
     Everyone gets about as many teams. Whoever marks a team in another round comes first, or last where the settings of the event
     say that the judges change. in_groups: the judges stay together in groups of this many, and a team without judges gets one whole
-    group (again: one with judges too, on top). most: a group gets no more teams than this, all from one room.
-    """
+    group."""
     judges, rules = list(rounds[0].event.jobs.judges().active().select_related("person")), Rules(rounds[0].event)
     shared = Shared()
     for round_ in rounds:
         sharing = _Sharing(round_, judges, rules)
         if not shared.groups:
             shared.groups = _groups(judges, per_team, sharing.together) if in_groups else [[judge] for judge in judges]
-        for team in _hard_ones_first(round_, shared.groups, rules, by_room=bool(most)):
+        for team in _hard_ones_first(round_, shared.groups, rules):
             has = sharing.has[team.pk]
-            wanted = max(per_team - len(has), 0) if not in_groups else 1 if again or not has else 0
-            chosen = sharing.best(team, shared.groups, most)[:wanted]
+            wanted = max(per_team - len(has), 0) if not in_groups else 0 if has else 1
+            chosen = sharing.best(team, shared.groups)[:wanted]
             for group in chosen:
                 sharing.put(team, group)
                 if sharing.change and sharing.knows(group, team) and team not in shared.again:
@@ -282,16 +237,16 @@ def _groups(judges, size, together) -> list[list[EventJob]]:
     return groups
 
 
-def _hard_ones_first(round_, groups, rules, by_room) -> list[Team]:
+def _hard_ones_first(round_, groups, rules) -> list[Team]:
     """The teams of a round in the order in which they get their judges. The ones that some judges never mark come first, while
-    there is a choice. by_room: room by room and by their numbers, or else in any order."""
+    there is a choice."""
     teams = list(eligible_teams(round_).select_related("room", "event"))
     random.shuffle(teams)
 
     def easy(team) -> int:
         return sum(not any(rules.why_never(judge, team) for judge in group) for group in groups)
 
-    return sorted(teams, key=lambda team: (team.room is None, _name_of(team.room), easy(team), team_number_order(team)) if by_room else easy(team))
+    return sorted(teams, key=easy)
 
 
 @transaction.atomic
@@ -340,16 +295,6 @@ def without_a_judge(round_):
     """The teams that go through this round and that nobody marks in it."""
     judged = Assignment.objects.filter(round=round_, faculty__is_active=True)
     return eligible_teams(round_).exclude(pk__in=judged.values("team"))
-
-
-def two_rooms(event) -> list[str]:
-    """At a hackathon, the judges whose teams are in more than one room in one round: an Excel sheet or a move can do that."""
-    rooms = defaultdict(set)
-    if event.is_hackathon:
-        for sheet in Assignment.objects.filter(round__event=event).select_related("round", "faculty__person", "team__room"):
-            rooms[sheet.round, sheet.faculty].add(_name_of(sheet.team.room))
-    return sorted(f"{judge} judges in {len(theirs)} rooms in {round_}: {', '.join(sorted(theirs))}."
-                  for (round_, judge), theirs in rooms.items() if len(theirs) > 1)
 
 
 def not_theirs_any_more(event) -> list[str]:

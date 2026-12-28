@@ -256,8 +256,6 @@ class MarkChange(models.Model):
 
 
 DEFAULT_BANDS = [{"name": "Strong", "min": 85}, {"name": "Adequate", "min": 60}, {"name": "Weak", "min": 30}, {"name": "Missing", "min": 0}]
-DEFAULT_PROMPTS = ["One strength to tell the team", "One thing the team must test next"]
-DEFAULT_RECOMMENDATIONS = ["Pursue as a startup", "Refine and re-test", "Pivot to a new problem"]
 
 
 class RubricSettings(models.Model):

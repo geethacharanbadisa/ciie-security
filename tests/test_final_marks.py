@@ -80,7 +80,7 @@ def test_final_sheet_one_row_per_team(marked, admin_user):
     header = final[0]
     assert list(header) == [
         "Team no", "Team", "Project title", "Category", "Members", "Members' KL IDs", "Room",
-        "Round 1 (out of 100)", "Round 2 (out of 100)", "Round 3 (out of 100)", "Weighted total (out of 100)", "Rank",
+        *(f"{round_.name} (out of 100)" for round_ in marked["rounds"]), "Weighted total (out of 100)", "Rank",
         "Furthest round reached", "Self-score gap (faculty % minus self-score %)", "Recommendation", "Red flags"]
     first, second = final[1], final[2]
     get = lambda row, h: row[header.index(h)]  # noqa: E731
@@ -89,8 +89,8 @@ def test_final_sheet_one_row_per_team(marked, admin_user):
     assert get(first, "Members") == "Student 11, Student 12" and get(first, "Members' KL IDs") == "2500010001, 2500010002"
     assert get(first, "Room") == "L502"
     # Each round is the average of the two evaluators' totals, out of 100.
-    assert [get(first, f"Round {n} (out of 100)") for n in (1, 2, 3)] == [75, 85, 85]
-    assert [get(second, f"Round {n} (out of 100)") for n in (1, 2, 3)] == [55, 65, 55]
+    assert [get(first, f"{round_.name} (out of 100)") for round_ in marked["rounds"]] == [75, 85, 85]
+    assert [get(second, f"{round_.name} (out of 100)") for round_ in marked["rounds"]] == [55, 65, 55]
     # Weighted with the rubric's weights 0.2, 0.3, 0.5.
     assert get(first, "Weighted total (out of 100)") == 83 and get(second, "Weighted total (out of 100)") == 58
     assert (get(first, "Rank"), get(second, "Rank")) == (1, 2)
@@ -135,22 +135,18 @@ def test_rubric_sheet(marked, admin_user):
 def test_download_button_for_admins_and_organisers_with_both_switches(client, marked, admin_user, organiser, make_person):
     event = marked["event"]
     url = reverse("event_export", args=[event.slug, "marks"])
-    for page in ("hackathon_dashboard", "hackathon_marks"):
-        client.force_login(admin_user)
-        assert 'data-testid="final-marks"' in client.get(reverse(page, args=[event.slug])).content.decode()
-    assert client.get(url).status_code == 200
+    here = lambda: 'data-testid="final-marks"' in client.get(reverse("event_marks", args=[event.slug])).content.decode()  # noqa: E731
+    client.force_login(admin_user)
+    assert here() and client.get(url).status_code == 200
     row, _ = give_job(event, organiser, "organiser", switches={"download": True, "see_marks": True})
     client.force_login(organiser)
-    assert 'data-testid="final-marks"' in client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    assert client.get(url).status_code == 200
+    assert here() and client.get(url).status_code == 200
     change_job(row, switches={"see_marks": False})
-    assert 'data-testid="final-marks"' not in client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    assert client.get(url).status_code == 403
+    assert client.get(reverse("event_marks", args=[event.slug])).status_code == client.get(url).status_code == 403
     change_job(row, switches={"download": False, "see_marks": True})
-    assert 'data-testid="final-marks"' not in client.get(reverse("hackathon_marks", args=[event.slug])).content.decode()
-    assert client.get(url).status_code == 403
+    assert not here() and client.get(url).status_code == 403
     volunteer = make_person(full_name="Vol Example")
     give_job(event, volunteer, "volunteer")
     client.force_login(volunteer)
     assert client.get(url).status_code == 403
-    assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
+    assert client.get(reverse("event_home", args=[event.slug])).status_code == 403

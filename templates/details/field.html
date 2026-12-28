@@ -1,0 +1,7 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}One thing that an event knows about people, to change, or a new one. field: it, once it is there.{% endcomment %}
+{% block below %}
+{% if field and not field.builtin %}
+<form class="mt-3" method="post" action="{% url 'event_field_delete' field.event.slug field.pk %}" onsubmit="return confirm('Take “{{ field.label|escapejs }}” off the list?');">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0" type="submit">Take it off the list</button></form>
+{% endif %}
+{% endblock %}

@@ -86,8 +86,12 @@ def _page(event, rights) -> Stop:
 def _who_does_what(event, rights) -> Stop:
     jobs = dict(event.jobs.active().values_list("job").annotate(n=Count("pk")))
     found = [counted(jobs[job.value], job.label.lower()) for job in Job if job.value in jobs]
-    return Stop("Who does what", "users", f"{get_text_list(found, 'and')}." if found else "Nobody helps yet.",
-                _to("event_people", event), "See who helps")
+    stop = Stop("Who does what", "users", f"{get_text_list(found, 'and')}." if found else "Nobody helps yet.", _to("event_people", event), "See who helps")
+    asking = event.faculty_requests.waiting().count() if event.has("judges") and rights.can("approve_requests") else 0
+    if asking:
+        stop.says += f" {counted(asking, 'person asks', 'people ask')} to be a judge."
+        stop.links.append(("Answer them", reverse("faculty_requests")))
+    return stop
 
 
 def _people(event, rights) -> Stop:
@@ -152,7 +156,7 @@ def _problems(event, rights) -> Stop | None:
 def _ideas(event, rights) -> Stop | None:
     if not event.has("ideas"):
         return None
-    title, one = ("Projects", "project") if event.is_hackathon else ("Ideas", "idea")
+    one, title = event.idea_word, f"{event.idea_word.capitalize()}s"
     teams, sent = event.teams.count(), event.teams.with_an_idea().count()
     says = f"{sent} of {counted(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
     if event.is_hackathon and not rules_of(event).ideas_until:
@@ -206,8 +210,8 @@ def _judging(event, rights) -> Stop | None:
 
 
 def _judges(event) -> str:
-    """The list of judges: a page of their own at a hackathon, else a part of Who does what."""
-    return _to("hackathon_manage_faculty", event) if event.is_hackathon else f"{_to('event_people', event)}#judges"
+    """The list of judges, a part of Who does what."""
+    return f"{_to('event_people', event)}#judges"
 
 
 def _look_at(right, event) -> tuple[str, str]:
@@ -224,12 +228,10 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
     """(where judging stands, the rights that the next thing to do needs, its page, its button). With nothing left to
     prepare there is only the first."""
     rounds = list(event.rounds.prefetch_related("criteria"))
-    if not rounds and not event.is_hackathon:
+    if not rounds:
         return "What do the judges look at, and how often?", ["edit_rounds"], _to("event_rounds", event), "Set up the judging"
     if not event.jobs.judges().active().exists():
-        return "No judges yet.", ["add_judges"], _to("hackathon_manage_faculty_add" if event.is_hackathon else "event_people", event), "Add a judge"
-    if not rounds:
-        return "No round yet: what the judges look at, and when they give marks.", ["edit_rounds"], _to("event_round_add", event), "Add a round"
+        return "No judges yet.", ["add_judges"], _to("event_people", event), "Add a judge"
     for round_ in rounds:
         if not round_.criteria.all():
             return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],

@@ -1,9 +1,5 @@
 """The judging of an event, for those who run it: its rounds, each with a mark sheet, which judge marks which team, the marks,
-and which teams go on to the next round.
-
-A hackathon still has pages of its own for these (hackathon/judging_views.py), so most of these lead there. Only the
-page that changes the marks of a judge is the same for all.
-"""
+and which teams go on to the next round."""
 
 from collections import defaultdict
 from copy import copy
@@ -24,32 +20,23 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from access.models import EventJob
-from access.parts import RUN_EVENT
 from access.rules import Rights, must
 from access.selectors import event_for
 from access.services import remove_job
+from ops.confirm import typed_the_phrase
 from ops.words import counted
-from teams.models import team_number_order
+from teams.models import room_order, team_number_order
 from times.selectors import judges_with_two_at_once, queues
 
 from . import allocation, rubric, services
 from .fairness import compare_judges, groups_apart
 from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
-from .models import Assignment, Round
-from .ready_made import lines_to_start_with, usual_lines
+from .models import Assignment, Round, RoundOutcome
+from .ready_made import lines_to_start_with, usual_lines, usual_rounds
 from .selectors import (
     chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, many_change_floors, missing_sheets, ranking,
-    rounds_with_counts, standings,
+    rounds_with_counts, standings, who_changes_floors,
 )
-
-
-def _event(request, slug, right=RUN_EVENT, block="judges"):
-    """The event at this address, for whoever has this right there. For what only the pages of the other kinds do."""
-    event = event_for(request.user, slug, right, block)
-    if event.is_hackathon:
-        raise Http404
-    return event
-
 
 # --- Rounds -----------------------------------------------------------------------------------------
 
@@ -63,8 +50,6 @@ def _may_add_a_round(event, rounds) -> bool:
 def rounds(request, slug):
     """The rounds of an event: when each one is, its mark sheet, and how many of those are in."""
     event = event_for(request.user, slug, block="judges")
-    if event.is_hackathon:
-        return redirect("hackathon_manage_rounds", slug)
     rights, rows = Rights(request.user, event), rounds_with_counts(event)
     if not rows and rights.can("edit_rounds"):
         return _set_up(request, event, rights)
@@ -86,8 +71,7 @@ def _set_up(request, event, rights):
     if looks_at == form.SAME:
         rounds = services.set_up_rounds(event, same_as=form.cleaned_data["source"])
     else:
-        names = ["First look", "Final"] if often == 2 else ["Judging"]
-        rounds = services.set_up_rounds(event, names, usual_lines(event) if looks_at == form.USUAL else ())
+        rounds = services.set_up_rounds(event, usual_rounds(event, often or 1), usual_lines(event) if looks_at == form.USUAL else ())
     if looks_at == form.OWN:
         return redirect(f"{reverse('event_round', args=[event.slug, rounds[0].pk])}?own=1")
     when = "now" if rounds[0].state == "open" else "as soon as the event starts"
@@ -100,8 +84,6 @@ def _set_up(request, event, rights):
 def round_page(request, slug, pk=None):
     """A round and its mark sheet, which nobody changes any more once marks are given (an admin can unlock it)."""
     event = event_for(request.user, slug, "edit_rounds", "judges")
-    if event.is_hackathon:
-        return redirect("hackathon_manage_round_edit", slug, pk) if pk else redirect("hackathon_manage_round_add", slug)
     rights = Rights(request.user, event)
     if pk:
         round_ = get_object_or_404(Round, pk=pk, event=event)
@@ -156,7 +138,7 @@ def round_do(request, slug, pk, action):
     if action not in DOES:
         raise Http404
     right, do, says = DOES[action]
-    round_ = get_object_or_404(_event(request, slug, right).rounds, pk=pk)
+    round_ = get_object_or_404(event_for(request.user, slug, right, "judges").rounds, pk=pk)
     do(round_)
     messages.success(request, says.format(round_.name))
     return redirect("event_rounds", slug)
@@ -165,7 +147,7 @@ def round_do(request, slug, pk, action):
 @login_required
 @require_POST
 def round_delete(request, slug, pk):
-    round_ = get_object_or_404(_event(request, slug, "edit_rounds").rounds, pk=pk)
+    round_ = get_object_or_404(event_for(request.user, slug, "edit_rounds", "judges").rounds, pk=pk)
     if not services.delete_round(round_):
         messages.error(request, "The judges have teams in this round. Take those away first.")
         return redirect("event_round", slug, pk)
@@ -176,10 +158,8 @@ def round_delete(request, slug, pk):
 @never_cache
 @login_required
 def mark_sheets(request, slug):
-    """The few things that go for all the mark sheets. The hackathon's page for them (rubric_settings) has every one."""
+    """The few things that go for all the mark sheets. What most events do without is on a page of its own (rubric_views.py)."""
     event = event_for(request.user, slug, "manage_fields", "judges")
-    if event.is_hackathon:
-        return redirect("rubric_settings", slug)
     form = SheetsForm(request.POST or None, instance=copy(rubric.settings_for(event)))
     if request.method == "POST" and form.is_valid():
         services.save_settings(form.save(commit=False), form.weights())
@@ -209,8 +189,6 @@ class JudgeRow:
 def judges(request, slug):
     """The judges, each with their teams in a round, and one button that shares the teams out."""
     event = event_for(request.user, slug, block="judges")
-    if event.is_hackathon:
-        return redirect("hackathon_manage_allocations", slug)
     rights, all_rounds = Rights(request.user, event), list(event.rounds.all())
     round_, working = chosen_round(all_rounds, request.GET.get("round")), event.jobs.judges().active().count()
     shown = {"event": event, "can": rights, "rounds": all_rounds, "round": round_, "teams": event.teams.count(), "judges": working}
@@ -233,6 +211,7 @@ def judges(request, slug):
         "alone": [] if undecided else sorted(allocation.without_a_judge(round_), key=team_number_order),
         "clashes": judges_with_two_at_once(queues(event, round_)) if event.has("times") else [],
         "walking": many_change_floors(event) if event.has("rooms") else 0,
+        "has_marks": rights.can("change_marks") and rights.can("edit_allocations") and Assignment.objects.filter(round__event=event).begun().exists(),
     })
 
 
@@ -295,10 +274,8 @@ def _names(things) -> str:
 @never_cache
 @login_required
 def judge(request, slug, pk):
-    """Tick the teams that one judge marks in a round, or in all of them."""
+    """Tick the teams that one judge marks in a round, or in all of them. Where there are rooms, the teams stand room by room."""
     event = event_for(request.user, slug, "edit_allocations", "judges")
-    if event.is_hackathon:
-        return redirect("hackathon_manage_allocations", slug)
     judge = get_object_or_404(event.jobs.judges().active().select_related("person"), pk=pk)
     all_rounds = list(event.rounds.all())
     round_ = chosen_round(all_rounds, request.GET.get("round"))
@@ -324,9 +301,17 @@ def judge(request, slug, pk):
         "has_teams_left": bool(allocation.still_to_mark(judge)),
         "every_round": (not rubric.settings_for(event).judges_change and all(teams in (set(), set(now)) for teams in elsewhere)
                         and (any(elsewhere) or not rubric.eliminating(event))),
-        "rows": [{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": rules.why_never(judge, team),
-                  "others": others[team.pk]} for team in teams],
+        "rooms": _by_room([{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": rules.why_never(judge, team),
+                            "others": others[team.pk]} for team in teams]),
     })
+
+
+def _by_room(rows) -> list[tuple]:
+    """[(a room, the rows of its teams)], floor by floor, with the teams that have no room under None at the end."""
+    rows_of = defaultdict(list)
+    for row in rows:
+        rows_of[row["team"].room].append(row)
+    return sorted(rows_of.items(), key=lambda one: (one[0] is None, one[0] and room_order(one[0])))
 
 
 def _set_teams(request, judge, rounds, teams) -> None:
@@ -334,13 +319,15 @@ def _set_teams(request, judge, rounds, teams) -> None:
         if stay := allocation.set_teams(judge, round_, teams):
             messages.warning(request, f"{round_.name}: {_names(stay)} stayed, because this judge has given them marks there.")
     messages.success(request, f"Saved the teams of {judge}.")
+    if where := who_changes_floors(judge.event).get(judge.person_id):
+        messages.warning(request, where)
 
 
 @never_cache
 @login_required
 def judge_away(request, slug, pk):
     """A judge can't come: who marks their teams instead? What they have begun with stays with them, and so do their marks."""
-    event = _event(request, slug, "edit_allocations")
+    event = event_for(request.user, slug, "edit_allocations", "judges")
     judge, rights = get_object_or_404(event.jobs.judges().select_related("person"), pk=pk), Rights(request.user, event)
     left = allocation.still_to_mark(judge)
     if not left:
@@ -390,7 +377,7 @@ def _pass_on(request, judge, rounds, to, leaves: bool) -> None:
 @require_POST
 def sheet_delete(request, slug, pk):
     """Take one team away from a judge, with the marks that they gave it."""
-    event = _event(request, slug, "change_marks")
+    event = event_for(request.user, slug, "change_marks", "judges")
     must(request.user, "edit_allocations", event)
     sheet = get_object_or_404(Assignment.objects.select_related("round__event", "faculty__person", "team"), pk=pk, round__event=event)
     allocation.take_away(Assignment.objects.filter(pk=pk), with_marks=True)
@@ -402,11 +389,27 @@ def sheet_delete(request, slug, pk):
 @require_POST
 def judges_clear(request, slug):
     """Take all the teams away from all the judges. What someone has begun with stays."""
-    event = _event(request, slug, "edit_allocations")
+    event = event_for(request.user, slug, "edit_allocations", "judges")
     gone, kept = allocation.take_away(Assignment.objects.filter(round__event=event))
     messages.success(request, "The judges have no teams any more." if not kept else
                      f"Done. The {counted(kept, 'mark sheet')} that a judge has begun with stayed.")
     return redirect("event_judges", slug)
+
+
+@never_cache
+@login_required
+def start_over(request, slug):
+    """When it was only a try-out: takes away all the marks too, after typing a phrase. For whoever may change marks."""
+    event = event_for(request.user, slug, "change_marks", "judges")
+    must(request.user, "edit_allocations", event)
+    if request.method == "POST" and typed_the_phrase(request):
+        gone = services.start_over(event)
+        messages.success(request, f"{counted(gone, 'mark sheet')} {'is' if gone == 1 else 'are'} gone, with the marks. The judges have no teams any more.")
+        return redirect("event_judges", slug)
+    sheets = Assignment.objects.filter(round__event=event)
+    return render(request, "judging/start_over.html", {
+        "event": event, "title": "Start the judging again", "back": reverse("event_judges", args=[slug]), "back_name": "Who marks which team",
+        "sheets": sheets.count(), "begun": sheets.begun().count(), "went_on": RoundOutcome.objects.filter(round__event=event).exists()})
 
 
 # --- The marks, and who goes on ---------------------------------------------------------------------
@@ -418,8 +421,6 @@ def marks(request, slug):
     """The teams of a round, the best first, each with the mark sheets of its judges. Where all rounds count, there is also a
     page with all of them together, and it comes first."""
     event = event_for(request.user, slug, "see_marks", "judges")
-    if event.is_hackathon:
-        return redirect("hackathon_marks", slug)
     all_rounds, count = list(event.rounds.all()), deciding_rounds(event)
     asked = next((round_ for round_ in all_rounds if str(round_.pk) == request.GET.get("round")), None)
     shown = {"event": event, "can": Rights(request.user, event), "rounds": all_rounds, "all_count": len(count) > 1}
@@ -480,8 +481,6 @@ def change_marks(request, slug, pk):
 def who_goes_on(request, slug, pk):
     """Tick the teams of a round that go on to the next one. The teams see it on their own page as soon as it is saved."""
     event = event_for(request.user, slug, block="rounds")
-    if event.is_hackathon:
-        return redirect("hackathon_advance", slug, pk)
     if not Rights(request.user, event).is_admin:
         raise PermissionDenied
     round_ = get_object_or_404(event.rounds, pk=pk)

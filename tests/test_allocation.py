@@ -9,14 +9,14 @@ from access.models import EventJob
 from access.services import change_job, give_job
 from home.exports import build_export
 from judging import allocation, rubric
-from judging.allocation import AllocationError, give_teams, pass_on, set_teams, share_out, take_away
+from judging.allocation import pass_on, set_teams, share_out, take_away
 from judging.models import Assignment
-from judging.selectors import groups_in
+from judging.selectors import groups_in, who_changes_floors
 from judging.services import change_settings, save_ratings
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
-from tests.marking import give, give_marks, make_round, make_teams
+from tests.marking import give, give_marks, give_teams, make_round, make_teams
 
 pytestmark = pytest.mark.django_db
 Job = EventJob.Job
@@ -100,21 +100,17 @@ def test_a_judge_who_becomes_the_mentor_of_a_team_later_is_pointed_out(quiz):
     assert allocation.not_theirs_any_more(event) == ["Prof. Neither should not mark Free in Final: they mentor this team."]
 
 
-def test_one_room_for_a_judge_is_a_rule_of_hackathons_only(make_event, judges_at):
-    for kind, one_room in (("hackathon", True), ("ideathon", False)):
-        event = make_event(kind=kind, title=f"The {kind}")
-        (judge,), rooms, round_ = judges_at(event, "Prof. Asha"), [Room.objects.create(event=event, name=name) for name in ("L502", "L503")], make_round(event)
-        here, there = [Team.objects.create(event=event, name=room.name, room=room) for room in rooms]
-        if one_room:
-            with pytest.raises(AllocationError, match="Pick teams from one room.*L502, L503"):
-                give_teams(round_, [judge], [here, there])
-            give_teams(round_, [judge], [here])
-            with pytest.raises(AllocationError, match="Prof. Asha already judges in L502 in Final"):
-                give_teams(round_, [judge], [there])
-            assert teams_of(judge) == {"L502"}
-        else:
-            assert give_teams(round_, [judge], [here, there]) == (2, [])
-            assert allocation.two_rooms(event) == []
+@pytest.mark.parametrize("kind", ["hackathon", "quiz"])
+def test_whoever_has_teams_on_two_floors_is_pointed_out(make_event, judges_at, make_person, kind):
+    event = make_event(kind="session" if kind == "quiz" else kind, blocks=["names", "teams", "judges", "mentors", "rooms"])
+    (asha,), round_ = judges_at(event, "Prof. Asha"), make_round(event)
+    teams = [Team.objects.create(event=event, name=code, room=Room.objects.create(event=event, name=code)) for code in ("L501", "L502", "L301")]
+    assert give_teams(round_, [asha], teams[:2]) == (2, []) and not who_changes_floors(event)  # from room to room is fine
+    assert give_teams(round_, [asha], teams[2:]) == (1, [])  # and nothing is refused
+    assert list(who_changes_floors(event).values()) == ["Prof. Asha has teams on floor 3 and floor 5."]
+    ravi = make_person(full_name="Prof. Ravi")
+    event.teams.exclude(name="L502").update(mentor=ravi)
+    assert list(who_changes_floors(event).values()) == ["Prof. Asha has teams on floor 3 and floor 5.", "Prof. Ravi has teams on floor 3 and floor 5."]
 
 
 # --- Giving teams and taking them away ----------------------------------------------------------------
@@ -254,28 +250,6 @@ def test_a_group_leaves_out_who_may_not_mark_a_team(quiz):
     assert judges_of(guided, round_) == {member.pk, neither.pk}
 
 
-def test_no_more_teams_than_a_group_can_see(ideathon, judges_at):
-    judges_at(ideathon, *(f"Prof. {n}" for n in range(4)))
-    make_teams(ideathon, *(f"Team {n}" for n in range(1, 8)))
-    shared = share_out([make_round(ideathon)], 2, in_groups=True, most=3)
-    assert shared.given == 12 and [team.name for team in shared.short] == ["Team 7"] and not shared.idle
-    Assignment.objects.all().delete()
-    shared = share_out([make_round(ideathon, "Second look")], 2, in_groups=True, most=7)
-    assert shared.given == 14 and not shared.short and len(shared.idle) == 1  # one group sees them all
-
-
-def test_the_next_round_has_the_same_judges(ideathon, judges_at, admin_user):
-    asha, ravi = judges_at(ideathon, "Prof. Asha", "Prof. Ravi")
-    rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
-    first, final = make_round(ideathon, "First look"), make_round(ideathon, "Final")
-    give(asha, first, rocket, comet)
-    give(ravi, first, orbit)
-    for team in (rocket, comet, orbit):
-        first.outcomes.create(team=team, advanced=team != comet, decided_by=admin_user)
-    change_job(ravi, is_active=False)
-    assert allocation.copy_teams(first, final) == 1 and teams_of(asha, final) == {"Rocket"} and not teams_of(ravi, final)
-
-
 def test_a_judge_who_cannot_come(ideathon, judges_at):
     asha, ravi, meena = judges_at(ideathon, "Prof. Asha", "Prof. Ravi", "Prof. Meena")
     rocket, comet, orbit, lotus = make_teams(ideathon, "Rocket", "Comet", "Orbit", "Lotus")
@@ -339,18 +313,15 @@ def test_groups_that_stay_together(ideathon, judges_at):
     assert [group.teams for group in groups_in(round_, ideathon.teams.filter(name="Orbit"))] == [[orbit]]
 
 
-@pytest.mark.parametrize("kind, fine", [("ideathon", "None."), ("hackathon", "None: every faculty member judges one room per round and no mentor judges their own team.")])
+@pytest.mark.parametrize("kind, fine", [("ideathon", "None."), ("hackathon", "None: nobody has to change floors and no mentor judges their own team.")])
 def test_the_excel_file_says_which_rules_were_looked_at(make_event, judge_at, kind, fine):
     event = make_event(kind=kind)
-    if not event.has("rooms"):
-        event.blocks = [*event.blocks, "rooms"]
-        event.save(update_fields=["blocks"])
     asha, round_ = judge_at(event, "Prof. Asha"), make_round(event)
     teams = make_teams(event, "Rocket", "Comet")
-    for team, name in zip(teams, ("R1", "R2"), strict=True):
+    for team, name in zip(teams, ("L501", "L301"), strict=True):
         Team.objects.filter(pk=team.pk).update(room=Room.objects.create(event=event, name=name))
     Assignment.objects.create(round=round_, faculty=asha, team=teams[0])
     warnings = lambda: [row[0] for row in rows_of(build_export(event, "allocations", None)[1], "Warnings")[1:]]  # noqa: E731
     assert warnings() == [fine]
     Assignment.objects.create(round=round_, faculty=asha, team=teams[1])
-    assert warnings() == ([f"Prof. Asha judges in 2 rooms in {round_}: R1, R2."] if event.is_hackathon else [fine])
+    assert warnings() == ["Prof. Asha has teams on floor 3 and floor 5."]

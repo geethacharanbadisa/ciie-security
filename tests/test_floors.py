@@ -3,7 +3,6 @@ from decimal import Decimal
 from io import BytesIO
 
 import pytest
-from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -11,9 +10,9 @@ from openpyxl import load_workbook
 from access.services import change_job, give_job
 from attendance.services import make_links, note
 from hackathon.models import Attendance
-from judging.allocation import copy_teams, share_out, two_rooms
+from judging.allocation import share_out
 from judging.models import Assignment, Criterion, Round, Score
-from judging.rooms import apply_plan, move_group, plan_rooms, why_not_move
+from judging.planner import Wishes, make_plan
 from judging.selectors import groups_in
 from people.models import Person
 from registrations.services import register
@@ -65,7 +64,7 @@ def test_room_numbers_give_block_and_floor(hack):
     assert (room.block, room.floor) == ("R", "2")
 
 
-def test_random_allocation_is_even_avoids_mentors_and_can_copy(hack):
+def test_random_allocation_is_even_and_avoids_mentors(hack):
     event, round1, faculty = hack["event"], hack["round"], hack["faculty"]
     t1 = Team.objects.get(event=event, name="T1")
     t1.mentor = faculty[0].person
@@ -75,9 +74,6 @@ def test_random_allocation_is_even_avoids_mentors_and_can_copy(hack):
     assert loads == [2, 2, 2, 2]
     assert not Assignment.objects.filter(round=round1, team=t1, faculty=faculty[0]).exists()
     assert share_out([round1], 1, in_groups=True).given == 0  # every team has someone
-    round2 = Round.objects.create(event=event, name="Round 2", position=2)
-    assert copy_teams(round1, round2) == 8
-    assert set(Assignment.objects.filter(round=round2).values_list("faculty", "team")) == set(Assignment.objects.filter(round=round1).values_list("faculty", "team"))
 
 
 def test_two_judges_per_team_form_panels(hack):
@@ -86,69 +82,13 @@ def test_two_judges_per_team_form_panels(hack):
     assert [group.size for group in groups] == [4, 4] and all(len(group.judges) == 2 for group in groups)
 
 
-def test_rooms_are_assigned_by_capacity_one_room_per_faculty(client, hack, admin_user):
-    event, round1 = hack["event"], hack["round"]
-    share_out([round1], 1, in_groups=True)
-    Room.objects.create(event=event, name="R206", capacity=4)
-    Room.objects.create(event=event, name="R207", capacity=4)
-    Room.objects.create(event=event, name="S101", capacity=3)
-    client.force_login(admin_user)
-    url = reverse("hackathon_rooms_plan", args=[event.slug]) + f"?round={round1.pk}"
-    preview = client.get(url)
-    assert preview.status_code == 200 and b"Save these rooms" in preview.content
-    assert not Team.objects.filter(event=event, room__isnull=False).exists()  # preview saves nothing
-    client.post(reverse("hackathon_rooms_plan", args=[event.slug]), {"round": round1.pk, "action": "apply"})
-    for room in Room.objects.filter(event=event):
-        assert room.teams.count() <= room.capacity
-    for f in hack["faculty"]:
-        assert Assignment.objects.filter(round=round1, faculty=f).values("team__room").distinct().count() == 1
-    assert two_rooms(event) == []
-
-
-def test_room_assignment_explains_what_is_short(hack):
-    event, round1 = hack["event"], hack["round"]
-    a = hack["faculty"][0]
-    for team in Team.objects.filter(event=event):
-        Assignment.objects.create(round=round1, faculty=a, team=team, source=Assignment.Source.RANDOM)
-    Room.objects.create(event=event, name="R206", capacity=4)
-    Room.objects.create(event=event, name="R207", capacity=4)
-    plan = plan_rooms(round1)
-    assert plan.errors == ["Dr. A's 8 teams must share one room, but the largest room holds 4. Add a bigger room, or allocate fewer teams to them."]
-    with pytest.raises(ValidationError):
-        apply_plan(round1)
-    assert not Team.objects.filter(event=event, room__isnull=False).exists()
-    Room.objects.filter(event=event).update(capacity=3)
-    assert "8 teams, but the rooms hold 6 in total" in plan_rooms(round1).errors[0]
-
-
-def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
-    event, round1 = hack["event"], hack["round"]
-    share_out([round1], 1, in_groups=True)
-    r206 = Room.objects.create(event=event, name="R206", capacity=4)
-    r207 = Room.objects.create(event=event, name="R207", capacity=4)
-    Room.objects.create(event=event, name="S101", capacity=3)
-    apply_plan(round1)
-    team = Team.objects.filter(event=event, room=r206).first()
-    other = r207 if team.room == r206 else r206
-    problems = why_not_move([team], other)
-    assert any("two rooms" in p for p in problems)
-    faculty = Assignment.objects.filter(round=round1, team=team).first().faculty
-    full = Room.objects.create(event=event, name="R208", capacity=1)
-    with pytest.raises(ValidationError, match="holds 1 teams"):
-        move_group(round1, faculty, full)
-    big = Room.objects.create(event=event, name="R209", capacity=10)
-    group = move_group(round1, faculty, big)
-    assert all(Team.objects.get(pk=t.pk).room == big for t in group.teams)
-
-
 @pytest.fixture
-def judged(hack):
-    """Rooms assigned, one submitted mark with a distinctive value and remark, and a volunteer."""
+def judged(hack, admin_user):
+    """Rooms and judges given out, one submitted mark with a distinctive value and remark, and a volunteer."""
     event, round1 = hack["event"], hack["round"]
-    share_out([round1], 1, in_groups=True)
     Room.objects.create(event=event, name="R206", capacity=4)
     Room.objects.create(event=event, name="R207", capacity=4)
-    apply_plan(round1)
+    make_plan(event, Wishes(per_team=1)).carry_out(by=admin_user)
     a = Assignment.objects.filter(round=round1).first()
     Score.objects.create(assignment=a, criterion=round1.criteria.get(), marks=Decimal("7.75"))
     a.remarks = "Secret remark"
@@ -173,7 +113,7 @@ def test_volunteers_never_see_marks(client, judged):
         assert response.status_code == 200
         text = text_of_xlsx(response.content)
         assert "7.75" not in text and "Secret remark" not in text
-    for url in (reverse("hackathon_marks", args=[event.slug]), reverse("hackathon_dashboard", args=[event.slug]),
+    for url in (reverse("event_marks", args=[event.slug]), reverse("event_home", args=[event.slug]),
                 reverse("event_export", args=[event.slug, "marks"]), reverse("event_export", args=[event.slug, "teams"]),
                 reverse("event_marks_change", args=[event.slug, judged["assignment"].pk])):
         assert client.get(url).status_code == 403, url
@@ -255,12 +195,14 @@ def test_by_floor_says_how_attendance_was_taken_last(client, judged, admin_user)
     assert "After lunch: 1 of 2" in words(client.get(f"{floors}?print=1").content.decode())
 
 
-def test_the_file_of_new_logins_has_volunteers_too(client, judged, admin_user):
-    event = judged["event"]
+def test_the_files_of_new_logins(client, judged, admin_user):
     client.force_login(admin_user)
-    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), {
-        "which": "new", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}).content, "Logins")
-    assert ("Vol Unteer", "Volunteer") in [row[:2] for row in rows]
+
+    def names(who) -> list[str]:
+        file = client.post(reverse("event_login_details", args=[judged["event"].slug, who]), {"file": "new"}).content
+        return [row[0] for row in rows_of(file, "Logins")[1:]]
+
+    assert names("people") == ["Vol Unteer"] and names("faculty") == ["Dr. A", "Dr. B", "Dr. C", "Dr. D"]
 
 
 def _wizard(client, slug, kind, file):
@@ -294,16 +236,17 @@ def test_exports_have_block_floor_and_room(client, judged, admin_user):
 def test_room_form_asks_only_number_and_capacity(client, hack, admin_user):
     event = hack["event"]
     client.force_login(admin_user)
-    form = client.get(reverse("hackathon_manage_room_add", args=[event.slug])).content.decode()
+    rooms = reverse("event_rooms", args=[event.slug])
+    form = client.get(rooms).content.decode()
     assert 'name="name"' in form and 'name="capacity"' in form
     for hidden in ("block", "floor", "building"):
         assert f'name="{hidden}"' not in form
-    bad = client.post(reverse("hackathon_manage_room_add", args=[event.slug]), {"name": "Main hall", "capacity": 3})
+    bad = client.post(rooms, {"name": "Main hall", "capacity": 3})
     assert b"Use a room number like L502" in bad.content
-    client.post(reverse("hackathon_manage_room_add", args=[event.slug]), {"name": "l502", "capacity": 3})
+    client.post(rooms, {"name": "l502", "capacity": 3})
     room = Room.objects.get(event=event, name="L502")
     assert (room.block, room.floor, room.capacity) == ("L", "5", 3)
-    dupe = client.post(reverse("hackathon_manage_room_add", args=[event.slug]), {"name": "L 502", "capacity": 2})
+    dupe = client.post(rooms, {"name": "L 502", "capacity": 2})
     assert b"There is already a room L502" in dupe.content
     # Students see just the room number.
     team = Team.objects.filter(event=event).first()

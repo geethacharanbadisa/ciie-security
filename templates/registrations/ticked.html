@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% comment %}What happens to the ticked people: which team they go to (do: team), or whether they really leave the event (do: remove).
-ticked: their places; people: the name of the only one, or "3 people"; names: who they are, when they are more than one.{% endcomment %}
-{% block title %}{% if do == "remove" %}Remove {{ people }}{% else %}A team for {{ people }}{% endif %} · {{ event.title }}{% endblock %}
+{% comment %}What happens to the ticked people: which team they go to (do: team), whether they get their login details by email (do: login), or whether
+they really leave the event (do: remove). ticked: their places; people: the name of the only one, or "3 people"; names: who they are, when they
+are more than one; can_sign_in: how many of them have a password that they use, or that was emailed to them; days: how long a new one works.{% endcomment %}
+{% block title %}{% if do == "remove" %}Remove {{ people }}{% elif do == "login" %}Login details for {{ people }}{% else %}A team for {{ people }}{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 {% if from_their_page %}{% url 'participant' event.slug ticked.0.pk as back %}{% else %}{% url 'participants' event.slug as back %}{% endif %}
@@ -10,7 +11,7 @@ ticked: their places; people: the name of the only one, or "3 people"; names: wh
   <header class="tool-head tool-head-tight">
     <div>
       <span class="eyebrow">{{ event.title }}</span>
-      <h1 class="heading-3">{% if do == "remove" %}Remove {{ people }}?{% else %}A team for {{ people }}{% endif %}</h1>
+      <h1 class="heading-3">{% if do == "remove" %}Remove {{ people }}?{% elif do == "login" %}Email login details to {{ people }}?{% else %}A team for {{ people }}{% endif %}</h1>
       {% if names %}<p>{{ names }}.</p>{% endif %}
     </div>
   </header>
@@ -22,6 +23,11 @@ ticked: their places; people: the name of the only one, or "3 people"; names: wh
     {% if do == "remove" %}
     <p>They lose their place{% if in_teams %} and leave their team{% endif %}. The website doesn't tell them, so do that yourself if they should know.</p>
     <button class="btn btn-primary btn-lg w-100" type="submit" name="do" value="remove">Yes, remove them</button>
+    <a class="btn btn-quiet w-100 mt-2" href="{{ back }}">No, go back</a>
+    {% elif do == "login" %}
+    <p>{% if names %}Each of them gets{% else %}They get{% endif %} an email with a new temporary password. It works for {{ days }} days, and then they choose their own.</p>
+    {% if can_sign_in %}<div class="alert alert-warning">{% if not names %}They have{% elif can_sign_in == ticked|length %}All of them have{% elif can_sign_in == 1 %}One of them has{% else %}{{ can_sign_in }} of them have{% endif %} a password already. It stops working.</div>{% endif %}
+    <button class="btn btn-primary btn-lg w-100" type="submit" name="do" value="login">Yes, send {% if names %}them{% else %}it{% endif %}</button>
     <a class="btn btn-quiet w-100 mt-2" href="{{ back }}">No, go back</a>
     {% else %}
     {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}

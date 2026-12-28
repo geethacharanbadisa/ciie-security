@@ -15,7 +15,6 @@ from django.utils.text import capfirst, get_text_list
 from access.models import EventJob
 from access.services import give_job
 from judging.allocation import set_volunteer_rooms
-from judging.models import Assignment
 from people.finder import find_typed
 from people.models import Person, is_kl_email, is_kl_id
 from people.services import issue_temp_password
@@ -330,8 +329,6 @@ def decide(request, approve, answer="", *, by) -> None:
 @transaction.atomic
 def delete_room(room) -> None:
     """A classroom goes, with its links that nobody used. Its teams have no room then. AttendanceError says why it has to stay."""
-    if room.event.is_hackathon and Assignment.objects.filter(team__room=room).exists():
-        raise AttendanceError(f"Faculty are allocated to teams in {room.name}. Move the teams or remove the allocations first.")
     if Presence.objects.filter(list__room=room).exists() or ChangeRequest.objects.filter(list__room=room).exists():
         raise AttendanceError(f"Attendance was taken in {room.name}, so the room stays. Its number can still be changed.")
     room.attendance_lists.all().delete()

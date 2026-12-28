@@ -1,4 +1,4 @@
-""""Replace the old list": what is at an event already and not in the new sheet goes, and whoever has allocations, marks or attendance
+""""Replace the old list": what is at an event already and not in the new sheet goes, and whatever has judges, marks or attendance
 stays, and is listed."""
 
 from dataclasses import dataclass, field
@@ -75,7 +75,7 @@ def _places(sheet) -> Replacing:
     places = sheet.event.registrations.filter(status=Registration.Status.CONFIRMED).select_related("person", "team_membership__team")
     for place in places.exclude(person__in=named).order_by("person__full_name"):
         if place.team is not None and is_used(place.team):
-            found.keep.append((place, f"their team {place.team.name} has allocations, marks or attendance"))
+            found.keep.append((place, f"their team {place.team.name} has judges, marks or attendance"))
         elif noted_about(place) or place.change_requests.exists():
             found.keep.append((place, "they have attendance"))
         else:
@@ -87,7 +87,7 @@ def _judges(sheet) -> Replacing:
     found, named = Replacing(), _named(sheet)
     for job in sheet.event.jobs.judges().select_related("person").exclude(person__in=named).order_by("person__full_name"):
         if job.assignments.exists() or job.attendance.exists():
-            found.keep.append((job, "they have allocations or attendance"))
+            found.keep.append((job, "they have teams to mark or attendance"))
         else:
             found.remove.append(job)
     return found
@@ -98,7 +98,7 @@ def _teams(sheet) -> Replacing:
     found = Replacing()
     for team in Team.objects.filter(event=sheet.event).order_by("name"):
         if is_used(team):
-            found.keep.append((team, "it has allocations, marks, attendance or a round decision"))
+            found.keep.append((team, "it has judges, marks, attendance or a decision of a round"))
         else:
             found.remove.append(team)
     return found

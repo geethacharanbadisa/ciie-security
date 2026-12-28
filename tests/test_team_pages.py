@@ -272,20 +272,14 @@ def test_only_the_teams_of_this_event(ideathon, organiser, make_event, team_of, 
     assert page_of(organiser, "event_team_people", ideathon.slug, ours.pk, send={"action": "add", "chosen": place.pk}) == 404
 
 
-def test_other_kinds_of_events(make_event, organiser, team_of, client):
-    """A session has no teams, and a hackathon has pages of its own for them."""
+def test_only_where_there_are_teams(make_event, organiser, team_of, page_of):
     session, hack = make_event(kind="session"), make_event(kind="hackathon")
     for event in (session, hack):
         give_job(event, organiser, Job.ORGANISER)
-    rockets, _ = team_of(hack, "Asha Rao", "Rockets")
-    room = Room.objects.create(event=hack, name="L502")
-    client.force_login(organiser)
-    answer = lambda event, name, *args: client.get(reverse(name, args=[event.slug, *args]))  # noqa: E731
-    assert answer(session, "event_teams").status_code == answer(session, "event_rooms").status_code == answer(session, "event_team_new").status_code == 404
-    for name, args, theirs in (("event_teams", [], "hackathon_manage_teams"), ("event_team", [rockets.pk], "hackathon_manage_team_edit"),
-                               ("event_rooms", [], "hackathon_manage_rooms")):
-        assert answer(hack, name, *args)["Location"] == reverse(theirs, args=[hack.slug, *args])
-    assert {answer(hack, name, *args).status_code for name, args in (("event_team_new", []), ("event_team_details", [rockets.pk]), ("event_room", [room.pk]))} == {404}
+    rockets, room = team_of(hack, "Asha Rao", "Rockets")[0], Room.objects.create(event=hack, name="L502")
+    assert {page_of(organiser, name, session.slug) for name in ("event_teams", "event_team_new", "event_rooms")} == {404}
+    for name, *args in (("event_teams",), ("event_team_new",), ("event_team", rockets.pk), ("event_team_details", rockets.pk), ("event_rooms",), ("event_room", room.pk)):
+        assert "<main" in page_of(organiser, name, hack.slug, *args)
 
 
 def test_the_pages_speak_of_people(ideathon, organiser, team_of, page_of):

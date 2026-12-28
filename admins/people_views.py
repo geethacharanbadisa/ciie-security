@@ -95,8 +95,7 @@ def _at_events(person) -> list[AtAnEvent]:
     for place in person.registrations.select_related("event__kind").prefetch_related("presences"):
         event = place.event
         says = "Gave their place back" if not place.is_confirmed else "Was there" if place.came else "Had a place" if event.is_over else "Has a place"
-        page = "hackathon_manage_student_edit" if event.is_hackathon else "participant"
-        lines.append(AtAnEvent(event, says, reverse(page, args=[event.slug, place.pk]) if place.is_confirmed else ""))
+        lines.append(AtAnEvent(event, says, reverse("participant", args=[event.slug, place.pk]) if place.is_confirmed else ""))
     return sorted(lines, key=lambda line: line.event.starts_at, reverse=True)
 
 

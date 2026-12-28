@@ -1,26 +1,21 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
 {% comment %}A page that asks before very much goes for good. What goes and what stays stands in the block; whoever wants it types a phrase into the box
-(ops/confirm.py). title, back, event, section: as in layouts/form.html.{% endcomment %}
+(ops/confirm.py). title: the heading; back, back_name: the page before this one; event.{% endcomment %}
 {% block title %}{{ title }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}Back</a>
-<header class="tool-head">
-  <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">{{ title }}</h1></div>
-</header>
-{% hackathon_nav section %}
-<div class="row g-4">
-  <div class="col-lg-7">
-    <form method="post" class="form-card">{% csrf_token %}
-      {% block what_goes %}{% endblock %}
-      <div class="mb-3">
-        <label class="form-label" for="confirm">Type REMOVE ALL to confirm</label>
-        <input class="form-control" id="confirm" name="confirm" autocomplete="off" required>
-      </div>
-      <button class="btn btn-primary" type="submit">{% block button %}{% endblock %}</button>
-      <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
-    </form>
-  </div>
+<div class="page-narrow">
+  <a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}{{ back_name }}</a>
+  <header class="tool-head tool-head-tight">
+    <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">{{ title }}</h1></div>
+  </header>
+  <form method="post" class="form-card">{% csrf_token %}
+    {% block what_goes %}{% endblock %}
+    <div class="mb-3">
+      <label class="form-label" for="confirm">Type REMOVE ALL to confirm</label>
+      <input class="form-control" id="confirm" name="confirm" autocomplete="off" required>
+    </div>
+    <button class="btn btn-primary w-100" type="submit">{% block button %}{% endblock %}</button>
+  </form>
 </div>
 {% endblock %}

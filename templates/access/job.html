@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% comment %}One person's job at an event. row: the job; form: its rooms and switches; presets: [(the key of a ready-made set, its name, what it is for)]; filled_in: the
+switches show one of these; is_faculty, details: what is known about a judge or a mentor, [(label, value)].{% endcomment %}
 {% block title %}{{ row.person.display_name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -8,10 +10,11 @@
     <div>
       <span class="eyebrow">{{ event.title }} · {{ row.get_job_display }}</span>
       <h1 class="heading-3">{{ row.person.display_name }}</h1>
-      <p>{% if row.job == "organiser" %}Every organiser can open this event's pages and see who takes part. The switches say what else they can do here.{% elif row.job == "judge" %}A judge gives marks to the teams that they are given, and sees only their own marks.{% else %}Volunteers never see marks.{% if "rooms" in event.blocks %} They can't judge a team in a room they look after.{% endif %}{% endif %}</p>
+      <p>{% if row.job == "organiser" %}Every organiser can open this event's pages and see who takes part. The switches say what else they can do here.{% elif row.job == "judge" %}A judge gives marks to the teams that they are given, and sees only their own marks.{% elif row.job == "mentor" %}A mentor guides their teams, and never marks them.{% else %}Volunteers never see marks.{% if "rooms" in event.blocks %} They can't judge a team in a room they look after.{% endif %}{% endif %}</p>
     </div>
   </header>
-  <form class="form-card" method="post" novalidate>
+  {% if form.fields %}
+  <form class="form-card mb-4" method="post" novalidate>
     {% csrf_token %}
     {% if presets %}
     <div class="field">
@@ -27,5 +30,15 @@
     {% if form.is_active %}<fieldset class="switches"><legend>This job</legend>{% include "ui/switch.html" with field=form.is_active %}</fieldset>{% endif %}
     <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
   </form>
+  {% endif %}
+  {% if is_faculty %}
+  <section class="panel mb-4" aria-labelledby="details">
+    <div class="side-by-side mb-3">
+      <h2 class="panel-title mb-0" id="details">{% include "ui/icon.html" with name="user" %}Details</h2>
+      <a class="btn btn-quiet btn-sm" href="{% url 'event_job_details' event.slug row.pk %}">Change details</a>
+    </div>
+    <dl class="detail-list mb-0">{% for label, value in details %}<div><dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd></div>{% empty %}<div><dd>Nothing but the name yet.</dd></div>{% endfor %}</dl>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

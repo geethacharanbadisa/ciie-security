@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from judging.allocation import give_teams
+from judging import allocation
 from judging.models import Assignment, Criterion, Round, Score
 from judging.rubric import set_total
 from judging.selectors import standings
@@ -37,9 +37,14 @@ def give_marks(assignment, stars=4, submit=True) -> None:
     save_ratings(assignment, dict.fromkeys(assignment.round.criteria.all(), stars), "", submit=submit)
 
 
+def give_teams(round_, judges, teams):
+    """Each of these judges marks each of these teams: (how many of these are new, the ones that aren't allowed)."""
+    return allocation.give(round_, [(judge, team) for judge in judges for team in teams], allocation.BY_HAND)
+
+
 def give_room(round_, judge, room):
-    """This judge marks every team in this room: (how many are new, the ones they don't get)."""
-    return give_teams(round_, [judge], list(room.teams.select_related("room")))
+    """The same for one judge and every team in this room."""
+    return give_teams(round_, [judge], room.teams.all())
 
 
 def score_of(round_, team) -> dict | None:

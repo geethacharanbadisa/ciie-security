@@ -1,29 +1,37 @@
-"""Login details by email for many people of an event at once: who can get them, who may send them, and how far that is. The email
-itself, with its temporary password, is in people/logins.py."""
+"""Login details for many people of an event at once, by email or in an Excel file: who can get them, who may send them, and how far
+that is. The email itself, with its temporary password, is in people/logins.py."""
 
 from collections import Counter
-from dataclasses import dataclass
+from datetime import timedelta
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from access.models import EventJob
 from access.selectors import own_password_only
-from people.logins import login_states, send_login_details
+from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
+from people.services import issue_temp_password
 from registrations.selectors import everyone_at
 
-
-@dataclass(frozen=True)
-class Group:
-    """Some of the people of an event, who get their login details together."""
-
-    many: str  # "Login details emailed to 3 ..."
-    role: str  # what they are, for the line in the email on what they find inside
+DAYS_AFTER = 2  # so long after the event a password from the Excel file still works
 
 
-GROUPS = {
-    "faculty": Group("faculty member(s)", "faculty"),
-    "students": Group("student(s)", "student"),
-    "people": Group("organiser(s), volunteer(s) and mentor(s)", "staff"),
-}
+# The people of an event who get their login details together, and what they are in the email that tells them what they find inside.
+GROUPS = {"students": "student", "faculty": "faculty", "people": "staff"}
+
+
+def group_of(job) -> str:
+    """The group of whoever has this job."""
+    return "faculty" if job in EventJob.FOR_FACULTY else "people"
+
+
+def whose(event, who) -> str:
+    """Whose login details they are."""
+    if who == "faculty":
+        return "judges and mentors" if event.has("mentors") else "judges"
+    return "people who take part" if who == "students" else "organisers and volunteers"
 
 
 def may_send(rights, event, who) -> bool:
@@ -34,12 +42,12 @@ def may_send(rights, event, who) -> bool:
 
 def who_can_get_them(event, who, by) -> tuple[list[Person], list[tuple[Person, str]]]:
     """(the people of this group to whom this person may send login details, [(somebody else, why not)])"""
-    if who == "faculty":
-        people = [job.person for job in event.jobs.judges().active().select_related("person").order_by("person__full_name")]
-    elif who == "people":
-        people = list(Person.objects.filter(pk__in=event.jobs.active().exclude(job=EventJob.Job.JUDGE).values("person")).order_by("full_name"))
-    else:
+    if who == "students":
         people = [place.person for place in everyone_at(event)]
+    else:
+        teaches = Q(job__in=EventJob.FOR_FACULTY)
+        jobs = event.jobs.active().filter(teaches if who == "faculty" else ~teaches)
+        people = list(Person.objects.filter(pk__in=jobs.values("person")).order_by("full_name"))
     left_out = own_password_only(people, by)
     return [person for person in people if person.pk not in left_out], [(person, left_out[person.pk]) for person in people if person.pk in left_out]
 
@@ -47,7 +55,31 @@ def who_can_get_them(event, who, by) -> tuple[list[Person], list[tuple[Person, s
 def send(event, who, people) -> int:
     """A new temporary password for each of these people. Returns how many emails are on their way: nobody gets one without an
     address, or a second one within a few minutes."""
-    return sum(send_login_details(person, event=event, role=GROUPS[who].role) for person in people)
+    return sum(send_login_details(person, event=event, role=GROUPS[who]) for person in people)
+
+
+def send_to(event, who, rows, *, by) -> tuple[list, list[tuple[Person, str]]]:
+    """The same to some who were chosen by hand. rows: their places or their jobs here. Returns (the ones to whom an email is on its
+    way, [(somebody else, why nothing went to them)])."""
+    not_by_them, sent, left_out = own_password_only([row.person for row in rows], by), [], []
+    for row in rows:
+        why = not_by_them.get(row.person_id) or ("" if row.person.email else "there is no email address for them")
+        if not why and send(event, who, [row.person]):
+            sent.append(row)
+        else:
+            left_out.append((row.person, why or "they got them a few minutes ago"))
+    return sent, left_out
+
+
+def file_works_until(event):
+    """When the passwords in an Excel file stop working. It is handed out by hand, so they last until the event is over."""
+    return max(event.ends_at + timedelta(days=DAYS_AFTER), timezone.now() + timedelta(days=TEMP_PASSWORD_DAYS))
+
+
+@transaction.atomic
+def passwords_for(event, people) -> list[tuple[Person, str]]:
+    """A new temporary password for each of these people, which nobody emails to them: it is in what this returns and nowhere else."""
+    return [(person, issue_temp_password(person, file_works_until(event))) for person in people]
 
 
 class HowFar:
@@ -56,6 +88,7 @@ class HowFar:
     def __init__(self, people):
         states = login_states(people)
         self.rows = [(person, states[person.pk]) for person in people]
+        self.without = [person for person in people if not person.has_usable_password()]  # they get one from a file of new passwords
         self.no_email = [person for person in people if not person.email]
         self.emailable = [person for person in people if person.email]
         self.already = [person for person in self.emailable if states[person.pk].done]

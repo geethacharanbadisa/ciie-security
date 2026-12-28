@@ -1,15 +1,14 @@
 {% extends "layouts/remove_all.html" %}
 {% comment %}Asks an admin before everyone who takes part goes, and every team. goes: how much of everything (home/clearing.py).{% endcomment %}
 {% block what_goes %}
-<div class="alert alert-danger">This cannot be undone. It will delete from <strong>{{ event.title }}</strong>:</div>
+<div class="alert alert-danger">This can't be undone. All of this goes from <strong>{{ event.title }}</strong>:</div>
 <ul>
-  <li>{{ goes.people }} {% if event.is_hackathon %}student{{ goes.people|pluralize }}{% else %}{{ goes.people|pluralize:"person,people" }}{% endif %}</li>
+  <li>{{ goes.people }} {{ goes.people|pluralize:"person,people" }}</li>
   {% if "teams" in event.blocks %}<li>{{ goes.teams }} team{{ goes.teams|pluralize }}</li>{% endif %}
-  {% if "judges" in event.blocks %}<li>{{ goes.marks }} mark{{ goes.marks|pluralize }} and {{ goes.allocations }} judging allocation{{ goes.allocations|pluralize }}</li>{% endif %}
+  {% if "judges" in event.blocks %}<li>{{ goes.marks }} mark{{ goes.marks|pluralize }}, and which judge marks which team ({{ goes.allocations }} mark sheet{{ goes.allocations|pluralize }})</li>{% endif %}
   <li>{{ goes.attendance }} note{{ goes.attendance|pluralize }} of who came, and {{ goes.results }} result{{ goes.results|pluralize }}</li>
   {% if goes.feedback %}<li>what {{ goes.feedback }} {{ goes.feedback|pluralize:"person,people" }} said about how it was</li>{% endif %}
 </ul>
-<p>{% if "rooms" in event.blocks %}Faculty, organisers, volunteers, rooms, rounds and the rubric stay as they are.{% else %}Everything else of this event stays as it is.{% endif %} Student accounts that are also in
-   other events stay too.{% if "judges" in event.blocks %} {% if event.is_hackathon %}Faculty{% else %}The judges{% endif %} will need their teams{% if "rooms" in event.blocks %} and rooms{% endif %} again once the new teams are in.{% endif %}</p>
+<p>Everyone who helps stays{% if "rooms" in event.blocks %}, and so do the rooms{% endif %}{% if "judges" in event.blocks %}, the rounds and what the judges look at{% endif %}. An account that is also at another event stays too.{% if "judges" in event.blocks %} Once the new teams are in, the judges need their teams{% if "rooms" in event.blocks %}, and the teams their rooms{% endif %}.{% endif %}</p>
 {% endblock %}
 {% block button %}Remove everything{% endblock %}

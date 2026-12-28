@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from events.models import Event
 
-from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, Score
+from .allocation import take_away
+from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, RoundOutcome, Score
 from .rubric import copy_rubric, look_again, set_total, settings_for
 from .selectors import rounds_ahead
 
@@ -18,17 +19,17 @@ from .selectors import rounds_ahead
 
 
 @transaction.atomic
-def set_up_rounds(event, names=(), lines=(), *, same_as=None) -> list[Round]:
-    """The first rounds of an event: with these names, each with the same lines on its mark sheet (the values of a Criterion), or
-    else the same rounds as at another event. The first one opens by itself when the event starts. If somebody else was quicker,
-    the rounds that they made stay as they are."""
+def set_up_rounds(event, rounds=(), lines=(), *, same_as=None) -> list[Round]:
+    """The first rounds of an event: [(a name, how much it counts)], each with the same lines on its mark sheet (the values of a
+    Criterion), or else the same rounds as at another event. The first one opens by itself when the event starts. If somebody
+    else was quicker, the rounds that they made stay as they are."""
     Event.objects.select_for_update(no_key=True).get(pk=event.pk)
     if event.rounds.exists():
         return list(event.rounds.all())
     if same_as:
         copy_rubric(same_as, event)
-    for position, name in enumerate(names if not same_as else (), start=1):
-        round_ = Round.objects.create(event=event, name=name, position=position)
+    for position, (name, weight) in enumerate(rounds if not same_as else (), start=1):
+        round_ = Round.objects.create(event=event, name=name, position=position, weight=weight)
         Criterion.objects.bulk_create(Criterion(round=round_, position=n, **line) for n, line in enumerate(lines, start=1))
         set_total(round_)
     event.rounds.filter(pk=event.rounds.first().pk).update(opens_at=event.starts_at)
@@ -36,15 +37,13 @@ def set_up_rounds(event, names=(), lines=(), *, same_as=None) -> list[Round]:
 
 
 @transaction.atomic
-def save_round(round_, sheet=None, *, total_by_hand=False) -> None:
-    """Keep a round, and with it the lines of its mark sheet (a formset that was checked). The round is out of what its lines add
-    up to, unless whoever filled in the page said themselves what it is out of."""
+def save_round(round_, sheet=None) -> None:
+    """Keep a round, and with it the lines of its mark sheet (a formset that was checked). The round is out of what they add up to."""
     round_.save()
     if sheet is not None:
         sheet.instance = round_
         sheet.save()
-        if not total_by_hand:
-            set_total(round_)
+        set_total(round_)
 
 
 def unlock_sheet(round_) -> None:
@@ -112,6 +111,15 @@ def move_rounds(event, by) -> bool:
             round_.save(update_fields=list(times))
             moved = True
     return moved
+
+
+def start_over(event) -> int:
+    """After a try-out: the judges have no teams any more, and every mark is gone, and which teams went on. Returns how many mark
+    sheets that were."""
+    RoundOutcome.objects.filter(round__event=event).delete()
+    for round_ in event.rounds.all():
+        hide_marks(round_)
+    return take_away(Assignment.objects.filter(round__event=event), with_marks=True)[0]
 
 
 def show_marks(round_):

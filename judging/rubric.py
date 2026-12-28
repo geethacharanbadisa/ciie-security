@@ -8,20 +8,16 @@ from django.utils import timezone
 from ops.once import once
 from teams.models import Team
 
-from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
-
-DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
+from .models import DEFAULT_BANDS, Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
 
 
 @once
 def settings_for(event) -> RubricSettings:
-    """What goes for all the mark sheets of an event. A hackathon starts with more on them than the other kinds, and there all
-    rounds count. At the others the last round decides, since only the best teams get to it."""
-    if event.is_hackathon:
-        start = {"recommendations": DEFAULT_RECOMMENDATIONS}
-    else:
-        start = {"self_score_max": None, "eliminate_teams": event.has("rounds"), "all_rounds_count": False}
-    row, _ = RubricSettings.objects.get_or_create(event=event, defaults={"bands": DEFAULT_BANDS, **start})
+    """What goes for all the mark sheets of an event. Until an admin says otherwise, every team of a hackathon is in every round
+    and all the rounds count. At the other kinds the last round decides, since only the best teams get to it."""
+    stops = event.has("rounds") and not event.is_hackathon
+    row, _ = RubricSettings.objects.get_or_create(event=event, defaults={
+        "bands": DEFAULT_BANDS, "self_score_max": None, "eliminate_teams": stops, "all_rounds_count": event.is_hackathon})
     return row
 
 
@@ -40,9 +36,8 @@ def as_before(bands: list[dict], before: list[dict]) -> list[dict]:
 
 
 def names_bands(event) -> bool:
-    """Whether the judges see the name of a band next to their marks: always at a hackathon, elsewhere once an admin has
-    chosen the bands."""
-    return event.is_hackathon or settings_for(event).bands != DEFAULT_BANDS
+    """Whether the judges see the name of a band next to their marks: once an admin has chosen the bands."""
+    return settings_for(event).bands != DEFAULT_BANDS
 
 
 def band_for(event, marks, out_of) -> str:
@@ -62,18 +57,11 @@ def band_rank(event, name) -> int:
     return names.index(name) if name in names else len(names)
 
 
-def prompts(round_) -> list[str]:
-    return round_.comment_prompts or (DEFAULT_PROMPTS if round_.event.is_hackathon else [])
-
-
 def weight(round_) -> Decimal:
     """How much a round counts, out of 1: what was chosen for it, or else as much as the others."""
     if round_.weight is not None:
         return round_.weight
-    rounds = list(Round.objects.filter(event=round_.event).values_list("position", flat=True))
-    if round_.event.is_hackathon and len(rounds) == 3 and round_.position in DEFAULT_WEIGHTS:
-        return DEFAULT_WEIGHTS[round_.position]
-    return (Decimal(1) / len(rounds)).quantize(Decimal("0.01")) if rounds else Decimal(0)
+    return (Decimal(1) / max(Round.objects.filter(event=round_.event).count(), 1)).quantize(Decimal("0.01"))
 
 
 def shares(rounds) -> dict[int, Decimal]:
@@ -83,26 +71,10 @@ def shares(rounds) -> dict[int, Decimal]:
     return {pk: each / together for pk, each in weights.items()}
 
 
-def weights_problem(event) -> str:
-    total = sum((weight(r) for r in Round.objects.filter(event=event)), Decimal(0))
-    return "" if abs(total - 1) < Decimal("0.005") else f"The round weights add up to {total.normalize():f}, not 1."
-
-
-def criteria_total(round_) -> Decimal:
-    return sum((c.max_marks for c in round_.criteria.all()), Decimal(0))
-
-
 def set_total(round_) -> None:
     """Make the round out of what its criteria add up to."""
-    round_.total_marks = criteria_total(round_) or round_.total_marks
+    round_.total_marks = round_.out_of or round_.total_marks
     round_.save(update_fields=["total_marks"])
-
-
-def total_problem(round_) -> str:
-    total = criteria_total(round_)
-    if round_.criteria.exists() and total != round_.total_marks:
-        return f"The criteria add up to {total.normalize():f}, but {round_.name} is out of {round_.total_marks.normalize():f}."
-    return ""
 
 
 def has_marks(round_) -> bool:
@@ -252,8 +224,8 @@ def copy_rubric(source_event, target_event) -> int:
         dst.save(update_fields=["key_criterion"])
         made += 1
     src_settings, dst_settings = settings_for(source_event), settings_for(target_event)
-    same = ["bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams", "judges_per_team", "judges_change"]
-    for field in same + ([] if target_event.is_hackathon else ["all_rounds_count"]):  # at a hackathon they always do
+    for field in ("bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams", "all_rounds_count",
+                  "judges_per_team", "judges_change"):
         setattr(dst_settings, field, getattr(src_settings, field))
     dst_settings.save()
     look_again()

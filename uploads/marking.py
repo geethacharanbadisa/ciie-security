@@ -2,7 +2,7 @@
 
 import re
 
-from judging.allocation import FROM_A_SHEET, Rules, give, two_rooms
+from judging.allocation import FROM_A_SHEET, Rules, give
 from judging.models import Round
 from people.finder import find_typed
 from teams.models import Team, TeamMember
@@ -11,8 +11,8 @@ from .sheet import Report, job_of
 
 
 def bring_in_marking(sheet, only, by) -> Report:
-    """Rows of (round, judge, team or room). A sheet may give a judge teams in two rooms of a hackathon, with a warning; nobody gets a
-    team that they mentor or are in, and whoever gets the other teams of a room gets those."""
+    """Rows of (round, judge, team or room). Nobody gets a team that they mentor or are in, and whoever gets the other teams of a room
+    gets those."""
     event, report, rules = sheet.event, Report(), Rules(sheet.event)
     for row, data, _ in sheet.rows(only):
         round_, judge = _round(event, data.get("round") or ""), job_of(event.jobs.judges(), data.get("faculty"))
@@ -20,7 +20,7 @@ def bring_in_marking(sheet, only, by) -> Report:
             report.skip(row, f"no round matches \"{data.get('round', '')}\". Add the rounds first.")
             continue
         if not judge:
-            report.skip(row, f"no faculty member of this event matches \"{data.get('faculty', '')}\".")
+            report.skip(row, f"no judge of this event matches \"{data.get('faculty', '')}\".")
             continue
         teams, problem = _teams(event, data)
         if problem:
@@ -30,7 +30,6 @@ def bring_in_marking(sheet, only, by) -> Report:
         report.created += given
         for one in refused:
             (report.skip if len(refused) == len(teams) else report.warn)(row, str(one))
-    report.warnings += two_rooms(event)
     return report
 
 

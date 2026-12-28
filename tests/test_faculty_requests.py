@@ -103,14 +103,14 @@ def test_organisers_answer_for_their_own_event_and_only_with_the_switch(page_of,
     assert set(FacultyRequest.objects.waiting()) == {theirs, nowhere}
 
 
-def test_the_overview_of_a_hackathon_says_how_many_wait(page_of, make_event, organiser, admin_user, new):
+def test_the_page_of_a_hackathon_says_how_many_wait(page_of, make_event, organiser, admin_user, new):
     hackathon = make_event(kind="hackathon")
     job, _ = give_job(hackathon, organiser, "organiser")
     ask_to_be_faculty(new, **DETAILS | {"event": hackathon})
-    assert "1 faculty request waiting." in words(page_of(admin_user, "hackathon_dashboard", hackathon.slug))
-    assert "faculty request" not in words(page_of(organiser, "hackathon_dashboard", hackathon.slug))
+    assert "1 person asks to be a judge." in words(page_of(admin_user, "event_home", hackathon.slug))
+    assert "asks to be a judge" not in words(page_of(organiser, "event_home", hackathon.slug))
     change_job(job, switches={"approve_requests": True})
-    assert "1 faculty request waiting." in words(page_of(organiser, "hackathon_dashboard", hackathon.slug))
+    assert "1 person asks to be a judge." in words(page_of(organiser, "event_home", hackathon.slug))
 
 
 def test_only_events_with_judges_that_are_still_to_come_can_be_picked(page_of, make_event, make_person, pitching):

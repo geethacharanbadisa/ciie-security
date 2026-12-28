@@ -64,7 +64,7 @@ choice can still be changed after the rows were checked.{% endcomment %}
       <label class="d-flex gap-2 align-items-center"><input class="form-check-input" type="radio" name="old_list" value="add"{% if not replacing %} checked{% endif %}> Add to it: new rows are added, rows already here are updated</label>
       <label class="d-flex gap-2 align-items-center"><input class="form-check-input" type="radio" name="old_list" value="replace"{% if replacing %} checked{% endif %}> Replace it: {% if upload.kind == "teams" %}delete the current teams and make them again from this sheet{% else %}remove {{ kind.name|lower }} who are not in this sheet{% endif %}</label>
     </div>
-    <p class="caption-2 text-secondary mt-2 mb-0">Anything with allocations, marks or attendance is never removed; it's kept and listed. You'll see who would be removed before anything is saved.</p>
+    <p class="caption-2 text-secondary mt-2 mb-0">Whatever has judges, marks or attendance is never removed; it's kept and listed. You'll see who would be removed before anything is saved.</p>
   </section>
   {% endif %}
 

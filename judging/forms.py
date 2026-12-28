@@ -16,7 +16,7 @@ from . import rubric
 from .models import STAR_SCALE, Criterion, Round, RubricSettings, marks_for_rating
 from .plan import JUDGES, MENTORS, ROOMS
 from .planner import Wishes
-from .ready_made import MARKS, usual_lines
+from .ready_made import MARKS, THREE_COUNT, usual_lines
 
 
 def plain_number(value):
@@ -32,12 +32,15 @@ class SetUpForm(forms.Form):
 
     USUAL, SAME, OWN = "usual", "same", "own"
 
+    ONCE = (1, with_a_line("Once", "Every team in one round, and the best marks win."))
+    SOME_GO_ON = [ONCE, (2, with_a_line("Twice", "First all the teams, and then the best of them in a final."))]
+    ALL_GO_ON = [ONCE, (2, with_a_line("Twice", "Every team both times, and both count the same.")),
+                 (3, with_a_line("Three times", f"Every team each time. The later ones count more: "
+                                                f"{get_text_list([round(part * 100) for part in THREE_COUNT], 'and')} out of 100."))]
+
     looks_at = forms.ChoiceField(label="What do the judges look at?", widget=forms.RadioSelect, initial=USUAL)
     source = forms.ModelChoiceField(label="Which event?", queryset=None, required=False, empty_label="Choose an event")
-    often = forms.TypedChoiceField(
-        label="How often do they look at the teams?", required=False, coerce=int, empty_value=0, initial=2, widget=forms.RadioSelect, choices=[
-            (1, with_a_line("Once", "Every team in one round, and the best marks win.")),
-            (2, with_a_line("Twice", "First all the teams, and then the best of them in a final."))])
+    often = forms.TypedChoiceField(label="How often do they look at the teams?", required=False, coerce=int, empty_value=0, widget=forms.RadioSelect)
 
     def __init__(self, *args, event, others, makes_sheets: bool, **kwargs):
         """others: the events whose rounds can be used here too. makes_sheets: whether this person may say what is on a mark sheet."""
@@ -48,6 +51,8 @@ class SetUpForm(forms.Form):
                     (self.OWN, with_a_line("Our own list", "You write it on the next page."))]
         self.fields["looks_at"].choices = [choice for choice in looks_at if others or choice[0] != self.SAME]
         self.fields["source"].queryset, self.fields["source"].is_needed = others, True
+        self.fields["often"].choices = often = self.SOME_GO_ON if rubric.eliminating(event) else self.ALL_GO_ON
+        self.initial["often"] = len(often)
         for name, asked in (("looks_at", makes_sheets), ("source", makes_sheets and others), ("often", event.has("rounds"))):
             if not asked:
                 del self.fields[name]
@@ -105,7 +110,7 @@ class RoundForm(forms.ModelForm):
         for name in left_out + ([] if releases else ["release_marks_at"]):
             del self.fields[name]
         if "answers" in self.fields:
-            self.fields["answers"].initial = rubric.prompts(round_)
+            self.fields["answers"].initial = round_.comment_prompts
         if "min_total" in self.fields:
             self.initial["min_total"] = plain_number(round_.min_total)
         if "key_criterion" in self.fields:
@@ -175,22 +180,20 @@ class LineForm(forms.ModelForm):
         return any(field.errors for field in self.explains())
 
 
-class BaseCriterionFormSet(forms.BaseInlineFormSet):
-    """The criteria of a round, together. Marks that were given already hold them."""
+class BaseMarkSheet(forms.BaseInlineFormSet):
+    """The lines of a mark sheet, together. Marks that were given already hold them."""
 
     def clean(self):
         super().clean()
         for form in self.deleted_forms:
             if form.instance.pk and form.instance.scores.exists():
-                raise forms.ValidationError(f"Faculty already gave marks for \"{form.instance.label}\", so it can't be deleted.")
+                raise forms.ValidationError(f'The judges gave marks for "{form.instance.label}" already, so it has to stay.')
         for form in self.forms:
             if form.instance.pk and form.cleaned_data and not form.cleaned_data.get("DELETE"):
                 top = form.instance.scores.filter(rating__isnull=True).order_by("-marks").values_list("marks", flat=True).first()
                 if top is not None and form.cleaned_data.get("max_marks") is not None and form.cleaned_data["max_marks"] < top:
-                    form.add_error("max_marks", f"A faculty member already gave {top.normalize():f}.")
+                    form.add_error("max_marks", f"A judge gave {top.normalize():f} for it already.")
 
-
-class BaseMarkSheet(BaseCriterionFormSet):
     def save(self, commit=True):
         """New lines come after the ones that are there."""
         last = max((form.instance.position for form in self.initial_forms), default=0)
@@ -257,32 +260,24 @@ class SheetsForm(forms.ModelForm):
         return {round_: None if share is None else Decimal(share) / 100 for round_, share in shares.items()}
 
 
-class RubricSettingsForm(forms.ModelForm):
-    """The same with everything that can be chosen for them: the names for good and bad marks, the red flags and so on."""
+class ExtrasForm(forms.ModelForm):
+    """What else can stand on the mark sheets of an event. Most do without it."""
 
-    bands = LinesField(label="Scoring bands (one per line: name and the lowest %, highest first)", rows=4)
-    red_flags = LinesField(label="Red flags faculty can tick (one per line)", required=False, rows=4)
-    self_score_max = forms.IntegerField(label="Student self-score out of", min_value=1, max_value=1000, required=False,
-                                        help_text="Leave empty if faculty don't record a self-score.")
-    recommendations = LinesField(label="Recommendations for the final round (one per line)", required=False)
+    bands = LinesField(label="Names for good and bad marks", rows=4,
+                       help_text='The best one first, each with the per cent of the marks that it takes: "Strong 85". The last one starts at 0.')
+    red_flags = LinesField(label="Red flags that a judge can tick", required=False, rows=4, help_text="One on each line.")
+    self_score_max = forms.IntegerField(
+        label="The marks that a team would give itself, out of", min_value=1, max_value=1000, required=False,
+        help_text="The judge asks the team and writes it down. Leave it empty if they don't ask.")
+    recommendations = LinesField(label="What a judge can recommend in the last round", required=False, help_text="One on each line. They choose one of them.")
 
     class Meta:
         model = RubricSettings
-        fields = ["guidance", "eliminate_teams", "bands", "red_flags", "self_score_max", "recommendations"]
-        labels = {"guidance": "Guidance for faculty (shown at the top of every marksheet)",
-                  "eliminate_teams": "Teams are eliminated between rounds"}
-        help_texts = {"guidance": "", "eliminate_teams": "Off: every team goes through every round. On: after each round an admin "
-                                                         "confirms which teams go on, using the round's advance rule."}
-        widgets = {"guidance": forms.Textarea(attrs={"rows": 3})}
+        fields = ["bands", "red_flags", "self_score_max", "recommendations"]
 
-    def __init__(self, *args, rounds, **kwargs):
-        """rounds: the ones for which this page asks how much they count."""
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.rounds = rounds
         self.initial["bands"] = [f"{band['name']} {band['min']:g}" for band in rubric.bands(self.instance.event)]
-        for round_ in rounds:
-            self.fields[f"w_{round_.pk}"] = forms.DecimalField(
-                label=f"Weight of {round_.name}", min_value=0, max_value=1, decimal_places=2, max_digits=4, initial=rubric.weight(round_))
 
     def clean_bands(self) -> list[dict]:
         bands = []
@@ -293,19 +288,8 @@ class RubricSettingsForm(forms.ModelForm):
             bands.append({"name": parts[1], "min": float(parts[2])})
         bands.sort(key=lambda band: -band["min"])
         if not bands or bands[-1]["min"] != 0:
-            raise forms.ValidationError("The lowest band must start at 0%.")
+            raise forms.ValidationError("The last one has to start at 0.")
         return rubric.as_before(bands, self.instance.bands)
-
-    def clean(self):
-        cleaned = super().clean()
-        weights = [cleaned.get(f"w_{round_.pk}") for round_ in self.rounds]
-        if self.rounds and None not in weights and abs(sum(weights) - 1) >= Decimal("0.005"):
-            raise forms.ValidationError(f"The round weights add up to {sum(weights).normalize():f}; they must add up to 1.")
-        return cleaned
-
-    def weights(self) -> dict:
-        """{round: how much it counts, as a part of 1}"""
-        return {round_: self.cleaned_data[f"w_{round_.pk}"] for round_ in self.rounds}
 
 
 class JudgesForATeam(forms.RadioSelect):
@@ -502,7 +486,7 @@ class MarksForm(forms.Form):
     def __init__(self, *args, criteria, scores, assignment, extras=None, **kwargs):
         """scores: {criterion id: Score}. extras: {"prompts": [...], "red_flags": [...], "self_score_max": N,
         "recommendations": [...] (final round), "allow_override": bool}. Without extras the form has just the star
-        ratings and remarks. Faculty give 1 to 5 stars per criterion; the marks are worked out on the server."""
+        ratings and remarks. Judges give 1 to 5 stars per criterion; the marks are worked out on the server."""
         super().__init__(*args, **kwargs)
         self.criteria = list(criteria)
         self.scores = scores
@@ -533,18 +517,18 @@ class MarksForm(forms.Form):
             )
         if x.get("self_score_max"):
             self.fields["self_score"] = forms.DecimalField(
-                label=f"Student self-score (out of {x['self_score_max']})", required=False, min_value=0,
+                label=f"The marks that the team would give itself (out of {x['self_score_max']})", required=False, min_value=0,
                 max_value=x["self_score_max"], decimal_places=2, max_digits=6, initial=assignment.self_score,
                 widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:8rem"}),
             )
         if x.get("recommendations"):
             self.fields["recommendation"] = forms.ChoiceField(
-                label="Recommendation", required=False, initial=assignment.recommendation,
+                label="What do you recommend?", required=False, initial=assignment.recommendation,
                 choices=[("", "—")] + [(r, r) for r in x["recommendations"]], widget=forms.Select(attrs={"class": "form-select"}),
             )
         if x.get("allow_override"):
             self.fields["advance_anyway"] = forms.BooleanField(
-                label="Recommend advancing this team anyway (for example, it pivoted well)", required=False,
+                label="Let this team go on anyway (for example, because it changed its idea well)", required=False,
                 initial=assignment.advance_anyway,
             )
 

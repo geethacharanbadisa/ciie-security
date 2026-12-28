@@ -71,6 +71,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
 </ul>
 {% endfor %}
 {% if given and can.edit_allocations %}<form method="post" action="{% url 'event_judges_clear' event.slug %}" onsubmit="return confirm('Take the teams away from all the judges, in every round? Marks that a judge has given stay.');">{% csrf_token %}<button class="btn btn-quiet" type="submit">Take all the teams away again</button></form>{% endif %}
+{% if has_marks %}<p class="caption-2 text-secondary mt-3 mb-0">Were these marks only a try-out? <a class="text-danger" href="{% url 'event_judging_start_over' event.slug %}">Start the judging again</a></p>{% endif %}
 {% endif %}
 </div>
 {% endblock %}

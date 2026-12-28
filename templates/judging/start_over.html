@@ -1,0 +1,13 @@
+{% extends "layouts/remove_all.html" %}
+{% comment %}Asks before all the marks of an event go, when it was only a try-out. sheets: how many mark sheets there are; begun: how many of them have
+something on them; went_on: somebody chose already which teams go on.{% endcomment %}
+{% block what_goes %}
+<div class="alert alert-danger">This can't be undone. All of this goes from <strong>{{ event.title }}</strong>:</div>
+<ul>
+  <li>which judge marks which team ({{ sheets }} mark sheet{{ sheets|pluralize }})</li>
+  <li>all the marks, and what the judges wrote ({{ begun }} mark sheet{{ begun|pluralize }} {{ begun|pluralize:"has,have" }} some)</li>
+  {% if went_on %}<li>which teams went on to the next round</li>{% endif %}
+</ul>
+<p>The judges, the teams, the rounds and what the judges look at stay. Afterwards the judges need their teams again.</p>
+{% endblock %}
+{% block button %}Take all the marks away{% endblock %}

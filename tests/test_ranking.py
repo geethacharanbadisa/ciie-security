@@ -93,10 +93,10 @@ def test_all_rounds_together(marked):
 
 
 def test_three_rounds_that_count_the_same(marked):
-    """A third is not 0.33: full marks everywhere are 100. At a hackathon three rounds count 25, 35 and 40."""
+    """A third is not 0.33: full marks everywhere are 100. At a hackathon all the rounds count without anybody saying so."""
     event, hack = marked(Rocket=(5, 5, 5), Comet=(5, 5, 4)), marked("hackathon", Rocket=(5, 5, 5), Comet=(5, 5, 4))
     count_all(event)
-    assert places(event) == [(1, "Rocket", 100), (2, "Comet", 93.33)] and places(hack) == [(1, "Rocket", 100), (2, "Comet", 92)]
+    assert places(event) == places(hack) == [(1, "Rocket", 100), (2, "Comet", 93.33)]
 
 
 def test_marks_count_only_while_the_team_is_in_the_round(marked, admin_user):
@@ -115,7 +115,7 @@ def test_the_rule_comes_with_the_rounds_of_another_event(marked, make_event):
         copy_rubric(old, event)
         assert [float(round_.weight) for round_ in event.rounds.all()] == [0.4, 0.6] and rubric.settings_for(event).all_rounds_count
     copy_rubric(marked("pitching", Rocket=(4, 3)), hack)  # there, the last round decides
-    assert rubric.settings_for(hack).all_rounds_count
+    assert not rubric.settings_for(hack).all_rounds_count
 
 
 # --- Where it shows -------------------------------------------------------------------------------------

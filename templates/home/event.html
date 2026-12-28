@@ -12,7 +12,6 @@
     <h1 class="heading-2">{{ event.title }}</h1>
     <p class="meta"><span>{% include "ui/icon.html" with name="clock" %}{{ event.when }}</span>{% if event.venue %}<span>{% include "ui/icon.html" with name="pin" %}{{ event.venue }}</span>{% endif %}</p>
   </div>
-  {% if event.is_hackathon %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon overview</a></div>{% endif %}
 </header>
 
 {% if stage == "draft" or stage == "waiting" %}

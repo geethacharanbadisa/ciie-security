@@ -2,7 +2,7 @@
 {% comment %}Someone who has a place, for the organisers. place, person; source: how they got the place; noted: what the lists of who came
 say about them; details: [(label, value)]; member: their team, if they are in one; teammates: who else is in it; answers: the ones this
 organiser may read; missing: the questions they still have to answer; emails: what went to them about this event, if this organiser may
-see that.{% endcomment %}
+see that; login: how their login details stand, for whoever may email them.{% endcomment %}
 {% block title %}{{ person.display_name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -34,6 +34,16 @@ see that.{% endcomment %}
     </div>
     <dl class="detail-list mb-0">{% for label, value in details %}<div><dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd></div>{% empty %}<div><dd>Nothing but the name yet.</dd></div>{% endfor %}</dl>
   </section>
+
+  {% if login %}
+  <section class="panel mb-3" aria-labelledby="login">
+    <h2 class="panel-title" id="login">{% include "ui/icon.html" with name="sign-in" %}Login details</h2>
+    <div class="side-by-side">
+      <div>{{ login.label }}{% if login.times_sent > 1 %} <span class="caption-2 text-secondary">({{ login.times_sent }} times)</span>{% endif %}</div>
+      {% if person.email %}<form method="post" action="{% url 'participants_ticked' event.slug %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ place.pk }}"><input type="hidden" name="from" value="person"><button class="btn btn-quiet btn-sm" type="submit" name="do" value="login">{% if login.done or login.times_sent %}Email again{% else %}Email login details{% endif %}</button></form>{% endif %}
+    </div>
+  </section>
+  {% endif %}
 
   {% if answers %}
   <section class="panel mb-3" aria-labelledby="answers">

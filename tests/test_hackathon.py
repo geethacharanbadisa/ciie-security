@@ -15,9 +15,9 @@ from details.fields import fields_of
 from details.models import FieldDefinition, PersonDetails
 from home.exports import build_export
 from events.models import Event, EventKind, Question
-from judging.allocation import AllocationError, not_theirs_any_more, two_rooms
+from judging.allocation import not_theirs_any_more
 from judging.models import Assignment, Criterion, MarkChange, Round, Score
-from judging.rooms import put_in_room
+from judging.selectors import who_changes_floors
 from judging.services import close_round_now, open_round_now
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
@@ -79,10 +79,9 @@ def setup(hack, make_person):
 # --- Event kind -------------------------------------------------------------------
 
 
-def test_events_are_normal_by_default_and_hackathon_pages_need_a_hackathon(client, event, admin_user):
+def test_events_are_normal_by_default(client, event, admin_user):
     assert event.kind_id == EventKind.NORMAL and not event.is_hackathon
     client.force_login(admin_user)
-    assert client.get(reverse("hackathon_dashboard", args=[event.slug]))["Location"] == reverse("event_home", args=[event.slug])
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 404
 
 
@@ -207,19 +206,19 @@ def test_no_password_yet_means_no_password_sign_in(client, make_person):
 def test_only_admins_make_logins_and_the_excel_holds_them(client, setup, organiser, admin_user):
     event = setup["event"]
     give_job(event, organiser, "organiser")
-    url = reverse("hackathon_logins", args=[event.slug])
-    data = {"which": "new", "expires_at": (timezone.localtime() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")}
+    url = reverse("event_login_details", args=[event.slug, "faculty"])
     client.force_login(organiser)
-    assert client.post(url, data).status_code == 403
+    assert client.post(url, {"file": "new"}).status_code == 403
     client.force_login(admin_user)
-    rows = rows_of(client.post(url, data).content, "Logins")
-    assert rows[0][:5] == ("Name", "Role", "Email", "Login ID", "Temporary password")
+    rows = rows_of(client.post(url, {"file": "new"}).content, "Logins")
+    assert rows[0][:4] == ("Name", "Email", "Login ID", "Temporary password")
     by_name = {r[0]: r for r in rows[1:]}
-    assert set(by_name) == {"Dr. A", "Dr. B", "Dr. C", "Organiser One"} and by_name["Organiser One"][1] == "Organiser"
+    assert set(by_name) == {"Dr. A", "Dr. B", "Dr. C"}
     person = Person.objects.get(email="a@kluniversity.in")
-    assert person.must_change_password and person.check_password(by_name["Dr. A"][4])
+    assert person.must_change_password and person.check_password(by_name["Dr. A"][3])
     # "new" skips people who already have a password.
-    assert client.post(url, data)["Location"] == reverse("hackathon_dashboard", args=[event.slug])
+    again = client.post(url, {"file": "new"}, follow=True)
+    assert again.redirect_chain[0][0] == url and "Everyone here has a password by now." in words(again.content.decode())
 
 
 def test_an_admins_password_is_never_in_the_file(client, setup, organiser, admin_user, superuser):
@@ -231,9 +230,8 @@ def test_an_admins_password_is_never_in_the_file(client, setup, organiser, admin
     admin_user.set_password("my-own-password")
     admin_user.save()
     client.force_login(admin_user)
-    data = {"which": "all", "expires_at": (timezone.localtime() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")}
-    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), data).content, "Logins")
-    assert {row[0] for row in rows[1:]} == {"Dr. A", "Dr. B", "Dr. C", "Organiser One"}
+    rows = rows_of(client.post(reverse("event_login_details", args=[event.slug, "people"]), {"file": "all"}).content, "Logins")
+    assert [row[0] for row in rows[1:]] == ["Organiser One"]
     admin_user.refresh_from_db()
     assert admin_user.check_password("my-own-password") and not admin_user.must_change_password
 
@@ -241,65 +239,56 @@ def test_an_admins_password_is_never_in_the_file(client, setup, organiser, admin
 # --- Allocation --------------------------------------------------------------------
 
 
-def test_room_allocation_one_room_per_round_and_mentors_skipped(setup):
+def test_the_teams_of_a_room_but_never_the_ones_they_mentor(setup):
     r1, r2 = setup["rooms"]
     a, b, c = setup["faculty"]
     round1, round2 = setup["rounds"]
     assert give_room(round1, a, r1) == (2, [])
     assert set(a.assignments.values_list("team__name", flat=True)) == {"Alpha", "Beta"}
-    with pytest.raises(AllocationError, match="one room per round"):
-        give_room(round1, a, r2)
-    assert give_room(round2, a, r2)[0] == 1  # another round, another room: fine
+    assert give_room(round2, a, r2)[0] == 1  # another round, another room
     made, refused = give_room(round1, c, r2)
     assert made == 0 and str(refused[0]) == "Dr. C does not get Gamma: they mentor this team."
     # Allocating the same room again adds nothing.
     assert give_room(round1, a, r1)[0] == 0
 
 
-def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
+def test_allocation_import_warns_on_two_floors_and_refuses_mentors(setup):
     event = setup["event"]
+    for room, code in zip(setup["rooms"], ("L501", "L301"), strict=True):
+        room.name = code
+        room.save()
     report = bring_in(event, "allocations", xlsx([
         ["Round", "Faculty Email", "Room", "Team"],
-        ["Round 1", "a@kluniversity.in", "R1", ""],
+        ["Round 1", "a@kluniversity.in", "L501", ""],
         ["1", "a@kluniversity.in", "", "Gamma"],
-        ["Round 1", "c@kluniversity.in", "R2", ""],
-        ["Round 9", "b@kluniversity.in", "R1", ""],
-        ["Round 1", "nobody@kluniversity.in", "R1", ""],
+        ["Round 1", "c@kluniversity.in", "L301", ""],
+        ["Round 9", "b@kluniversity.in", "L501", ""],
+        ["Round 1", "nobody@kluniversity.in", "L501", ""],
     ]))
     assert report.created == 3
-    assert report.warnings == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
+    assert report.warnings == ["Dr. A has teams on floor 3 and floor 5."]
     assert len(report.problems) == 3 and report.problems[0] == "Row 4: Dr. C does not get Gamma: they mentor this team."
     assert not Assignment.objects.filter(faculty=setup["faculty"][2]).exists()
-    assert two_rooms(event) == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
     warnings = rows_of(build_export(event, "allocations", None)[1], "Warnings")
-    assert warnings[1][0].startswith("Dr. A judges in 2 rooms")
+    assert warnings[1][0] == "Dr. A has teams on floor 3 and floor 5."
 
 
-def test_moving_one_team_that_would_split_a_faculty_is_blocked(client, setup, admin_user):
+def test_a_team_that_moves_to_another_floor_comes_with_a_warning(client, setup, admin_user):
     r1, r2 = setup["rooms"]
-    a = setup["faculty"][0]
+    for room, code in ((r1, "L501"), (r2, "L301")):
+        room.name = code
+        room.save()
+    a, alpha, event = setup["faculty"][0], setup["teams"]["Alpha"], setup["event"]
     give_room(setup["rounds"][0], a, r1)
-    alpha = setup["teams"]["Alpha"]
     client.force_login(admin_user)
-    response = client.post(reverse("hackathon_move_team", args=[setup["event"].slug, alpha.pk]), {"room": r2.pk}, follow=True)
-    assert b"not moved" in response.content and b"two rooms" in response.content
+    url = reverse("event_teams_ticked", args=[event.slug])
+    page = client.post(url, {"ids": [alpha.pk], "do": "room", "room": r2.pk, "sure": "1"}, follow=True)
     alpha.refresh_from_db()
-    assert alpha.room == r1
-    assert "two rooms" in put_in_room(alpha, r2)[0] and alpha.room == r2  # an Excel sheet moves it, with a warning
-
-
-def test_allocation_page_refuses_a_second_room(client, setup, admin_user):
-    r1, r2 = setup["rooms"]
-    a = setup["faculty"][0]
-    round1 = setup["rounds"][0]
-    url = reverse("hackathon_allocate", args=[setup["event"].slug])
-    client.force_login(admin_user)
-    client.post(url, {"round": round1.pk, "faculty": a.pk, "room": r1.pk, "action": "allocate"})
-    page = client.post(url, {"round": round1.pk, "faculty": a.pk, "room": r2.pk, "action": "allocate"}, follow=True)
-    assert b"one room per round" in page.content
-    assert a.assignments.count() == 2
-    client.post(url, {"round": round1.pk, "faculty": a.pk, "room": r1.pk, "action": "remove"})
-    assert a.assignments.count() == 0
+    assert alpha.room == r2 and "1 judge or mentor has to change floors now. See Who goes where." in words(page.content.decode())
+    page = client.post(url, {"ids": [alpha.pk], "do": "room", "room": r1.pk, "sure": "1"}, follow=True)
+    assert "Alpha is in L501 now." in words(page.content.decode()) and "change floors" not in words(page.content.decode())
+    client.post(reverse("event_judge", args=[event.slug, a.pk]), {"teams": [setup["teams"]["Gamma"].pk, alpha.pk]})
+    assert who_changes_floors(event) == {a.person_id: "Dr. A has teams on floor 3 and floor 5."}
 
 
 # --- Faculty marking ------------------------------------------------------------
@@ -328,8 +317,8 @@ def test_faculty_see_only_their_teams_and_their_own_marks(client, setup, make_ev
     other = make_event(kind="hackathon")
     assert client.get(reverse("judge_teams", args=[other.slug])).status_code == 404
     # Faculty are not overseers.
-    assert client.get(reverse("hackathon_dashboard", args=[setup["event"].slug])).status_code == 403
-    assert client.get(reverse("hackathon_marks", args=[setup["event"].slug])).status_code == 403
+    assert client.get(reverse("event_home", args=[setup["event"].slug])).status_code == 403
+    assert client.get(reverse("event_marks", args=[setup["event"].slug])).status_code == 403
 
 
 def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
@@ -381,21 +370,21 @@ def test_an_organiser_sees_their_hackathon_only_and_cannot_change_marks(client, 
     give_job(event, organiser, "organiser", switches={"see_marks": True})
 
     client.force_login(organiser)
-    assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 200
-    marks = client.get(reverse("hackathon_marks", args=[event.slug]))
-    assert b"7.5" in marks.content and b"Read-only" in marks.content
+    assert client.get(reverse("event_home", args=[event.slug])).status_code == 200
+    marks = client.get(reverse("event_marks", args=[event.slug])).content.decode()
+    assert "7.5" in marks and reverse("event_marks_change", args=[event.slug, assignment.pk]) not in marks
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 200
     other = make_event(kind="hackathon")
-    assert client.get(reverse("hackathon_dashboard", args=[other.slug])).status_code == 403
+    assert client.get(reverse("event_home", args=[other.slug])).status_code == 403
     # Details yes: round times. Publishing results and marks: no.
-    client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "close"]))
+    client.post(reverse("event_round_do", args=[event.slug, round1.pk, "close"]))
     round1.refresh_from_db()
     assert not round1.is_open()
-    assert client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "publish"])).status_code == 403
+    assert client.post(reverse("event_round_do", args=[event.slug, round1.pk, "publish"])).status_code == 403
 
     assert client.get(reverse("event_marks_change", args=[event.slug, assignment.pk])).status_code == 403
     other_team = Team.objects.create(event=other, name="Elsewhere")
-    assert client.get(reverse("hackathon_manage_team_edit", args=[other.slug, other_team.pk])).status_code == 403
+    assert client.get(reverse("event_team", args=[other.slug, other_team.pk])).status_code == 403
 
 
 def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, admin_user):
@@ -433,7 +422,7 @@ def test_students_and_outsiders_reach_nothing(client, setup, make_person):
     event = setup["event"]
     student = Registration.objects.filter(event=event).first().person
     client.force_login(student)
-    assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
+    assert client.get(reverse("event_home", args=[event.slug])).status_code == 403
     assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 404
     a = setup["faculty"][0]
     give_room(setup["rounds"][0], a, setup["rooms"][0])
@@ -479,54 +468,43 @@ def test_the_pages_of_a_hackathon_open(client, setup, organiser, admin_user):
     give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
     row, _ = give_job(event, organiser, "organiser")
     slug = event.slug
-    lists = [*(f"hackathon_manage_{name}" for name in ("students", "teams", "rooms", "faculty", "rounds", "allocations")), "event_fields", "event_people"]
+    lists = ["event_home", "participants", "event_teams", "event_rooms", "event_who_goes_where", "event_people", "event_rounds", "event_judges", "event_fields"]
     edits = [
-        ("hackathon_manage_team_edit", setup["teams"]["Alpha"].pk), ("hackathon_manage_room_edit", setup["rooms"][0].pk),
-        ("hackathon_manage_round_edit", setup["rounds"][0].pk), ("hackathon_manage_faculty_edit", setup["faculty"][0].pk),
-        ("hackathon_manage_student_edit", Registration.objects.filter(event=event).first().pk),
+        ("event_team", setup["teams"]["Alpha"].pk), ("event_room", setup["rooms"][0].pk), ("event_round", setup["rounds"][0].pk),
+        ("event_judge", setup["faculty"][0].pk), ("event_job", setup["faculty"][0].pk), ("participant", Registration.objects.filter(event=event).first().pk),
     ]
     client.force_login(admin_user)
     for name in lists:
         assert client.get(reverse(name, args=[slug])).status_code == 200, name
     for name, pk in [*edits, ("event_job", row.pk)]:
         assert client.get(reverse(name, args=[slug, pk])).status_code == 200, name
-    adds = [*(f"hackathon_manage_{name}_add" for name in ("student", "team", "room", "faculty", "round")), "event_field_add", "event_people_add"]
-    for name in adds:
+    for name in ("participant_new", "event_team_new", "event_round_add", "event_field_add", "event_people_add", "event_mark_sheets", "rubric_settings"):
         assert client.get(reverse(name, args=[slug])).status_code == 200, name
-    assert reverse("admin:index") not in client.get(reverse("hackathon_dashboard", args=[slug])).content.decode()
+    assert reverse("admin:index") not in client.get(reverse("event_home", args=[slug])).content.decode()
     # An organiser with the switches everyone starts with opens the lists, but not every page that changes something.
     client.force_login(organiser)
     for name in lists:
         assert client.get(reverse(name, args=[slug])).status_code == 200, name
     assert client.get(reverse("event_job", args=[slug, row.pk])).status_code == 403
     assert client.get(reverse("event_field_add", args=[slug])).status_code == 403
-    assert client.get(reverse("hackathon_manage_faculty_add", args=[slug])).status_code == 403
-    assert client.get(reverse("hackathon_manage_team_add", args=[slug])).status_code == 200
+    assert client.get(reverse("event_team_new", args=[slug])).status_code == 200
     assert event.title.encode() in client.get(reverse("manage")).content
-
-
-def test_the_pages_of_a_hackathon_are_for_hackathons_only(client, make_event, admin_user, make_person):
-    """The other kinds of event have a page of their own for each of these."""
-    ideathon = make_event(kind="ideathon")
-    judge, _ = give_job(ideathon, make_person(), "judge")
-    client.force_login(admin_user)
-    for name, args in (("manage_faculty_add", []), ("manage_faculty_edit", [judge.pk]), ("manage_student_add", []), ("manage_team_add", [])):
-        assert client.get(reverse(f"hackathon_{name}", args=[ideathon.slug, *args])).status_code == 404, name
-    for name, args in (("manage_faculty_remove", [judge.pk]), ("manage_faculty_bulk", []), ("manage_teams_bulk", []), ("add_faculty", []), ("allocate", [])):
-        assert client.post(reverse(f"hackathon_{name}", args=[ideathon.slug, *args])).status_code == 404, name
-    assert ideathon.jobs.judges().get() == judge
 
 
 def test_the_old_addresses_of_pages_that_every_event_has_now(client, setup, admin_user):
     """They stand in emails and bookmarks."""
     client.force_login(admin_user)
-    slug = setup["event"].slug
+    slug, judge, team, room, round_ = setup["event"].slug, setup["faculty"][0].pk, setup["teams"]["Alpha"].pk, setup["rooms"][0].pk, setup["rounds"][0].pk
     client.get(reverse("event_fields", args=[slug]))  # the first look at it makes the fields that every event has
-    field = setup["event"].detail_fields.first()
+    field, place = setup["event"].detail_fields.first(), setup["event"].registrations.first().pk
     for before, name, *args in (
         ("fields/", "event_fields"), ("fields/add/", "event_field_add"), (f"fields/{field.pk}/", "event_field", field.pk),
         ("rubric/", "rubric_settings"), ("rubric/download/", "rubric_download"), ("rubric/import/", "rubric_import"),
         ("students/clear/", "event_clear"), ("faculty/login-details/", "event_login_details", "faculty"),
+        ("", "event_home"), ("assign-rooms/", "event_who_goes_where"), ("students/", "participants"), (f"students/{place}/", "participant", place),
+        ("faculty/", "event_people"), (f"faculty/{judge}/", "event_job", judge), ("teams/", "event_teams"), (f"teams/{team}/", "event_team", team),
+        ("rooms/", "event_rooms"), (f"rooms/{room}/", "event_room", room), ("rounds/", "event_rounds"), (f"rounds/{round_}/", "event_round", round_),
+        ("allocations/", "event_judges"), (f"allocations/judges/{judge}/", "event_judge", judge), ("marks/", "event_marks"),
     ):
         page = client.get(f"/manage/{slug}/hackathon/{before}", follow=True)
         assert (page.redirect_chain, page.status_code) == ([(reverse(name, args=[slug, *args]), 302)], 200), before
@@ -544,7 +522,7 @@ def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
     for room in event.rooms.all():
         assert room.capacity and room.teams.count() <= room.capacity
     assert not Assignment.objects.filter(team__name="Team Pulse", faculty__person__employee_id="KLF102").exists()
-    assert two_rooms(event) == [] and not_theirs_any_more(event) == []
+    assert not who_changes_floors(event) and not_theirs_any_more(event) == []
 
 
 # --- Students: My hackathon --------------------------------------------------------
@@ -622,7 +600,7 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     assert b'data-testid="round-marks"' not in hidden and b"20.5" not in hidden and b"release them" in hidden
 
     client.force_login(admin_user)
-    client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "publish"]))
+    client.post(reverse("event_round_do", args=[event.slug, round1.pk, "publish"]))
     client.force_login(_student(setup["teams"]["Alpha"]))
     response = client.get(url)
     body = response.content
@@ -649,7 +627,7 @@ def test_only_admins_publish_results(client, setup, organiser):
     round1 = setup["rounds"][0]
     give_job(event, organiser, "organiser")
     client.force_login(organiser)
-    assert client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "publish"])).status_code == 403
+    assert client.post(reverse("event_round_do", args=[event.slug, round1.pk, "publish"])).status_code == 403
     round1.refresh_from_db()
     assert round1.results_published_at is None
 
@@ -729,7 +707,7 @@ def test_what_an_organiser_starts_with(running):
     assert set(running.parts) == {"edit_event", "give_jobs", "edit_teams", "edit_allocations", "edit_rounds", "download", "take_attendance", "see_floors"}
 
 
-def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
+def test_each_switch_allows_then_forbids(client, setup, running, admin_user, make_person):
     event = setup["event"]
     r1 = setup["rooms"][0]
     a, b, _ = setup["faculty"]
@@ -739,26 +717,25 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
     idea, demo = round1.criteria.all()
     typed_marks(assignment, {idea: 5, demo: 5}, "", submit=True)
     alpha = setup["teams"]["Alpha"]
-    applicant = Person.objects.create_user(email="applicant@example.com", full_name="App")
+    applicant, colleague = make_person(full_name="App"), make_person(full_name="Dr. Colleague", kind="faculty")
     FacultyRequest.objects.create(person=applicant, full_name="App", employee_id="X1", department="CSE", designation="AP", phone="9000000000", event=event)
     client.force_login(running.person)
     slug = event.slug
-    expiry = (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
 
     actions = {
-        "see_marks": lambda: client.get(reverse("hackathon_marks", args=[slug])),
-        "edit_teams": lambda: client.post(reverse("hackathon_move_team", args=[slug, alpha.pk]), {"room": r1.pk}),
-        "edit_allocations": lambda: client.post(reverse("hackathon_allocate", args=[slug]), {"round": round1.pk, "faculty": b.pk, "room": r1.pk, "action": "allocate"}),
-        "edit_rounds": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "open"])),
+        "see_marks": lambda: client.get(reverse("event_marks", args=[slug])),
+        "edit_teams": lambda: client.post(reverse("event_teams_ticked", args=[slug]), {"ids": [alpha.pk], "do": "room", "room": r1.pk}),
+        "edit_allocations": lambda: client.post(reverse("event_judge", args=[slug, b.pk]), {"teams": [alpha.pk]}),
+        "edit_rounds": lambda: client.post(reverse("event_round_do", args=[slug, round1.pk, "open"])),
         "download": lambda: client.get(reverse("event_export", args=[slug, "teams"])),
         "change_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "fix", "action": "change"}),
         "reopen_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "judge asked", "action": "reopen"}),
-        "publish": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "publish"])),
-        "make_logins": lambda: client.post(reverse("hackathon_logins", args=[slug]), {"which": "all", "expires_at": expiry}),
+        "publish": lambda: client.post(reverse("event_round_do", args=[slug, round1.pk, "publish"])),
+        "make_logins": lambda: client.post(reverse("event_login_details", args=[slug, "faculty"]), {"file": "all"}),
         "import": lambda: wizard(client, slug, "faculty", xlsx([["Name", "Email"], ["Dr. Z", "z@kluniversity.in"]])),
         "manage_fields": lambda: client.post(reverse("event_field_add", args=[slug]), {"applies_to": "student", "label": "T-shirt", "kind": "text", "position": 9}),
         "approve_requests": lambda: client.get(reverse("faculty_requests")),
-        "add_judges": lambda: client.post(reverse("hackathon_add_faculty", args=[slug]), {"who": "applicant@example.com"}),
+        "add_judges": lambda: client.post(reverse("event_give_job", args=[slug]), {"person": colleague.pk, "job": "judge"}),
         "give_jobs": lambda: client.post(reverse("event_give_job", args=[slug]), {"person": applicant.pk, "job": "volunteer"}),
         "email_people": lambda: client.get(reverse("event_invites", args=[slug])),
         "take_attendance": lambda: client.post(reverse("hackathon_attendance_mark", args=[slug]), {"round": round1.pk, "faculty": a.pk, "present": "1"}),
@@ -777,7 +754,7 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
     round1.refresh_from_db()
     assert round1.results_published_at
     assert event.jobs.judges().filter(person__email="z@kluniversity.in").exists()
-    assert event.jobs.judges().filter(person=applicant).exists() and event.jobs.volunteers().filter(person=applicant).exists()
+    assert event.jobs.judges().filter(person=colleague).exists() and event.jobs.volunteers().filter(person=applicant).exists()
 
 
 def test_the_password_switch_only_resets_plain_faculty(client, setup, running, make_event):
@@ -785,9 +762,7 @@ def test_the_password_switch_only_resets_plain_faculty(client, setup, running, m
     change_job(running, switches={"make_logins": True})
     give_job(make_event(), setup["faculty"][0].person, "organiser")  # a faculty member with a bigger job elsewhere
     client.force_login(running.person)
-    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), {
-        "which": "all", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"),
-    }).content, "Logins")
+    rows = rows_of(client.post(reverse("event_login_details", args=[event.slug, "faculty"]), {"file": "all"}).content, "Logins")
     names = {r[0] for r in rows[1:]}
     assert names == {"Dr. B", "Dr. C"}  # not Dr. A, and no organisers of this hackathon
 
@@ -875,7 +850,7 @@ def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack,
 
     item = ImportUpload.objects.get()
     done = client.post(reverse("upload_steps", args=[hack.slug, item.pk]), {"action": "import"}, follow=True).content.decode()
-    assert "1 student added." in done and "6 rows skipped." in done
+    assert "1 person added." in done and "6 rows skipped." in done
     person = Person.objects.get(student_id="2300000101")
     assert person.contact_email == "good@example.com"  # they sign in with their KL email
     assert Registration.objects.filter(event=hack, person=person).exists()
@@ -897,7 +872,7 @@ def test_import_remap_and_remembered_mapping(client, hack, admin_user):
     assert (ravi.email, ravi.contact_email) == ("2300022222@kluniversity.in", "ravi@example.com")
     # The next upload with the same headers is matched the same way, without choosing again.
     second = wizard(client, hack.slug, "students", xlsx([["Participant", "Mail", "Roll"], ["Mia", "mia@example.com", "2300033333"]]), action="import")
-    assert b"1 student added" in second.content and Person.objects.filter(student_id="2300033333", contact_email="mia@example.com").exists()
+    assert b"1 person added" in second.content and Person.objects.filter(student_id="2300033333", contact_email="mia@example.com").exists()
 
 
 def test_import_rejects_wrong_files_and_empty_sheets(client, hack, admin_user):
@@ -917,17 +892,15 @@ def test_editing_student_details_in_the_portal(client, setup, running, admin_use
     event = setup["event"]
     _shirt_field(event, required=False)
     reg = Registration.objects.filter(event=event, person__full_name="Alpha student").get()
-    url = reverse("hackathon_manage_student_edit", args=[event.slug, reg.pk])
+    url = reverse("participant_details", args=[event.slug, reg.pk])
     client.force_login(running.person)
     page = client.get(url)
     assert b'name="d-f_email"' in page.content and b"Only admins can change an email." in page.content
-    client.post(url, {"d-f_name": "Alpha Renamed", "d-f_email": "hijack@example.com", "d-f_phone": "9000000111", "d-f_shirt": "L",
-                      "t-team": setup["teams"]["Beta"].pk})
+    client.post(url, {"d-f_name": "Alpha Renamed", "d-f_email": "hijack@example.com", "d-f_phone": "9000000111", "d-f_shirt": "L"})
     reg.person.refresh_from_db()
     assert reg.person.full_name == "Alpha Renamed" and reg.person.email != "hijack@example.com"
     assert PersonDetails.objects.get(event=event, person=reg.person).values["shirt"] == "L"
-    assert reg.person.registrations.get(event=event).team_membership.team.name == "Beta"
-    bad = client.post(url, {"d-f_name": "X", "d-f_phone": "12", "t-team": ""})
+    bad = client.post(url, {"d-f_name": "X", "d-f_phone": "12"})
     assert b"not a phone number" in bad.content
 
 
@@ -940,16 +913,16 @@ def test_portal_editing_needs_the_right_switch_and_job(client, setup, running):
     change_job(running, switches={"edit_teams": False})
     for person in (faculty, student):
         client.force_login(person)
-        assert client.get(reverse("hackathon_manage_teams", args=[slug])).status_code == 403
-        assert client.post(reverse("hackathon_manage_team_delete", args=[slug, team.pk])).status_code == 403
+        assert client.get(reverse("event_teams", args=[slug])).status_code == 403
+        assert client.post(reverse("event_teams_ticked", args=[slug]), {"ids": [team.pk], "do": "delete", "sure": "1"}).status_code == 403
     client.force_login(running.person)
-    assert client.get(reverse("hackathon_manage_teams", args=[slug])).status_code == 200  # can look
-    assert client.get(reverse("hackathon_manage_team_edit", args=[slug, team.pk])).status_code == 403
-    assert client.post(reverse("hackathon_manage_room_add", args=[slug]), {"name": "R901"}).status_code == 403
+    assert client.get(reverse("event_teams", args=[slug])).status_code == 200  # can look
+    assert client.get(reverse("event_team_details", args=[slug, team.pk])).status_code == 403
+    assert client.post(reverse("event_rooms", args=[slug]), {"name": "R901"}).status_code == 403
     change_job(running, switches={"edit_teams": True})
-    client.post(reverse("hackathon_manage_room_add", args=[slug]), {"name": "r901", "capacity": 4})
+    client.post(reverse("event_rooms", args=[slug]), {"name": "r901", "capacity": 4})
     assert Room.objects.filter(event=event, name="R901", floor="9", capacity=4).exists()
-    client.post(reverse("hackathon_manage_team_edit", args=[slug, team.pk]), {"name": "Alpha 2", "room": "", "project_title": "", "project_description": "", "mentor": "", "mentor_name": ""})
+    client.post(reverse("event_team_details", args=[slug, team.pk]), {"name": "Alpha 2", "room": "", "mentor": "", "mentor_name": ""})
     team.refresh_from_db()
     assert team.name == "Alpha 2"
 
@@ -957,13 +930,9 @@ def test_portal_editing_needs_the_right_switch_and_job(client, setup, running):
 def test_rounds_and_rubric_are_edited_in_the_portal(client, setup, admin_user):
     event = setup["event"]
     client.force_login(admin_user)
-    data = {"name": "Final", "position": 3, "opens_at": "", "closes_at": "",
-            "c-TOTAL_FORMS": "2", "c-INITIAL_FORMS": "0", "c-MIN_NUM_FORMS": "0", "c-MAX_NUM_FORMS": "1000",
-            "c-0-position": "1", "c-0-label": "Pitch", "c-0-description": "", "c-0-max_marks": "20",
-            "c-1-position": "", "c-1-label": "", "c-1-description": "", "c-1-max_marks": ""}
-    response = client.post(reverse("hackathon_manage_round_add", args=[event.slug]), data)
-    assert response.status_code == 302, [(f.errors, f.non_field_errors()) for f in response.context["forms"]] + [response.context["formset"].errors]
-    final = Round.objects.get(event=event, name="Final")
-    assert list(final.criteria.values_list("label", "max_marks")) == [("Pitch", Decimal("20"))]
-    dup = client.post(reverse("hackathon_manage_round_add", args=[event.slug]), {**data, "name": "Again"})
-    assert b"Another round already has this number." in dup.content
+    url = reverse("event_round_add", args=[event.slug])
+    data = {"name": "Final", "line-TOTAL_FORMS": "2", "line-INITIAL_FORMS": "0", "line-0-label": "Pitch", "line-0-max_marks": "20", "line-1-label": "", "line-1-max_marks": "10"}
+    assert client.post(url, data).status_code == 302
+    final = event.rounds.get(name="Final")
+    assert final.position == 3 and list(final.criteria.values_list("label", "max_marks")) == [("Pitch", Decimal("20"))]
+    assert "There is a round with this name already." in words(client.post(url, data).content.decode())

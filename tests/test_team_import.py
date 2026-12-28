@@ -33,9 +33,8 @@ def choose(client, url, columns, action="check"):
 
 def test_import_page_is_easy_to_find(client, hack, admin_user):
     client.force_login(admin_user)
-    for section, kind in (("students", "students"), ("teams", "teams"), ("faculty", "faculty")):
-        page = client.get(reverse(f"hackathon_manage_{section}", args=[hack.slug])).content.decode()
-        assert f'{reverse("upload_start", args=[hack.slug])}?kind={kind}' in page and "Import from Excel" in page
+    for page, kind in (("participants", "students"), ("event_teams", "teams"), ("event_people", "faculty"), ("event_rooms", "rooms")):
+        assert f'{reverse("upload_start", args=[hack.slug])}?kind={kind}' in client.get(reverse(page, args=[hack.slug])).content.decode(), page
     start = client.get(reverse("upload_start", args=[hack.slug]) + "?kind=teams").content.decode()
     assert "one row per team" in start and 'value="teams" checked' in start
 
@@ -144,7 +143,7 @@ def test_a_student_is_in_one_team_per_hackathon(hack, make_person):
         TeamMember.objects.create(team=b, registration=Registration.objects.create(event=hack, person=make_person()), is_leader=True)
 
 
-def test_teams_and_students_tabs_show_the_links(client, hack, admin_user, make_person):
+def test_who_is_in_which_team_and_who_leads_it(client, hack, admin_user, make_person):
     team = Team.objects.create(event=hack, name="Rocket")
     lead, _ = register(event=hack, person=make_person(full_name="Lead Person"))
     other, _ = register(event=hack, person=make_person(full_name="Other Person"))
@@ -152,11 +151,10 @@ def test_teams_and_students_tabs_show_the_links(client, hack, admin_user, make_p
     TeamMember.objects.create(team=team, registration=lead, is_leader=True)
     member = TeamMember.objects.create(team=team, registration=other)
     client.force_login(admin_user)
-    teams = client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()
-    assert "★ Lead Person, Other Person" in teams
-    no_team = client.get(reverse("hackathon_manage_students", args=[hack.slug]) + "?no_team=1").content.decode()
+    assert "Lead Person, Other Person" in client.get(reverse("event_teams", args=[hack.slug])).content.decode()
+    no_team = client.get(reverse("participants", args=[hack.slug]) + "?show=no_team").content.decode()
     assert "Loner Person" in no_team and "Lead Person" not in no_team
-    client.post(reverse("hackathon_manage_team_edit", args=[hack.slug, team.pk]), {"member_action": "leader", "member": member.pk})
+    client.post(reverse("event_team_people", args=[hack.slug, team.pk]), {"action": "lead", "chosen": member.pk})
     member.refresh_from_db()
     assert member.is_leader and not TeamMember.objects.get(registration=lead).is_leader
     from home.exports import build_export

@@ -36,7 +36,7 @@ def run(make_event, organiser, client):
 @pytest.fixture
 def open_page(client):
     def get(name, event, *args, **search):
-        answer = client.get(reverse(f"hackathon_{name}", args=[event.slug, *args]), search)
+        answer = client.get(reverse(name, args=[event.slug, *args]), search)
         assert answer.status_code == 200, (name, answer.status_code)
         return answer.content.decode()
 
@@ -60,10 +60,8 @@ def test_a_hackathon_has_them_all(run, open_page, make_person):
     event = run("hackathon")
     team = Team.objects.create(event=event, name="Rocket")
     TeamMember.objects.create(team=team, registration=register(event=event, person=make_person(full_name="Asha Rao"))[0])
-    people, teams = open_page("manage_students", event), open_page("manage_teams", event)
-    assert "Add a student" in people and {"Team", "Room"} <= set(headers(people)) and {"Room", "Mentor"} <= set(headers(teams))
-    assert "Move to a room" in teams
-    boxes = labels(open_page("manage_team_edit", event, team.pk))
+    assert "Rocket" in open_page("participants", event) and "Move to a room" in open_page("event_teams", event)
+    boxes = labels(open_page("event_team_details", event, team.pk))
     assert "Room" in boxes and "Mentor" in boxes
 
 
@@ -87,8 +85,7 @@ def test_only_the_sheets_that_an_event_needs(run):
     hack = run("hackathon")
     assert sheets(hack) == ["students", "teams", "faculty", "people", "allocations", "rooms"]
     assert sheets(hack, admin=False) == ["students", "teams", "faculty", "allocations", "rooms"]  # an admin alone makes organisers
-    assert kinds_for(hack, admin=True)["students"] == "Students (one row per student)"
-    assert kinds_for(run("session"), admin=True)["students"] == "People who take part (one row per person)"
+    assert kinds_for(hack, admin=True)["students"] == kinds_for(run("session"), admin=True)["students"] == "People who take part (one row per person)"
 
 
 def test_only_the_columns_that_an_event_needs(run):

@@ -28,6 +28,7 @@ class NewHelperForm(NewPersonForm):
         return self.cleaned_data.get("job") or self.jobs[0]
 
     def clean(self):
+        super().clean()
         if self.job in EventJob.FOR_FACULTY and self.cleaned_data.get("kind") == "student":
             self.add_error("kind", f"A {self.job} is a faculty member.")
         return self.cleaned_data

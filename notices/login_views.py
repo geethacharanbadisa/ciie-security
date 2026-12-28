@@ -12,26 +12,25 @@ from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
+from ops.words import counted
 from people.logins import TEMP_PASSWORD_DAYS
+from spreadsheets.writing import download
 
 from . import logins
+from .exports import logins_file
 from .invites import Invites
 
 
 def _their_list(event, who) -> tuple[str, str]:
     """(the title of the page that lists this group, its address)"""
-    title, page = "Who does what", "event_people"
-    if who == "students":
-        title, page = ("Students", "hackathon_manage_students") if event.is_hackathon else ("People", "participants")
-    elif who == "faculty" and event.is_hackathon:
-        title, page = "Faculty", "hackathon_manage_faculty"
+    title, page = ("People", "participants") if who == "students" else ("Who does what", "event_people")
     return title, reverse(page, args=[event.slug])
 
 
 @never_cache
 @login_required
 def login_details(request, slug, who):
-    """To everyone who has none yet, to everyone, or (from their list) to one person."""
+    """By email to everyone who has none yet, to everyone, or (from their list) to one person. Or in an Excel file."""
     event = event_for(request.user, slug)
     if who not in logins.GROUPS:
         raise Http404
@@ -39,12 +38,17 @@ def login_details(request, slug, who):
         raise PermissionDenied
     people, skipped = logins.who_can_get_them(event, who, request.user)
     so_far, (title, back) = logins.HowFar(people), _their_list(event, who)
+    if file := request.POST.get("file"):
+        if in_it := people if file == "all" else so_far.without:
+            return download(*logins_file(event, logins.whose(event, who), logins.passwords_for(event, in_it), request.user))
+        messages.info(request, "Everyone here has a password by now.")
+        return redirect("event_login_details", slug, who)
     if request.method == "POST":
         _send_login_details(request, event, who, so_far)
         return redirect(back)
     return render(request, "notices/login_details.html", {
-        "event": event, "section": who, "title": title, "back": back, "many": logins.GROUPS[who].many, "so_far": so_far, "skipped": skipped,
-        "days": TEMP_PASSWORD_DAYS})
+        "event": event, "title": title, "back": back, "who": logins.whose(event, who), "so_far": so_far, "skipped": skipped, "many": len(people),
+        "days": TEMP_PASSWORD_DAYS, "file_works_until": logins.file_works_until(event)})
 
 
 def _send_login_details(request, event, who, so_far) -> None:
@@ -58,10 +62,9 @@ def _send_login_details(request, event, who, so_far) -> None:
             raise Http404
     sent = logins.send(event, who, chosen)
     if sent:
-        messages.success(request, f"Login details emailed to {sent} {logins.GROUPS[who].many}. Each has a new temporary password, "
-                                  "valid for a week; they choose their own at first sign-in.")
+        messages.success(request, f"Login details are on their way to {chosen[0].display_name if len(chosen) == 1 else counted(sent, 'person', 'people')}.")
     if len(chosen) - sent:
-        messages.info(request, f"{len(chosen) - sent} not sent again: their login details went out a moment ago.")
+        messages.info(request, f"Nothing went to {counted(len(chosen) - sent, 'person', 'people')}: they got their login details a few minutes ago.")
     if not chosen:
         messages.info(request, "Nobody to send to.")
 

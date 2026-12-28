@@ -1,5 +1,5 @@
 """Student and team data in a hackathon: KL ID as the key, blank team = not in a team, unique team names,
-the Teams tab's "Not in a team yet", students forming their own teams, and tidying teams made up by older imports.
+who is not in a team yet, students forming their own teams, and tidying teams made up by older imports.
 
 All names, IDs and emails here are made up.
 """
@@ -8,22 +8,21 @@ from importlib import import_module
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from django.urls import NoReverseMatch, reverse
-from django.utils import timezone
+from django.urls import reverse
 
 from access.services import give_job
-from attendance.services import make_links, note
 from hackathon.models import Attendance
 from judging.models import Assignment, Round
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
-from teams.models import Room, Team, TeamMember
+from teams.models import Team, TeamMember
 from teams.selectors import locked_reason, not_in_a_team, rules_of
 from teams.services import TeamError
 from teams.signup import register_team
 from tests.excel import bring_in, xlsx
 from tests.old_portal import old_names
+from tests.reading import words
 from tests.signing_up import new_team
 
 
@@ -111,11 +110,11 @@ def test_blank_team_names_are_listed_under_not_in_a_team(client, hack, admin_use
     url = upload(client, hack, [["Team", "Name", "KL ID"], ["Rocket", "R One", "2300000701"], ["", "R Two", "2300000702"],
                                 ["Rocket", "R Three", "2300000703"], ["", "C One", "2300000704"]])
     page = choose(client, url, {0: "team", 1: "name", 2: "student_id"}).content.decode()
-    assert "2 students have no team name and will be listed under Not in a team yet." in page
+    assert "2 people have no team name and will be listed under Not in a team yet." in page
     assert 'name="blank_teams"' not in page and "row above" not in page and "team of one" not in page.lower()
     choose(client, url, {0: "team", 1: "name", 2: "student_id"}, action="import")
     assert list(Team.objects.filter(event=hack).values_list("name", flat=True)) == ["Rocket"]
-    free = client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode().split('id="not-in-a-team"')[1]
+    free = client.get(reverse("participants", args=[hack.slug]), {"show": "no_team"}).content.decode()
     assert "R Two" in free and "C One" in free and "2300000702" in free and "R One" not in free
 
 
@@ -136,11 +135,9 @@ def test_a_blank_team_name_takes_a_student_out_of_their_team(client, hack, admin
 
 def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, make_person, make_event):
     client.force_login(admin_user)
-    # Portal add: "Not in a team" is the empty choice and means exactly that.
-    add = client.get(reverse("hackathon_manage_student_add", args=[hack.slug])).content.decode()
-    assert "Not in a team" in add and "team of one" not in add
-    client.post(reverse("hackathon_manage_student_add", args=[hack.slug]),
-                {"d-f_name": "Portal Example", "d-f_student_id": "2300000801", "d-f_phone": "9000000801", "t-team": ""})
+    # Somebody new gets a place, and a team only when one is chosen for them.
+    client.post(reverse("participant_new", args=[hack.slug]),
+                {"d-f_name": "Portal Example", "d-f_student_id": "2300000801", "d-f_phone": "9000000801"})
     assert Registration.objects.filter(event=hack, person__student_id="2300000801", team_membership__isnull=True).exists()
     # Team import: a row with no team name is refused, never named after its leader.
     report = bring_in(hack, "teams", xlsx([["Team Name", "Member 1 Name", "Member 1 KL ID", "Member 2 Name", "Member 2 KL ID"],
@@ -154,12 +151,6 @@ def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, mak
     solo_reg = Registration.objects.get(event=open_hack, person=solo)
     assert not hasattr(solo_reg, "team_membership") and not Team.objects.filter(event=open_hack).exists()
     assert not Team.objects.filter(event=hack, name__iexact="Portal Example").exists()
-    # The dashboard's "Make each a team of one" is gone.
-    client.force_login(admin_user)
-    dashboard = client.get(reverse("hackathon_dashboard", args=[hack.slug])).content.decode()
-    assert "team of one" not in dashboard
-    with pytest.raises(NoReverseMatch):
-        reverse("hackathon_solo_teams", args=[hack.slug])
 
 
 # --- 3. Team names unique ignoring case and extra spaces ----------------------------------------------------
@@ -208,8 +199,8 @@ def test_the_migration_merges_or_reports_existing_duplicates(hack, capsys):
 def test_duplicate_team_names_get_a_friendly_error(client, hack, admin_user, make_person):
     Team.objects.create(event=hack, name="Rocket")
     client.force_login(admin_user)
-    portal = client.post(reverse("hackathon_manage_team_add", args=[hack.slug]), {"name": "  ROCKET "})
-    assert portal.status_code == 200 and "Another team already has this name." in portal.content.decode()
+    portal = client.post(reverse("event_team_new", args=[hack.slug]), {"name": "  ROCKET "})
+    assert portal.status_code == 200 and "Another team already has the name" in portal.content.decode()
     leader = make_person(email="leader@example.com", full_name="Leader Example", student_id="2300001001")
     client.force_login(leader)
     page = client.post(reverse("register", args=[hack.slug]), new_team("rocket", ("2300001002", "Mate Example")))
@@ -219,43 +210,40 @@ def test_duplicate_team_names_get_a_friendly_error(client, hack, admin_user, mak
         register_team(hack, leader, " Rocket ", [{"student_id": "2300001002", "name": "Mate Example"}])
 
 
-# --- 4. Teams tab: "Not in a team yet", ticked or one at a time ----------------------------------------------
+# --- 4. "Not in a team": put in one ----------------------------------------------------------------------------
 
 
-def test_teams_tab_lists_students_not_in_a_team_and_adds_them(client, hack, admin_user):
+def test_who_is_not_in_a_team_is_listed_and_gets_one(client, hack, admin_user):
     full = Team.objects.create(event=hack, name="Full House")
     for n in (1, 2, 3):
         student(hack, n, team=full)
     a, b, c = student(hack, 4, "Free One"), student(hack, 5, "Free Two"), student(hack, 6, "Free Three")
     client.force_login(admin_user)
-    page = client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()
-    section = page.split('id="not-in-a-team"')[1]
-    assert "Free One" in section and "2300000004" in section and "2300000004@kluniversity.in" in section
-    dashboard = client.get(reverse("hackathon_dashboard", args=[hack.slug])).content.decode()
-    assert 'data-testid="not-in-team-count"><div class="stat-value">3</div>' in dashboard
+    alone = client.get(reverse("participants", args=[hack.slug]), {"show": "no_team"})
+    assert set(alone.context["people"]) == {a, b, c} and "2300000004" in alone.content.decode()
+    assert "3 people are not in a team." in words(client.get(reverse("event_home", args=[hack.slug])).content.decode())
 
-    url = reverse("hackathon_add_to_team", args=[hack.slug])
-    too_few = client.post(url, {"r": [a.pk], "new_name": "Lonely"}, follow=True).content.decode()
-    assert "A new team needs 2 to 3 members; you chose 1." in too_few and not Team.objects.filter(name="Lonely").exists()
-    no_room = client.post(url, {"r": [a.pk], "team": full.pk}, follow=True).content.decode()
+    url, sure = reverse("participants_ticked", args=[hack.slug]), {"do": "team", "sure": "1"}
+    no_room = client.post(url, {**sure, "ids": [a.pk], "team": full.pk}).content.decode()
     assert "Full House has 3 members; teams here have at most 3" in no_room
-    client.post(url, {"r": [a.pk, b.pk], "new_name": "Fresh Pair"})
+    client.post(url, {**sure, "ids": [a.pk, b.pk], "new_name": "Fresh Pair"})
     pair = Team.objects.get(event=hack, name="Fresh Pair")
     assert sorted(m.registration_id for m in pair.members.all()) == sorted([a.pk, b.pk])
     assert pair.members.filter(is_leader=True).count() == 1
 
-    # One at a time: a page for that student, then into an existing team.
-    one = client.get(url + f"?r={c.pk}").content.decode()
-    assert "Free Three" in one and "Fresh Pair (2/3)" in one
-    client.post(url, {"r": [c.pk], "team": pair.pk, "back": "one"})
+    # One at a time, from the page of the team.
+    page = reverse("event_team", args=[hack.slug, pair.pk])
+    assert "Free Three" in client.get(page).content.decode()
+    client.post(reverse("event_team_people", args=[hack.slug, pair.pk]), {"action": "add", "chosen": c.pk})
     assert pair.members.count() == 3 and not not_in_a_team(hack).exists()
 
 
-def test_only_people_who_edit_teams_can_add_students_to_teams(client, hack, make_person):
+def test_only_who_looks_after_the_teams_puts_people_in_them(client, hack, make_person):
     reg = student(hack, 1)
     outsider = make_person(email="outsider@example.com")
     client.force_login(outsider)
-    assert client.post(reverse("hackathon_add_to_team", args=[hack.slug]), {"r": [reg.pk], "new_name": "Nope"}).status_code == 403
+    send = {"do": "team", "sure": "1", "ids": [reg.pk], "new_name": "Nope"}
+    assert client.post(reverse("participants_ticked", args=[hack.slug]), send).status_code == 403 and not hack.teams.exists()
 
 
 # --- 5. Students form their own teams until teams lock --------------------------------------------------------
@@ -305,7 +293,7 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     # An admin locks teams: no more changes, and the page says so.
     client.force_login(admin_user)
     assert rules_of(hack).people_make_teams  # on by default
-    client.post(reverse("hackathon_teams_lock", args=[hack.slug]), {"open": "0"})
+    client.post(reverse("team_rules", args=[hack.slug]), {"smallest": "2", "largest": "3"})
     hack.refresh_from_db()
     assert not rules_of(hack).people_make_teams
     client.force_login(lead.person)
@@ -314,54 +302,23 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     assert 'data-testid="add-teammate"' not in locked
 
 
-def test_teams_lock_by_themselves_once_faculty_are_allocated(client, hack, admin_user, organiser):
+def test_teams_lock_by_themselves_once_the_judges_have_theirs(client, hack, admin_user, organiser):
     team = Team.objects.create(event=hack, name="Judged")
     student(hack, 1, team=team)
     loner = student(hack, 2, "Loner Example")
     assert locked_reason(hack) == ""
     allocate(hack, team)
-    assert "faculty have been allocated" in locked_reason(hack)
+    assert "the judges know which ones they mark" in locked_reason(hack)
     client.force_login(loner.person)
     page = client.get(reverse("my_hackathon", args=[hack.slug])).content.decode()
     assert 'data-testid="no-team-locked"' in page and "Create your team" not in page
-    # Only admins switch it.
+    # Only an admin says whether people make their own teams at a hackathon.
     give_job(hack, organiser, "organiser")
+    url = reverse("team_rules", args=[hack.slug])
+    for person, may in ((organiser, False), (admin_user, True)):
+        client.force_login(person)
+        assert ("people_make_teams" in client.get(url).context["form"].fields) == may
     client.force_login(organiser)
-    assert client.post(reverse("hackathon_teams_lock", args=[hack.slug]), {"open": "0"}).status_code == 403
-
-
-# --- 6. Admins: move one-person teams named after their member to Not in a team ------------------------------
-
-
-def test_one_person_teams_named_after_their_member_are_moved_after_a_preview(client, hack, admin_user, organiser):
-    made_up = Team.objects.create(event=hack, name="Asha Example")
-    asha = student(hack, 1, "Asha Example", team=made_up)
-    by_id = Team.objects.create(event=hack, name="2300000002")
-    student(hack, 2, "Ravi Example", team=by_id)
-    real = Team.objects.create(event=hack, name="Real Team")
-    student(hack, 3, "Kiran Example", team=real)  # one member, but a real name: left alone
-    allocated = Team.objects.create(event=hack, name="Meena Example")
-    student(hack, 4, "Meena Example", team=allocated)
-    allocate(hack, allocated)
-    present = Team.objects.create(event=hack, name="Sai Example")
-    [on] = make_links(hack, [Room.objects.create(event=hack, name="L502")], "Morning check", timezone.now(), 60, by=admin_user)
-    note(on, student(hack, 5, "Sai Example", team=present), True, by=admin_user)
-
-    url = reverse("hackathon_one_person_teams", args=[hack.slug])
-    give_job(hack, organiser, "organiser", switches={"edit_teams": True})
-    client.force_login(organiser)
-    assert client.get(url).status_code == 403
-    client.force_login(admin_user)
-    assert "Move one-person teams named after their member" in client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()
-    preview = client.get(url).content.decode()
-    to_move = preview.split('data-testid="to-move"')[1].split("</ul>")[0]
-    kept = preview.split('data-testid="kept"')[1].split("</ul>")[0]
-    assert "Asha Example" in to_move and "2300000002" in to_move and "Real Team" not in to_move
-    assert "Meena Example: has allocations" in kept and "Sai Example: has attendance" in kept
-    client.post(url, {})  # no confirm tick: nothing changes
-    assert Team.objects.filter(pk=made_up.pk).exists()
-    done = client.post(url, {"confirm": "1"}, follow=True).content.decode()
-    assert "2 students moved to Not in a team" in done and "2 teams kept" in done
-    assert not Team.objects.filter(pk__in=[made_up.pk, by_id.pk]).exists()
-    assert not hasattr(Registration.objects.get(pk=asha.pk), "team_membership")
-    assert Team.objects.filter(pk__in=[real.pk, allocated.pk, present.pk]).count() == 3
+    client.post(url, {"smallest": "2", "largest": "3"})  # without that box, it stays as it was
+    hack.refresh_from_db()
+    assert rules_of(hack).people_make_teams

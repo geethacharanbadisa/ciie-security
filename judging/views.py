@@ -102,7 +102,7 @@ def _form_of(sheet, data) -> MarksForm:
     round_, settings = sheet.round, rubric.settings_for(sheet.round.event)
     is_last = not round_.event.rounds.filter(position__gt=round_.position).exists()
     extras = {
-        "prompts": rubric.prompts(round_), "red_flags": settings.red_flags, "self_score_max": settings.self_score_max,
+        "prompts": round_.comment_prompts, "red_flags": settings.red_flags, "self_score_max": settings.self_score_max,
         "recommendations": settings.recommendations if is_last else [], "allow_override": round_.allow_override,
     }
     given = {score.criterion_id: score for score in sheet.scores.all()}

@@ -52,7 +52,7 @@ def test_an_id_and_an_email_of_two_people_is_a_clash(make_person):
 
 def test_portal_add_by_kl_id_alone(client, hack, admin_user):
     client.force_login(admin_user)
-    client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), {"d-f_name": "Only Id", "d-f_student_id": "2300055555", "t-team": ""})
+    client.post(reverse("participant_new", args=[hack.slug]), {"d-f_name": "Only Id", "d-f_student_id": "2300055555"})
     person = Person.objects.get(student_id="2300055555")
     assert person.email == "2300055555@kluniversity.in" and Registration.objects.filter(event=hack, person=person).exists()
 
@@ -67,7 +67,7 @@ def test_added_email_once_per_person_per_event_and_room_only_when_allocated(hack
     assert notify_added(reg)
     first = OutboxEmail.objects.get(to_email="a@example.com")
     assert "You've been added to Mail Hack" in first.subject
-    assert "Team: Rocket" in first.text_body and "Problem statement: Smart bins" in first.text_body and "Room:" not in first.text_body
+    assert "Team: Rocket" in first.text_body and "Project: Smart bins" in first.text_body and "Room:" not in first.text_body
     assert "sign in" in first.text_body.lower() and "a@example.com" in first.text_body
     reg.refresh_from_db()
     assert reg.added_email_at and not notify_added(reg)  # never twice

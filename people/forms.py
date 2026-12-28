@@ -134,22 +134,27 @@ class AddEmailForm(AllauthAddEmailForm):
 
 
 class NewPersonForm(forms.Form):
-    """Someone who has no account yet, added by somebody else. An employee ID makes a faculty member, a KL ID a student."""
+    """Someone who has no account yet, added by somebody else. Their ID number or their email is enough to know them by."""
 
     kind = forms.ChoiceField(label="They are", choices=[("student", "Student"), ("faculty", "Faculty or staff")],
                              widget=forms.RadioSelect, initial="student")
     name = NameField(label="Name", widget=forms.TextInput(attrs={"autocomplete": "off"}))
-    id_number = forms.CharField(label="ID number", max_length=50, help_text="A student's KL ID, or a faculty member's employee ID.",
-                                widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    id_number = forms.CharField(label="ID number", max_length=50, required=False, widget=forms.TextInput(attrs={"autocomplete": "off"}),
+                                help_text="A student's KL ID, or a faculty member's employee ID. Without one, their email is enough.")
     email = forms.EmailField(required=False, help_text="For login details. A student signs in with their KL email anyway.",
                              widget=forms.EmailInput(attrs={"autocomplete": "off"}))
     phone = PhoneField(required=False, widget=forms.TextInput(attrs={"autocomplete": "off", "inputmode": "tel"}))
 
     def person(self) -> dict:
         """What people.finder.find_or_create() asks for."""
-        data = self.cleaned_data
-        which = "employee_id" if data["kind"] == "faculty" else "student_id"
-        return {"name": data["name"], which: data["id_number"], "email": data["email"], "phone": data["phone"]}
+        data, is_faculty = self.cleaned_data, self.cleaned_data["kind"] == "faculty"
+        return {"name": data["name"], "employee_id" if is_faculty else "student_id": data["id_number"], "email": data["email"],
+                "phone": data["phone"], "is_faculty": is_faculty}
+
+    def clean(self):
+        if not (self.cleaned_data.get("id_number") or self.cleaned_data.get("email") or self.errors.get("email")):
+            self.add_error("id_number", "Give their ID number or their email.")
+        return self.cleaned_data
 
 
 def box_for(typed: str) -> str:

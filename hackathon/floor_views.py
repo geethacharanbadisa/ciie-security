@@ -7,6 +7,7 @@ Who of the students came is in the module attendance.
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -27,12 +28,18 @@ from . import services
 from .by_floor import floors
 from .exports import faculty_here_file, floors_file
 from .models import Attendance
-from .pages import the_one
 
 
 def _with_rooms(slug):
     """An event with rooms. Volunteers come here too, so each page asks for the right that it needs."""
     return get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
+
+
+def _the_one(rows, number):
+    """The row with this number, as a box says it."""
+    if not (number and number.isdecimal()):
+        raise Http404
+    return get_object_or_404(rows, pk=number)
 
 
 # --- The rooms ------------------------------------------------------------------------------------------
@@ -104,7 +111,7 @@ def _back_to_the_rooms(request, round_):
 @require_POST
 def attendance_mark(request, slug):
     event = _with_rooms(slug)
-    round_, judge = the_one(event.rounds, request.POST.get("round")), the_one(event.jobs.judges(), request.POST.get("faculty"))
+    round_, judge = _the_one(event.rounds, request.POST.get("round")), _the_one(event.jobs.judges(), request.POST.get("faculty"))
     _must_look_after(request.user, round_, judge)
     here = request.POST.get("present") == "1"
     services.mark_attendance(round_, request.user, here, faculty=judge)

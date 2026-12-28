@@ -8,7 +8,7 @@ from people.accounts import may_change, save_details
 from people.fields import LinesField
 from people.finder import Found, find_or_create, taken_by
 
-from .fields import ATTR, K, clean_value, fields_of, value_of, values_at
+from .fields import ATTR, K, clean_value, fields_of, value_of, values_at, whom_of
 from .models import FieldDefinition
 from .services import save_values
 
@@ -125,24 +125,31 @@ class DetailsForm(forms.Form):
 class FieldForm(forms.ModelForm):
     """A field of an event. What a built-in one is about and holds stays as it is."""
 
-    choices = LinesField(label="Choices (one per line)", required=False)
+    choices = LinesField(label="The answers to pick from, one on each line", required=False, help_text="Only for “One choice”.")
 
     class Meta:
         model = FieldDefinition
-        fields = ["applies_to", "label", "kind", "required", "position", "choices"]
+        fields = ["applies_to", "label", "kind", "choices", "required", "position"]
+        labels = {"applies_to": "About whom?", "label": "What is it called?", "kind": "What goes in it?", "required": "It must be filled in",
+                  "position": "Its place in the list"}
+        help_texts = {"label": "Like T-shirt size.", "position": "A smaller number comes first."}
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
-        self.instance.event = event
+        self.instance.event, whom = event, whom_of(event)
+        self.fields["applies_to"].choices = [("", "—"), *whom.items()]
         if self.instance.builtin:
             for name in ("applies_to", "kind", "choices"):
-                self.fields[name].disabled = True
+                del self.fields[name]
+        elif len(whom) == 1:
+            self.instance.applies_to = next(iter(whom))
+            del self.fields["applies_to"]
         if self.instance.always_required:
             self.fields["required"].disabled = True
             self.fields["required"].help_text = "Name and email are always required."
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("kind") == K.CHOICE and not self.instance.builtin and len(cleaned["choices"]) < 2:
+        if cleaned.get("kind") == K.CHOICE and len(cleaned["choices"]) < 2:
             self.add_error("choices", "Give at least two choices.")
         return cleaned

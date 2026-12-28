@@ -1,15 +1,17 @@
-"""An admin can take everyone who takes part out of an event, and every team; faculty, rounds and the rubric stay. Before that, and
-before every allocation goes, the page asks for a phrase."""
+"""An admin can take everyone who takes part out of an event, and every team; judges, rounds and mark sheets stay. After a try-out all
+the marks can go by themselves. Before any of that the page asks for a phrase."""
 
 from django.urls import reverse
 
-from access.services import give_job, let_start_events
-from judging.models import Assignment, Criterion, Round, Score
+from access.services import change_job, give_job, let_start_events
+from judging.models import Assignment, Criterion, Round, RoundOutcome, Score
+from judging.services import show_marks
 from people.accounts import Level, give_level
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
+from tests.reading import words
 from tests.test_final_marks import marked  # noqa: F401
 
 
@@ -78,24 +80,38 @@ def test_whoever_is_needed_elsewhere_keeps_the_account(client, make_event, make_
     assert event.__class__.objects.get(pk=event.pk).seats_taken == 0
 
 
-def test_button_on_students_tab_for_admins(client, marked, admin_user):
-    client.force_login(admin_user)
-    page = client.get(reverse("hackathon_manage_students", args=[marked["event"].slug]))
-    assert b"Remove all students and teams" in page.content
-
-
-def test_remove_all_allocations(client, marked, admin_user):
+def test_the_way_to_it_is_for_admins(client, marked, admin_user, organiser):
     event = marked["event"]
-    clear = reverse("hackathon_manage_allocations_clear", args=[event.slug])
-    total = Assignment.objects.filter(round__event=event).count()
-    assert total > 0
+    give_job(event, organiser, "organiser")
+    for person, sees_it in ((admin_user, True), (organiser, False)):
+        client.force_login(person)
+        assert (url(event) in client.get(reverse("participants", args=[event.slug])).content.decode()) == sees_it
+
+
+def test_after_a_try_out_the_marks_go_and_everything_else_stays(client, marked, admin_user, organiser):
+    event, first = marked["event"], marked["rounds"][0]
+    judges, over = reverse("event_judges", args=[event.slug]), reverse("event_judging_start_over", args=[event.slug])
+    sheets = Assignment.objects.filter(round__event=event)
+    show_marks(first)
+    assert sheets.count() == 12
     client.force_login(admin_user)
-    assert b"Remove all allocations" in client.get(reverse("hackathon_manage_allocations", args=[event.slug])).content
-    client.post(clear, {"confirm": "nope", "include_marked": "1"})
-    assert Assignment.objects.filter(round__event=event).count() == total
-    client.post(clear, {"confirm": "REMOVE ALL"})  # every allocation here has marks, so none go
-    assert Assignment.objects.filter(round__event=event).count() == total
-    client.post(clear, {"confirm": "REMOVE ALL", "include_marked": "1"})
-    assert not Assignment.objects.filter(round__event=event).exists()
-    assert Team.objects.filter(event=event).count() == 2
-    assert event.jobs.judges().count() == 2
+    client.post(reverse("event_judges_clear", args=[event.slug]))  # there are marks on all of them, so they stay
+    assert sheets.count() == 12 and over in client.get(judges).content.decode()
+    page = words(client.get(over).content.decode())
+    assert "which judge marks which team (12 mark sheets)" in page and "which teams went on to the next round" in page
+    assert "Type REMOVE ALL exactly" in words(client.post(over, {"confirm": "nope"}, follow=True).content.decode()) and sheets.count() == 12
+    page = client.post(over, {"confirm": "remove all"}, follow=True).content.decode()
+    assert "12 mark sheets are gone, with the marks. The judges have no teams any more." in words(page) and over not in page
+    first.refresh_from_db()
+    assert not sheets.exists() and not RoundOutcome.objects.exists() and not first.marks_released()
+    assert event.teams.count() == 2 and event.jobs.judges().count() == 2 and event.rounds.count() == 3 and first.criteria.count() == 2
+
+
+def test_only_whoever_may_change_marks_starts_the_judging_again(client, marked, organiser):
+    event, over = marked["event"], reverse("event_judging_start_over", args=[marked["event"].slug])
+    job, _ = give_job(event, organiser, "organiser")
+    client.force_login(organiser)
+    for switches, answer in (({"change_marks": False}, 403), ({"change_marks": True, "edit_allocations": False}, 403), ({"edit_allocations": True}, 200)):
+        change_job(job, switches=switches)
+        assert client.get(over).status_code == answer
+        assert (over in client.get(reverse("event_judges", args=[event.slug])).content.decode()) == (answer == 200)

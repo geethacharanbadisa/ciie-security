@@ -36,10 +36,14 @@ each judge is (fairness.compare_judges), far: how many of them stand out.{% endc
         <tbody>
           {% for line, given in row.lines %}<tr><th scope="row">{{ line.label }} <span class="text-secondary">/ {{ line.max_marks.normalize }}</span></th>{% for marks in given %}<td class="text-end num">{% if marks is None %}–{% else %}{{ marks.normalize }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
           <tr><th scope="row">Together</th>{% for sheet in row.sheets %}<td class="text-end num">{% if sheet.scores.all %}<strong>{{ sheet.total.normalize }}</strong>{% endif %}{% if not sheet.submitted_at %} <small>missing</small>{% endif %}</td>{% endfor %}</tr>
+          {% for name, chosen in row.also %}<tr><th scope="row">{{ name }}</th>{% for one in chosen %}<td class="text-end">{{ one|default:"–" }}</td>{% endfor %}</tr>{% endfor %}
           {% if can.change_marks or can.reopen_marks %}<tr><td></td>{% for sheet in row.sheets %}<td class="text-end"><a class="btn btn-quiet btn-sm" href="{% url 'event_marks_change' event.slug sheet.pk %}" aria-label="Change the marks of {{ sheet.faculty.person.display_name }}">Change</a></td>{% endfor %}</tr>{% endif %}
         </tbody>
       </table></div>
-      {% for sheet in row.sheets %}{% if sheet.remarks %}<p class="remark"><strong>{{ sheet.faculty.person.display_name }}:</strong> {{ sheet.remarks }}</p>{% endif %}{% endfor %}
+      {% for sheet in row.sheets %}
+      {% if sheet.remarks %}<p class="remark"><strong>{{ sheet.faculty.person.display_name }}:</strong> {{ sheet.remarks }}</p>{% endif %}
+      {% for question, answer in sheet.comments.items %}{% if answer %}<p class="remark"><strong>{{ sheet.faculty.person.display_name }}, {{ question }}:</strong> {{ answer }}</p>{% endif %}{% endfor %}
+      {% endfor %}
       {% endif %}
     </details>
   </li>

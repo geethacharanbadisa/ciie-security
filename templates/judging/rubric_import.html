@@ -1,52 +1,56 @@
 {% extends "base.html" %}
-{% load hackathon_nav %}
-{% block title %}Import rubric · {{ event.title }}{% endblock %}
+{% comment %}The mark sheets of an event from a file: choose it, see what is in it, and then say yes. spec: what is in the file. plan: what it would
+change here (rubric_file.plan). problems: why a file doesn't work.{% endcomment %}
+{% block title %}Mark sheets from a file · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'rubric_settings' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rubric settings</a>
-<header class="tool-head">
-  <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">Import rubric from a file</h1>
-    <p>Choose a rubric file (.json). You'll see what it holds before anything is saved. Rounds are matched by their order; round times stay as they are.</p></div>
+<div class="page-mid">
+<a class="back-link" href="{% url 'rubric_settings' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}More for the mark sheets</a>
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Mark sheets from a file</h1>
+    <p>{% if spec %}This is what stands in the file. Nothing has changed yet.{% else %}You see what is in the file before anything changes. The times of the rounds stay as they are.{% endif %}</p>
+  </div>
 </header>
-{% hackathon_nav "rounds" %}
 
 {% if problems %}
-<div class="alert alert-danger" role="alert"><strong>This file can't be imported:</strong><ul class="mb-0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+<div class="alert alert-danger" role="alert"><strong>This file doesn't work:</strong><ul class="mb-0">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul></div>
 {% endif %}
 
 {% if not spec %}
-<form method="post" enctype="multipart/form-data" class="form-card mb-4">{% csrf_token %}<input type="hidden" name="action" value="preview">
-  <div class="mb-3"><label class="form-label" for="rubric-file">Rubric file (.json)</label><input id="rubric-file" name="file" type="file" accept=".json,application/json" class="form-control" required></div>
-  <button class="btn btn-primary" type="submit">Show what's in it</button>
-  <a class="btn btn-quiet" href="{% url 'rubric_settings' event.slug %}">Cancel</a>
+<form method="post" enctype="multipart/form-data" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="preview">
+  <div class="field">
+    <label class="form-label" for="rubric-file">The file with the rounds and mark sheets</label>
+    <input id="rubric-file" name="file" type="file" accept=".json,application/json" class="form-control form-control-lg" required>
+    <div class="form-text">One that this website made, or a rubric file in the same form. It ends in .json.</div>
+  </div>
+  <button class="btn btn-primary btn-lg w-100" type="submit">See what is in it</button>
 </form>
 {% else %}
-  {% for w in plan.warnings %}<div class="alert alert-warning">{{ w }}</div>{% endfor %}
-  {% if plan.locked %}<div class="alert alert-danger">Marks already exist in {{ plan.locked|join:", " }}, and this file would change {{ plan.locked|length|pluralize:"it,them" }}. Nothing can be imported.</div>{% endif %}
-  {% if spec.guidance %}<section class="panel mb-4"><h2 class="panel-title">Guidance for faculty</h2><p class="mb-0" style="white-space:pre-wrap">{{ spec.guidance }}</p></section>{% endif %}
+  {% for warning in plan.warnings %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}
+  {% if plan.locked %}<div class="alert alert-danger">There are marks in {{ plan.locked|join:" and " }} already, and this file would change what they were given for. So it can't come in.</div>{% endif %}
+  {% if spec.guidance %}<section class="panel mb-4"><h2 class="panel-title">A note for the judges</h2><p class="mb-0" style="white-space:pre-wrap">{{ spec.guidance }}</p></section>{% endif %}
   {% for row in plan.rounds %}
   <section class="panel mb-4" data-testid="preview-round">
     <h2 class="panel-title">{{ row.position }}. {{ row.spec.name }}</h2>
-    <p class="caption-2 text-secondary">{% if row.current %}Replaces the rubric of {{ row.current.name }}{% if not row.changes %} (no change){% endif %}{% else %}A new round, with no times set{% endif %} · Total {{ row.spec.total.normalize }}{% if row.weight is not None %} · Weight {{ row.weight.normalize }}{% endif %}</p>
-    <table class="table table-sm mb-2"><thead><tr><th>Criterion</th><th>Tag</th><th class="text-end">Max marks</th></tr></thead>
-      <tbody>{% for c in row.spec.criteria %}<tr><td>{{ c.name }}</td><td>{{ c.tag|default:"—" }}</td><td class="text-end num">{{ c.max.normalize }}</td></tr>{% endfor %}</tbody></table>
-    {% if row.spec.advance %}<p class="caption-2 mb-0">Advance: {% if row.spec.advance.min_total is not None %}at least {{ row.spec.advance.min_total.normalize }}{% endif %}{% if row.spec.advance.key_criterion %}{% if row.spec.advance.min_total is not None %}, and {% endif %}{{ row.spec.advance.key_criterion }} at least {{ row.spec.advance.key_min_band }}{% endif %}{% if row.spec.advance.may_advance_anyway %}; faculty may recommend advancing anyway{% endif %}.</p>{% else %}<p class="caption-2 mb-0">No advance rule.</p>{% endif %}
+    <p class="caption-2 text-secondary">{% if not row.current %}A new round, without a time yet{% elif row.changes %}Takes the place of {{ row.current.name }}{% else %}The same as {{ row.current.name }} is now{% endif %} · {{ row.spec.total.normalize }} marks together{% if row.weight is not None %} · Counts {% widthratio row.weight 1 100 %} out of 100{% endif %}</p>
+    <ul class="sheet-list">{% for line in row.spec.criteria %}<li><span>{{ line.name }}{% if line.tag %} <span class="tag">{{ line.tag }}</span>{% endif %}</span><span>{{ line.max.normalize }}</span></li>{% endfor %}</ul>
+    {% with rule=row.spec.advance %}{% if rule %}<p class="caption-2 mb-0">To go on, a team needs {% if rule.min_total is not None %}at least {{ rule.min_total.normalize }} marks{% endif %}{% if rule.min_total is not None and rule.key_criterion %}, and {% endif %}{% if rule.key_criterion %}{{ rule.key_min_band }} or better in {{ rule.key_criterion }}{% endif %}.{% if rule.may_advance_anyway %} A judge may ask to let it go on anyway.{% endif %}</p>{% endif %}{% endwith %}
   </section>
   {% endfor %}
   <section class="panel mb-4">
-    <h2 class="panel-title">Bands</h2>
-    <ul class="mb-2">{% for b in spec.bands %}<li><strong>{{ b.name }}</strong> {{ b.min.normalize }}–{{ b.max.normalize }}%{% if b.meaning %}: {{ b.meaning }}{% endif %}</li>{% endfor %}</ul>
-    <p class="caption-2 mb-0">Self-score: {% if spec.self_score_out_of %}out of {{ spec.self_score_out_of }}{% else %}none{% endif %} · {{ spec.red_flags|length }} red flag{{ spec.red_flags|length|pluralize }} · {{ spec.recommendations|length }} recommendation{{ spec.recommendations|length|pluralize }}</p>
+    <h2 class="panel-title">Names for good and bad marks</h2>
+    <ul class="mb-2">{% for band in spec.bands %}<li><strong>{{ band.name }}</strong> {{ band.min.normalize }}–{{ band.max.normalize }}%{% if band.meaning %}: {{ band.meaning }}{% endif %}</li>{% endfor %}</ul>
+    <p class="caption-2 mb-0">Red flags to tick: {{ spec.red_flags|length }} · Things to recommend: {{ spec.recommendations|length }} · {% if spec.self_score_out_of %}Teams say what they would give themselves, out of {{ spec.self_score_out_of }}{% else %}Teams don't give themselves marks{% endif %}</p>
   </section>
   {% if not plan.locked %}
-  <form method="post" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="import">
-    <input type="hidden" name="content" value="{{ content }}">
-    <label class="d-flex gap-2 align-items-center mb-3"><input type="checkbox" class="form-check-input" name="confirm" value="1"> Replace this event's rubric with this file</label>
-    <button class="btn btn-primary" type="submit">Import the rubric</button>
-    <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">Choose another file</a>
+  <form method="post" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="import"><input type="hidden" name="content" value="{{ content }}">
+    <label class="choice mb-3"><input type="checkbox" name="confirm" value="1"><span>Yes, put this in the place of what is here now</span></label>
+    <button class="btn btn-primary btn-lg w-100" type="submit">Bring it in</button>
   </form>
-  {% else %}
-  <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">Choose another file</a>
   {% endif %}
+  <p class="mt-3"><a href="{% url 'rubric_import' event.slug %}">Choose another file</a></p>
 {% endif %}
+</div>
 {% endblock %}

@@ -326,6 +326,11 @@ class Event(models.Model):
         """Only for the looks and the words of the hackathon's own pages. What an event has is in its blocks."""
         return self.kind_id == EventKind.HACKATHON
 
+    @property
+    def idea_word(self) -> str:
+        """What a team works on, in one word."""
+        return "project" if self.is_hackathon else "idea"
+
 
 @pghistory.track()
 class Question(models.Model):

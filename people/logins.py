@@ -123,7 +123,7 @@ def _home(event, role) -> str:
 
 def _what_they_see(event, role) -> str:
     if role == "faculty":
-        return "Once signed in, My events takes you to the teams you mark."
+        return "Once signed in, My events takes you to your teams."
     if role == "staff":
         return "Once signed in, My events shows what you do at each event."
     if event is None or not event.has("teams"):
@@ -135,7 +135,7 @@ def _what_they_see(event, role) -> str:
 def send_login_details(person: Person, *, event=None, role="student") -> bool:
     """Give this person a new temporary password and email it with their login. False if not sent.
 
-    role: "student", "faculty" (judges) or "staff" (organisers, volunteers and mentors), for the line on what they find inside.
+    role: "student", "faculty" (judges and mentors) or "staff" (organisers and volunteers), for the line on what they find inside.
     Not sent when they have no email or were sent one moments ago (a double-click).
     """
     with transaction.atomic():

@@ -1,8 +1,9 @@
-"""A hackathon's whole rubric as one JSON file: download it, or import one (preview first, then all or nothing).
+"""The whole rubric of an event, which is its rounds with their mark sheets, as one JSON file: download it, or import one (preview
+first, then all or nothing).
 
 The file format ("format": "kl-ciie-rubric", "version": 1):
 
-    guidance            text shown at the top of every faculty marksheet (optional)
+    guidance            text shown at the top of every mark sheet (optional)
     bands               [{name, min_percent, max_percent, meaning}]
     self_score_out_of   a number, or null for no self-score
     round_weights       one number per round, by position, adding up to 1
@@ -12,7 +13,7 @@ The file format ("format": "kl-ciie-rubric", "version": 1):
         advance         null, or {min_total, key_criterion, key_min_band, may_advance_anyway}
         criteria        [{name, tag, max, strong, weak}]
 
-Rounds are matched to the hackathon's rounds by position. A round the file would change is refused while its
+Rounds are matched to the rounds of the event by position. A round the file would change is refused while its
 rubric is locked (marks exist), and then nothing at all is imported.
 """
 
@@ -20,6 +21,7 @@ import json
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.utils.text import get_text_list
 
 from . import rubric
 from .models import Criterion, Round
@@ -80,7 +82,7 @@ def round_dict(round_) -> dict:
         "total": _number(round_.total_marks),
         "suggested_questions": round_.suggested_questions,
         "advance": advance,
-        "comment_prompts": list(rubric.prompts(round_)),
+        "comment_prompts": round_.comment_prompts,
         "criteria": [{"name": c.label, "tag": c.tag, "max": _number(c.max_marks), "strong": c.strong_text, "weak": c.weak_text}
                      for c in criteria],
     }
@@ -316,7 +318,7 @@ def _same(a, b) -> bool:
         json.dumps(b, sort_keys=True, default=lambda d: str(Decimal(str(d)).normalize()))
 
 
-def _file_round_as_dict(spec_round, event) -> dict:
+def _file_round_as_dict(spec_round) -> dict:
     """A cleaned file round in the same shape as round_dict(), to see whether importing would change a round."""
     advance = spec_round["advance"]
     return {
@@ -327,7 +329,7 @@ def _file_round_as_dict(spec_round, event) -> dict:
             "key_min_band": advance["key_min_band"] or None if advance["key_criterion"] else None,
             "may_advance_anyway": advance["may_advance_anyway"],
         },
-        "comment_prompts": spec_round["comment_prompts"] or list(rubric.prompts(Round(event=event))),
+        "comment_prompts": spec_round["comment_prompts"],
         "criteria": [{"name": c["name"], "tag": c["tag"], "max": _number(c["max"]), "strong": c["strong"], "weak": c["weak"]}
                      for c in spec_round["criteria"]],
     }
@@ -344,20 +346,19 @@ def plan(event, spec) -> dict:
         changes = True
         if current is not None:
             same_weight = weights is None or (current.weight is not None and current.weight == weights[i])
-            changes = not (_same(round_dict(current), _file_round_as_dict(spec_round, event)) and same_weight)
+            changes = not (_same(round_dict(current), _file_round_as_dict(spec_round)) and same_weight)
             if changes and rubric.has_marks(current):
                 locked.append(current.name)  # its criteria can't be replaced, also when they were unlocked
         rows.append({"spec": spec_round, "current": current, "changes": changes,
                      "weight": weights[i] if weights is not None else None, "position": i + 1})
     if len(existing) > len(spec["rounds"]):
         extra = ", ".join(r.name for r in existing[len(spec["rounds"]):])
-        warnings.append(f"This event has {len(existing)} rounds and the file has {len(spec['rounds'])}. "
-                        f"Left as they are: {extra}. Check the round weights afterwards.")
+        warnings.append(f"This event has {len(existing)} rounds, and the file has {len(spec['rounds'])}. "
+                        f"These stay as they are: {extra}. Look afterwards how much each round counts.")
     settings_row = rubric.settings_for(event)
     if any(r.criteria.all() for r in existing) or settings_row.guidance or settings_row.red_flags:
-        warnings.append("This event already has rubric content. Importing replaces the criteria, descriptors, advance rules "
-                        "and prompts of the rounds in the file, and the bands, red flags, recommendations, self-score, weights "
-                        "and guidance. Round times stay as they are.")
+        warnings.append("This event has mark sheets already. What stands in the file takes their place, and so do its note for the "
+                        "judges, its red flags and the rest of it. Only the times of the rounds stay as they are.")
     return {"rounds": rows, "locked": locked, "warnings": warnings}
 
 
@@ -366,9 +367,9 @@ def apply(event, spec) -> dict:
     """Import a checked rubric. All or nothing: refused, naming the rounds, if any round it changes is locked."""
     result = plan(event, spec)
     if result["locked"]:
-        names = ", ".join(result["locked"])
-        raise RubricFileError([f"Nothing was imported: marks already exist in {names}, so {'its' if len(result['locked']) == 1 else 'their'} "
-                               "rubric is locked. Import a file that leaves those rounds as they are."])
+        names, one = get_text_list(result["locked"], "and"), len(result["locked"]) == 1
+        raise RubricFileError([f"Nothing came in: there are marks in {names} already, so {'its mark sheet has' if one else 'their mark sheets have'} to stay. "
+                               f"Use a file that leaves {'it' if one else 'them'} as {'it is' if one else 'they are'}."])
     last = Round.objects.filter(event=event).order_by("-position").first()
     next_position = (last.position if last else 0) + 1
     for row in result["rounds"]:
@@ -407,7 +408,7 @@ def apply(event, spec) -> dict:
     settings_row.self_score_max = spec["self_score_out_of"]
     settings_row.recommendations = spec["recommendations"]
     settings_row.red_flags = spec["red_flags"]
-    settings_row.all_rounds_count = event.is_hackathon or spec["round_weights"] is not None
+    settings_row.all_rounds_count = settings_row.all_rounds_count or spec["round_weights"] is not None
     settings_row.save()
     rubric.look_again()
     return result

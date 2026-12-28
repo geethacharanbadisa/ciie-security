@@ -1,5 +1,5 @@
-"""What goes for all the mark sheets of an event, with everything that can be chosen for them, and the whole rubric as a file:
-to download it, or to bring in one that was made somewhere else."""
+"""What most events do without: names for good and bad marks, red flags and so on, and all the mark sheets of an event as one file,
+to download them or to bring in ones that were made somewhere else."""
 
 from copy import copy
 
@@ -8,13 +8,13 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from access.selectors import event_for
+from ops.words import counted
 
 from . import rubric, rubric_file, services
-from .forms import RubricSettingsForm
+from .forms import ExtrasForm
 from .selectors import events_to_copy_from
 
 BIGGEST_FILE = 1024 * 1024  # bytes
@@ -24,36 +24,28 @@ def _event(request, slug):
     return event_for(request.user, slug, "manage_fields", "judges")
 
 
-def _back_to_the_settings(event):
-    """Away from a hackathon, All the mark sheets is the page where they begin."""
-    return redirect("rubric_settings" if event.is_hackathon else "event_mark_sheets", event.slug)
-
-
 @never_cache
 @login_required
 def settings(request, slug):
-    """The names for good and bad marks, the red flags and so on. How much each round counts is here at a hackathon only: the
-    other kinds have a page for that, All the mark sheets, which leads here."""
+    """What else can stand on the mark sheets. The page All the mark sheets (manage_views.py) leads here."""
     event = _event(request, slug)
     if request.method == "POST" and request.POST.get("action") == "copy":
         return _copy(request, event)
-    form = RubricSettingsForm(request.POST or None, instance=copy(rubric.settings_for(event)),
-                              rounds=list(event.rounds.all()) if event.is_hackathon else [])
+    form = ExtrasForm(request.POST or None, instance=copy(rubric.settings_for(event)))
     if request.method == "POST" and form.is_valid():
-        services.save_settings(form.save(commit=False), form.weights())
-        messages.success(request, "Rubric settings saved.")
-        return _back_to_the_settings(event)
-    return render(request, "judging/rubric_settings.html", {
-        "event": event, "section": "rounds", "title": "Rubric settings", "forms": [form], "others": events_to_copy_from(event, request.user),
-        "back": reverse("hackathon_manage_rounds" if event.is_hackathon else "event_mark_sheets", args=[slug]),
-    })
+        services.save_settings(form.save(commit=False), {})
+        messages.success(request, "Saved.")
+        return redirect("event_mark_sheets", slug)
+    return render(request, "judging/rubric_settings.html", {"event": event, "form": form, "others": events_to_copy_from(event, request.user)})
 
 
 def _copy(request, event):
     source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
-    made = rubric.copy_rubric(source, event)
-    messages.success(request, f"Copied {made} round(s) and the rubric settings from {source.title}. Rounds that already have marks were left alone.")
-    return redirect("rubric_settings" if event.is_hackathon else "event_rounds", event.slug)
+    stay = sum(rubric.has_marks(round_) for round_ in event.rounds.all())
+    rubric.copy_rubric(source, event)
+    messages.success(request, f"The rounds and mark sheets are the same as at {source.title} now." + (
+        f" {counted(stay, 'round')} here stayed the same, because there are marks." if stay else ""))
+    return redirect("event_rounds", event.slug)
 
 
 @login_required
@@ -75,7 +67,7 @@ def bring_in(request, slug):
             text = _text_of(request)
             spec = rubric_file.parse(text)
             if request.POST.get("action") == "import" and _is_brought_in(request, event, spec):
-                return _back_to_the_settings(event)
+                return redirect("event_rounds", slug)
         except rubric_file.RubricFileError as why:
             problems = why.problems
     return render(request, "judging/rubric_import.html", {
@@ -90,19 +82,19 @@ def _text_of(request) -> str | bytes:
         return request.POST.get("content", "")
     file = request.FILES.get("file")
     if file is None:
-        raise rubric_file.RubricFileError(["Choose a rubric file (.json)."])
+        raise rubric_file.RubricFileError(["Choose the file first. It ends in .json."])
     if file.size > BIGGEST_FILE:
-        raise rubric_file.RubricFileError(["That file is over 1 MB; a rubric file is much smaller."])
+        raise rubric_file.RubricFileError(["That file is over 1 MB. A file with mark sheets is much smaller."])
     return file.read()
 
 
 def _is_brought_in(request, event, spec) -> bool:
     if request.POST.get("confirm") != "1":
-        messages.error(request, "Tick the box to confirm the import.")
+        messages.error(request, "Tick the box first.")
         return False
     try:
         rubric_file.apply(event, spec)
     except IntegrityError:
-        raise rubric_file.RubricFileError(["Nothing was imported: the rounds changed while you were importing. Try again."]) from None
-    messages.success(request, f"Rubric imported: {len(spec['rounds'])} round(s), {len(spec['bands'])} bands.")
+        raise rubric_file.RubricFileError(["Nothing came in: somebody else changed the rounds in the same moment. Try again."]) from None
+    messages.success(request, f"Done. {counted(len(spec['rounds']), 'round has its mark sheet', 'rounds have their mark sheets')} from the file.")
     return True

@@ -12,14 +12,15 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from judging.allocation import give_teams, pass_on
+from judging.allocation import pass_on
 from judging.models import Assignment, RubricSettings
 from judging.plan import JUDGES, MENTORS, ROOMS, Plan
 from judging.planner import Wishes, make_plan
 from judging.selectors import many_change_floors
 from teams.models import Room, Team
+from teams.selectors import floor_name
 from teams.services import set_mentor
-from tests.marking import give, give_marks, make_round
+from tests.marking import give, give_marks, give_teams, make_round
 from tests.reading import words
 
 pytestmark = pytest.mark.django_db
@@ -251,8 +252,8 @@ def test_the_names_of_the_floors(make_hackathon):
     event = make_hackathon(teams=6, faculty=0, rooms=["R201", "R1001", "Hall"], fit=2, rounds=())
     assert [floor for floor, _ in make_plan(event, Wishes()).floors()] == ["Floor 2", "Floor 10", "An unknown floor"]
     Room.objects.create(event=event, name="L502")
-    plan = Plan(event)
-    assert [plan.floor_name(room.on_floor) for room in plan.rooms] == ["block L, floor 5", "block R, floor 2", "block R, floor 10", "an unknown floor"]
+    rooms = Plan(event).rooms
+    assert [floor_name(room.on_floor, rooms) for room in rooms] == ["block L, floor 5", "block R, floor 2", "block R, floor 10", "an unknown floor"]
 
 
 # --- Saving it, and what follows ------------------------------------------------------------------------
