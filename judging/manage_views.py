@@ -32,6 +32,7 @@ from . import allocation, rubric, services
 from .fairness import compare_judges, groups_apart
 from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
 from .models import Assignment, Round, RoundOutcome
+from .prizes import say_who_is_best
 from .ready_made import lines_to_start_with, usual_lines, usual_rounds
 from .selectors import (
     chosen_round, deciding_rounds, events_with_rounds_for, groups_in, judges_with, many_change_floors, missing_sheets, ranking,
@@ -425,12 +426,14 @@ def marks(request, slug):
     asked = next((round_ for round_ in all_rounds if str(round_.pk) == request.GET.get("round")), None)
     shown = {"event": event, "can": Rights(request.user, event), "rounds": all_rounds, "all_count": len(count) > 1}
     if asked is None and len(count) > 1:
-        shares = {round_: round(rubric.shares(all_rounds)[round_.pk] * 100) for round_ in all_rounds}
-        rows = [(row, [(round_, row.percents.get(round_.pk)) for round_ in all_rounds]) for row in ranking(event)]
+        shares, rows = {round_: round(rubric.shares(all_rounds)[round_.pk] * 100) for round_ in all_rounds}, ranking(event)
+        say_who_is_best(event, rows)
         return render(request, "judging/marks_together.html", {
-            **shown, "rows": rows, "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
+            **shown, "rows": [(row, [(round_, row.percents.get(round_.pk)) for round_ in all_rounds]) for row in rows],
+            "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
     round_ = asked or (count or all_rounds or [None])[0]
     rows = standings(round_) if round_ else []
+    say_who_is_best(event, rows)
     compared, apart = (compare_judges(round_, rows), groups_apart(round_, rows)) if round_ else ([], [])
     if not apart and all(one.more is None for one in compared):
         compared = []  # there is nothing to say about them yet

@@ -1,7 +1,7 @@
 """Looking things up about teams: the rules of an event for them, who is in which one, and what they work on."""
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -75,6 +75,8 @@ def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:
         lacks["no_problem"] = ("No problem yet", lambda team: team.problem_id is None)
     if work.has_ideas:
         lacks["no_idea"] = (f"No {event.idea_word} yet", lambda team: not team.has_idea)
+    if categories_of(event):
+        lacks["no_category"] = ("No category", lambda team: not plain(team.category))
     if event.has("rooms"):
         lacks["no_room"] = ("No room", lambda team: team.room_id is None)
     if event.has("mentors"):
@@ -187,6 +189,7 @@ class Work:
     until: datetime  # the last moment for both
     problems_from: datetime | None  # when the problems come, while nobody sees them yet
     ideas_from: datetime | None  # when they can send something in, while they can't yet
+    has_categories: bool  # they pick one with their idea
     links: list[str]  # which web addresses they give, as teams.models.LINKS calls the fields
     closed: str  # why a team can't change either of them, if it could before; not said after the event
 
@@ -204,10 +207,15 @@ class Work:
         words = {"link": f"{whose} slides", "code_link": f"{whose} code", "video_link": "a short video"}
         return get_text_list([words[name] for name in links], "and")
 
-    def missing_links(self, team, whose="your") -> str:
+    def missing_from(self, team, whose="your") -> str:
         """What a team that sent in its project still has to give, like: the links to your code and a short video. Slides can stay away."""
-        missing = [name for name in self.links if name != "link" and not getattr(team, name)] if team.has_idea else []
-        return f"the link{'s' if len(missing) > 1 else ''} to {self._in_words(missing, whose)}" if missing else ""
+        if not team.has_idea:
+            return ""
+        links = [name for name in self.links if name != "link" and not getattr(team, name)]
+        missing = [f"{whose} category"] if self.has_categories and not team.category else []
+        if links:
+            missing.append(f"the link{'s' if len(links) > 1 else ''} to {self._in_words(links, whose)}")
+        return " and ".join(missing)
 
 
 def links_asked(event) -> list[str]:
@@ -226,9 +234,30 @@ def work_of(event) -> Work:
         has_problems=has_problems, has_ideas=has_ideas,
         can_pick=has_problems and are_out and not closed, can_send=has_ideas and not closed and not too_early, until=until,
         problems_from=None if are_out or closed or not has_problems else rules_of(event).problems_from,
-        ideas_from=event.starts_at if too_early else None, links=links_asked(event) if has_ideas else [],
+        ideas_from=event.starts_at if too_early else None, has_categories=has_ideas and bool(rules_of(event).categories),
+        links=links_asked(event) if has_ideas else [],
         closed=closed if (has_problems or has_ideas) and not event.is_over else "",
     )
+
+
+# --- Parts of an event that can each have a winner ----------------------------------------------
+
+
+def categories_of(event) -> dict[str, list[Team]]:
+    """{a category: its teams}: first those that the teams pick from, then any other that an organiser or a sheet gave a team. One that
+    was typed in several ways ("health", "Health ") is there once, called as the rules say it or else as most of its teams have it."""
+    named, typed, teams = {plain(name): name for name in rules_of(event).categories}, defaultdict(Counter), defaultdict(list)
+    for team in event.teams.exclude(category="").order_by("name"):
+        if key := plain(team.category):
+            typed[key][team.category] += 1
+            teams[key].append(team)
+    others = {key: spellings.most_common(1)[0][0] for key, spellings in sorted(typed.items()) if key not in named}
+    return {name: teams[key] for key, name in {**named, **others}.items()}
+
+
+def picked_by(event) -> dict[str, list[Team]]:
+    """{a problem of the list: the teams that picked it}"""
+    return {problem.title: list(problem.teams.all()) for problem in event.problems.prefetch_related("teams")}
 
 
 # --- Rooms --------------------------------------------------------------------------------------

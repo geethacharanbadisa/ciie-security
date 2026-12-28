@@ -339,6 +339,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 
 /* The prizes of an event while they are given: results/choose.html */
 .prize-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-100); margin-bottom: var(--s-200); }
+@media (max-width: 575.98px) { .prize-line { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--s-200); border-bottom: 1px solid var(--line); } }
 
 /* Who marks which team: a card that folds up once every team has a judge */
 .share-out > summary { cursor: pointer; }

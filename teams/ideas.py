@@ -88,11 +88,23 @@ def pick(place, problem) -> Team:
 
 
 @transaction.atomic
-def send_idea(place, *, title, words, links) -> Team:
-    """Somebody sends in the idea of their team, or changes it. links: {a field of teams.models.LINKS: the web address}."""
+def send_idea(place, *, title, words, links, category=None) -> Team:
+    """Somebody sends in the idea of their team, or changes it. links: {a field of teams.models.LINKS: the web address}. category: None
+    where nobody is asked for one."""
     if (begins := work_of(place.event).ideas_from):
         raise TeamError(f"You can send this in from {in_words(begins)}.")
-    return _change_idea(_own_team(place), place.person, title=title, words=words, links=links)
+    team = _own_team(place)
+    if category is not None:
+        sort_into([team], category)
+    return _change_idea(team, place.person, title=title, words=words, links=links)
+
+
+def sort_into(teams, category) -> None:
+    """These teams belong to this category now, or to none when it is empty."""
+    for team in teams:
+        if team.category != category:
+            team.category = category
+            team.save(update_fields=["category"])
 
 
 @transaction.atomic

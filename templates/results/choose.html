@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% comment %}Choosing who gets which prize. who: everyone who can win something. from_rounds: the best teams of these rounds are filled
-in. same_marks: the teams that share a place, so nobody is filled in there. missing: how many mark sheets are not in yet.{% endcomment %}
+in. same_marks: the prizes for which several teams have the same marks, so nobody is filled in there. missing: how many mark sheets are not in yet.
+ways: [(what can have a winner each, how many of them there are)]; each: the one that is filled in; once: whether no team gets a second prize;
+twice: the teams that do.{% endcomment %}
 {% block title %}Winners · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -16,9 +18,12 @@ in. same_marks: the teams that share a place, so nobody is filled in there. miss
 {% if who %}
 {% if from_rounds %}
 <div class="alert alert-info" data-testid="best-teams">
-  <p class="mb-0">The teams with the best marks in {% if from_rounds|length == 1 %}{{ from_rounds.0.name }}{% else %}all rounds together{% endif %} are filled in. Change them if you like.</p>
-  {% for teams in same_marks %}<p class="mt-2 mb-0">{% for team in teams %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong>{{ team.name }}</strong>{% endfor %} have the same marks, so you choose their places.</p>{% endfor %}
+  <p class="mb-0">The teams with the best marks in {% if from_rounds|length == 1 %}{{ from_rounds.0.name }}{% else %}all rounds together{% endif %} are filled in{% if each != "none" %}, and the best one {% if each == "problem" %}for{% else %}in{% endif %} each {{ each }}{% endif %}. Change them if you like.</p>
+  {% for prize in same_marks %}<p class="mt-2 mb-0">{{ prize.name }}: {% for team in prize.teams %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong>{{ team.name }}</strong>{% endfor %} have the same marks, so you choose.</p>{% endfor %}
+  {% if once %}<p class="mt-2 mb-0">A team on one of the first three places gets no other prize. <a href="{% querystring once=None %}">Give them to the best, even twice</a></p>
+  {% elif twice %}<p class="mt-2 mb-0">{% for team in twice %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong>{{ team.name }}</strong>{% endfor %} {{ twice|pluralize:"gets,get" }} more than one prize. <a href="{% querystring once=1 %}">Only one for each team</a></p>{% endif %}
 </div>
+{% if ways %}<nav class="list-tabs" aria-label="More prizes">{% for way, many in ways %}<a class="btn btn-sm {% if way == each %}btn-ink{% else %}btn-quiet{% endif %}" href="{% querystring each=way %}"{% if way == each %} aria-current="page"{% endif %}>One for each {{ way }} {{ many }}</a>{% endfor %}<a class="btn btn-sm {% if each == "none" %}btn-ink{% else %}btn-quiet{% endif %}" href="{% querystring each="none" once=None %}"{% if each == "none" %} aria-current="page"{% endif %}>Only the first three</a></nav>{% endif %}
 {% if missing %}<div class="alert alert-warning">{{ missing }} mark sheet{{ missing|pluralize }} {{ missing|pluralize:"is,are" }} not in yet, so this can still change.</div>{% endif %}
 {% endif %}
 <form class="form-card" method="post" novalidate>{% csrf_token %}

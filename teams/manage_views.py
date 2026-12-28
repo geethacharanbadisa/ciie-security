@@ -22,8 +22,8 @@ from ops.words import counted
 from people.navigation import next_page
 from times.selectors import times_of
 
-from .forms import NewEmptyTeamForm, RoomForm, TeamForm, TeamWorkForm, WhichRoomForm
-from .ideas import change_work
+from .forms import NewEmptyTeamForm, RoomForm, TeamForm, TeamWorkForm, WhichCategoryForm, WhichRoomForm
+from .ideas import change_work, sort_into
 from .selectors import locked_reason, not_in_a_team, rules_of, size_limits, teams_with_people, what_teams_lack, why_not_there, work_of
 from .services import TeamError, delete_teams, leave, make_leader, make_team, move_to_room, put_in_team, save_room, save_team
 
@@ -191,9 +191,9 @@ def _say_who_walks(request, event, before) -> None:
 @login_required
 @require_POST
 def teams_ticked(request, slug):
-    """The ticked teams move to a room, or are deleted. It names them first and asks."""
+    """The ticked teams move to a room, get a category, or are deleted. It names them first and asks."""
     event, do = _event(request, slug), request.POST.get("do")
-    if do != "delete" and not (do == "room" and event.has("rooms")):
+    if do not in ("delete", "category") and not (do == "room" and event.has("rooms")):
         raise Http404
     ticked = [team for team in teams_with_people(event) if str(team.pk) in request.POST.getlist("ids")]
     if not ticked:
@@ -203,7 +203,7 @@ def teams_ticked(request, slug):
         messages.error(request, "There are no rooms yet. Add one first.")
         return redirect("event_rooms", slug)
     sure, from_its_page = request.POST.get("sure") == "1", request.POST.get("from") == "team" and len(ticked) == 1
-    form = WhichRoomForm(request.POST if sure else None, event=event) if do == "room" else None
+    form = {"room": WhichRoomForm, "category": WhichCategoryForm}[do](request.POST if sure else None, event=event) if do != "delete" else None
     if sure and do == "delete":
         gone, stay = delete_teams(ticked)
         if gone:
@@ -212,7 +212,11 @@ def teams_ticked(request, slug):
             messages.error(request, f"{_names(stay)} {'has' if len(stay) == 1 else 'have'} judges, so {'it stays' if len(stay) == 1 else 'they stay'}. "
                                     f"Take the judges off {'it' if len(stay) == 1 else 'them'} first.")
         return redirect("event_teams", slug)
-    if sure and form.is_valid():
+    if sure and do == "category" and form.is_valid():
+        sort_into(ticked, form.chosen)
+        messages.success(request, f"{_called(ticked)} in {form.chosen or 'no category'} now.")
+        return redirect("event_teams", slug)
+    if sure and do == "room" and form.is_valid():
         room = form.room_chosen
         if why := why_not_there(ticked, room) if room else "":
             form.add_error(None, why)
@@ -225,8 +229,9 @@ def teams_ticked(request, slug):
     these = ticked[0].name if len(ticked) == 1 else f"{len(ticked)} teams"
     return render(request, "teams/ticked.html", {
         "do": do, "ticked": ticked, "from_its_page": from_its_page, "form": form, "people": sum(len(team.members.all()) for team in ticked),
-        "heading": f"Delete {these}?" if do == "delete" else f"A room for {these}", "title": event.title,
-        "lead": f"{_names(ticked)}." if len(ticked) > 1 else "", "button": "Yes, delete" if do == "delete" else "Move to this room",
+        "heading": f"Delete {these}?" if do == "delete" else f"A {do} for {these}", "title": event.title,
+        "lead": f"{_names(ticked)}." if len(ticked) > 1 else "",
+        "button": {"delete": "Yes, delete", "room": "Move to this room", "category": "Save"}[do],
         "back_url": reverse("event_team", args=[slug, ticked[0].pk]) if from_its_page else reverse("event_teams", args=[slug]),
         "back_name": ticked[0].name if from_its_page else "Teams",
     })

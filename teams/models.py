@@ -79,6 +79,9 @@ class TeamRules(models.Model):
     ideas_until = models.DateTimeField(
         "teams can pick a problem and send in their idea until", null=True, blank=True, help_text="Empty: until the event is over."
     )
+    categories = models.JSONField(
+        default=list, blank=True, db_default=[], help_text="Teams pick one of these with their idea. Empty: only an organiser or a sheet sorts them."
+    )
     asks_for_code = models.BooleanField("teams give a link to their code", default=False, db_default=False)
     asks_for_video = models.BooleanField("teams give a link to a short video", default=False, db_default=False)
     people_can_ask = models.BooleanField(

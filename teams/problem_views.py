@@ -113,7 +113,7 @@ def event_ideas(request, slug):
     event = event_for(request.user, slug, block="ideas")
     (sent, missing), work = ideas_of(event), work_of(event)
     for team in sent:
-        team.missing = work.missing_links(team)
+        team.missing = work.missing_from(team)
     return render(request, "teams/ideas.html", {
         "event": event, "can": Rights(request.user, event), "sent": sent, "missing": missing, "teams": len(sent) + len(missing),
         "until": work.until, "rules": rules_of(event), "work": work,

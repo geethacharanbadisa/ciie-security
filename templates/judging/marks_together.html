@@ -7,7 +7,7 @@ shares: {round: how much it counts, in percent}, unless they count the same.{% e
   {% for row, in_rounds in rows %}
   <li class="tick" data-testid="place">
     <span class="place-mark">{{ row.place|default:"–" }}</span>
-    <span class="tick-name">{{ row.team.name }}<small>{% if row.scores %}{% for round, percent in in_rounds %}{{ round.name }} {% if percent is None %}–{% else %}{{ percent.normalize }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}No marks yet{% endif %}</small></span>
+    <span class="tick-name">{{ row.team.name }}{% include "judging/_best_in.html" %}<small>{% if row.scores %}{% for round, percent in in_rounds %}{{ round.name }} {% if percent is None %}–{% else %}{{ percent.normalize }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}No marks yet{% endif %}</small></span>
     <span class="tick-when">{% if row.total is not None %}<strong>{{ row.total.normalize }}</strong> <small>out of 100</small>{% endif %}</span>
   </li>
   {% endfor %}

@@ -136,7 +136,7 @@ def test_a_person_decides_between_teams_with_the_same_marks(client, marked, admi
     event = marked(Rocket=(4,), Comet=(4,), Lotus=(3,), Nova=(2,))
     assert filled_in(client, event) == ["Nobody yet", "Nobody yet", "Lotus"]
     said = words(client.get(reverse("event_winners_choose", args=[event.slug])).content.decode())
-    assert "Comet and Rocket have the same marks, so you choose their places." in said
+    assert "1st place: Comet and Rocket have the same marks, so you choose." in said
     assert filled_in(client, marked(Rocket=(5,), Comet=(4,), Lotus=(4,), Nova=(4,))) == ["Rocket", "Nobody yet", "Nobody yet"]
 
 

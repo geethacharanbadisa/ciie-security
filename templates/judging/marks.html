@@ -26,7 +26,7 @@ each judge is (fairness.compare_judges), far: how many of them stand out.{% endc
     <details>
       <summary class="tick">
         <span class="place-mark">{{ row.place|default:"–" }}</span>
-        <span class="tick-name">{{ row.team.name }}<small>{% if not row.sheets %}Nobody marks this team{% elif row.missing %}Still missing: {{ row.missing|join:", " }}{% else %}{{ row.sheets|length }} judge{{ row.sheets|length|pluralize }}{% endif %}</small></span>
+        <span class="tick-name">{{ row.team.name }}{% include "judging/_best_in.html" %}<small>{% if not row.sheets %}Nobody marks this team{% elif row.missing %}Still missing: {{ row.missing|join:", " }}{% else %}{{ row.sheets|length }} judge{{ row.sheets|length|pluralize }}{% endif %}</small></span>
         <span class="tick-when">{% if row.score %}<strong>{{ row.score.total.normalize }}</strong> <small>out of {{ round.out_of.normalize }}</small>{% else %}<small>No marks yet</small>{% endif %}</span>
         {% include "ui/icon.html" with name="caret-down" %}
       </summary>

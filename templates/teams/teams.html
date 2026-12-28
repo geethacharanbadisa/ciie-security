@@ -11,7 +11,7 @@ whether people can't change their own any more.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Teams{% if total %} ({{ total }}){% endif %}</h1>
-    {% if total %}<p>Open a team to see its people and what they work on.{% if can.edit_teams %} Tick a few to {% if "rooms" in event.blocks %}move them to a room or {% endif %}delete them.{% endif %}</p>{% endif %}
+    {% if total %}<p>Open a team to see its people and what they work on.{% if can.edit_teams %} Tick a few to {% if "rooms" in event.blocks %}move them to a room, {% endif %}give them a category or delete them.{% endif %}</p>{% endif %}
   </div>
   <div class="tool-actions">
     {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=teams">Upload an Excel sheet</a>{% endif %}
@@ -37,7 +37,7 @@ whether people can't change their own any more.{% endcomment %}
   </div>
   <ul class="names">
     {% for team in teams %}
-    <li class="place" data-name="{{ team.number }} {{ team.name|lower }} {{ team.room.name|lower }}{% for member in team.members.all %} {{ member.registration.person.display_name|lower }} {{ member.registration.person.student_id }} {{ member.registration.person.email|lower }}{% endfor %}" data-testid="team">
+    <li class="place" data-name="{{ team.number }} {{ team.name|lower }} {{ team.room.name|lower }} {{ team.category|lower }}{% for member in team.members.all %} {{ member.registration.person.display_name|lower }} {{ member.registration.person.student_id }} {{ member.registration.person.email|lower }}{% endfor %}" data-testid="team">
       {% if can.edit_teams %}<label class="place-tick"><input class="form-check-input" type="checkbox" name="ids" value="{{ team.pk }}" aria-label="Tick {{ team.name }}"></label>{% endif %}
       <a class="place-who" href="{% url 'event_team' event.slug team.pk %}">{% include "teams/_who.html" %}{% include "ui/icon.html" with name="arrow-right" %}</a>
     </li>
@@ -48,6 +48,7 @@ whether people can't change their own any more.{% endcomment %}
   <div class="ticked-bar" role="group" aria-label="The teams you ticked">
     <strong data-ticked>With the ticked teams</strong>
     {% if "rooms" in event.blocks %}<button class="btn btn-quiet btn-sm" type="submit" name="do" value="room">Move to a room</button>{% endif %}
+    <button class="btn btn-quiet btn-sm" type="submit" name="do" value="category">Give a category</button>
     <button class="btn btn-quiet btn-sm" type="submit" name="do" value="delete">Delete</button>
   </div>
   {% endif %}
@@ -65,7 +66,7 @@ whether people can't change their own any more.{% endcomment %}
     <h2 class="panel-title mb-0" id="rules">{% include "ui/icon.html" with name="info" %}How teams work</h2>
     {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'team_rules' event.slug %}">Change</a>{% endif %}
   </div>
-  <p class="mb-0" data-testid="rules">A team has {{ rules.size }} {{ rules.largest|pluralize:"person,people" }}. {% if not rules.people_make_teams %}Only the organisers make and change teams.{% elif locked %}People can't change their team any more, because the judges know which ones they mark.{% else %}People make their own{% if "judges" in event.blocks %}, and can change them until the judges know which ones they mark{% endif %}.{% endif %}</p>
+  <p class="mb-0" data-testid="rules">A team has {{ rules.size }} {{ rules.largest|pluralize:"person,people" }}. {% if not rules.people_make_teams %}Only the organisers make and change teams.{% elif locked %}People can't change their team any more, because the judges know which ones they mark.{% else %}People make their own{% if "judges" in event.blocks %}, and can change them until the judges know which ones they mark{% endif %}.{% endif %}{% if rules.categories and "ideas" in event.blocks %} Each team picks a category: {% for name in rules.categories %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
 </section>
 {% if can.download and total %}<div class="link-row mb-5"><a href="{% url 'event_export' event.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Excel file</a></div>{% endif %}
 </div>

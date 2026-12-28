@@ -1,5 +1,7 @@
 """The winners of an event: someone chooses them, and someone else puts them on the event's page."""
 
+from collections import Counter
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
@@ -8,13 +10,12 @@ from django.views.decorators.http import require_POST
 
 from access.rules import can
 from access.selectors import event_for
-from judging.selectors import deciding_rounds, first_places, missing_sheets
+from judging.prizes import CATEGORY, PLACES, parts_of, suggestions
+from judging.selectors import deciding_rounds, missing_sheets
 
 from . import services
 from .forms import Prizes
 from .selectors import entrants, prizes
-
-USUAL = ["1st place", "2nd place", "3rd place"]
 
 
 def _event(request, slug):
@@ -38,16 +39,23 @@ def winners(request, slug):
 @never_cache
 @login_required
 def choose(request, slug):
+    """The boxes for the prizes. As long as nobody chose any, they are filled in from the marks: ?each=category or problem adds the best
+    team of each, ?each=none doesn't, and ?once=1 gives no team a second prize."""
     event = _event(request, slug)
-    who, chosen, best, rounds = entrants(event), prizes(event), {}, []
+    who, chosen, marked, shown = entrants(event), prizes(event), [], {}
     if chosen:
         keys = {frozenset(one.pk for one in registrations): key for key, (_, registrations) in who.items()}
         initial = [{"name": prize.name, "winner": keys.get(frozenset(result.registration_id for result in prize.results), "")} for prize in chosen]
+    elif rounds := deciding_rounds(event) if can(request.user, "see_marks", event) else []:
+        parts, once = parts_of(event), request.GET.get("once") == "1"
+        each = next((way for way in (request.GET.get("each"), CATEGORY) if way in (*parts, "none")), "none")
+        marked = suggestions(event, each, once)[:Prizes.max_num]
+        given = Counter(prize.winner for prize in marked if prize.winner)
+        initial = [{"name": prize.name, "winner": f"team-{prize.winner.pk}" if prize.winner else ""} for prize in marked]
+        shown = {"from_rounds": rounds, "missing": missing_sheets(rounds), "each": each, "once": once,
+                 "ways": [(way, len(teams)) for way, teams in parts.items()], "twice": [team for team, many in given.items() if many > 1]}
     else:
-        rounds = deciding_rounds(event) if can(request.user, "see_marks", event) else []
-        best = first_places(event, len(USUAL)) if rounds else {}
-        alone = {place: f"team-{teams[0].pk}" for place, teams in best.items() if len(teams) == 1}  # a person decides between the others
-        initial = [{"name": name, "winner": alone.get(place, "")} for place, name in enumerate(USUAL, start=1)]
+        initial = [{"name": name, "winner": ""} for name in PLACES]
     form = Prizes(request.POST or None, initial=initial, prefix="prize",
                   form_kwargs={"winners": [(key, name) for key, (name, _) in who.items()]})
     if request.method == "POST" and form.is_valid():
@@ -55,9 +63,7 @@ def choose(request, slug):
             messages.success(request, "Saved. Now someone else looks at them once more.")
         return redirect("event_home" if not form.chosen else "event_winners", slug)
     return render(request, "results/choose.html", {
-        "event": event, "form": form, "who": who, "chosen": chosen, "from_rounds": rounds, "missing": missing_sheets(rounds),
-        "same_marks": [teams for teams in best.values() if len(teams) > 1],
-    })
+        "event": event, "form": form, "who": who, "chosen": chosen, "same_marks": [prize for prize in marked if len(prize.teams) > 1], **shown})
 
 
 @login_required

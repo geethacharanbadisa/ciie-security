@@ -13,6 +13,7 @@ from teams.models import team_number_order
 from . import rubric
 from .allocation import not_theirs_any_more
 from .models import Assignment, MarkChange
+from .prizes import CATEGORY, parts_of
 from .rubric_file import band_rows
 from .selectors import ranking, who_changes_floors
 
@@ -75,18 +76,32 @@ def marks_workbook(event, book) -> None:
         Assignment.objects.filter(round__event=event).select_related("round", "faculty__person", "team__room").prefetch_related("scores"),
         key=lambda a: (a.round.position, team_number_order(a.team), a.faculty.person.display_name.lower()),
     )
-    _final(event, rounds, sheets, book)
+    ranked = ranking(event)
+    _final(event, rounds, sheets, ranked, book)
+    _in_each_category(event, ranked, book)
     for round_ in rounds:
         _round(event, round_, [sheet for sheet in sheets if sheet.round_id == round_.pk], book)
     _rubric(event, rounds, book)
     _changes(event, book)
 
 
-def _final(event, rounds, sheets, book) -> None:
+def _in_each_category(event, ranked, book) -> None:
+    """The same teams, category by category, the best first."""
+    parts, rows = parts_of(event).get(CATEGORY, {}), []
+    for name, teams in parts.items():
+        theirs = [row for row in ranked if row.place and row.team in teams]
+        in_order = [row.place for row in theirs]
+        rows += [[name, in_order.index(row.place) + 1, row.team.number, row.team.name, row.team.project_title, row.place] for row in theirs]
+    if rows:
+        book.add("By category", ["Category", "Rank in it", "Team no", "Team", idea_headings(event)[0], "Rank among all"], rows,
+                 text_columns=["Team no"], if_filled=only_if_filled(event))
+
+
+def _final(event, rounds, sheets, ranked, book) -> None:
     settings, all_count = rubric.settings_for(event), rubric.settings_for(event).all_rounds_count
     theirs = {team.pk: team for team in event.teams.select_related("problem", "room").prefetch_related("members__registration__person")}
     rows = []
-    for row in ranking(event):
+    for row in ranked:
         team, mine = theirs[row.team.pk], [sheet for sheet in sheets if sheet.team_id == row.team.pk and sheet.is_submitted]
         people = sorted((member.registration.person for member in team.members.all()), key=lambda person: person.display_name)
         advice = Counter(sheet.recommendation for sheet in mine if sheet.round_id == rounds[-1].pk and sheet.recommendation)

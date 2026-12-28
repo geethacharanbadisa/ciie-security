@@ -8,12 +8,14 @@ from django.db.models import Count
 
 from events.fields import MomentInput, with_a_line
 from ops.words import counted
+from people.fields import LinesField
 from people.finder import id_or_email
 from people.models import Person
+from spreadsheets.reading import plain
 
 from .looking import can_ask
 from .models import LINKS, Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter
-from .selectors import find_team, links_asked, rules_of, teams_in_order
+from .selectors import categories_of, find_team, links_asked, rules_of, teams_in_order
 
 LARGEST_TEAM = 20
 
@@ -148,9 +150,10 @@ class IdeaForm(forms.ModelForm):
 
     class Meta:
         model = Team
-        fields = ["project_title", "project_description", *LINKS]
+        fields = ["project_title", "category", "project_description", *LINKS]
         labels = {"link": "Link to your slides", "code_link": "Link to your code", "video_link": "Link to a short video"}
         help_texts = {
+            "category": "The one that fits best.",
             "link": "Put them on Google Drive or another website. Share them with “Anyone with the link”, or the judges can't open them.",
             "code_link": "On GitHub or somewhere like it. It has to be open to everyone, or the judges can't see it.",
             "video_link": "On YouTube or Google Drive. Two minutes that show how it works are enough.",
@@ -163,12 +166,29 @@ class IdeaForm(forms.ModelForm):
         title.label, title.required = f"Name of your {self.instance.event.idea_word}", True
         for name in {*LINKS} - {*links_asked(self.instance.event)}:
             del self.fields[name]
+        self.pick_a_category(rules_of(self.instance.event).categories)
+
+    def pick_a_category(self, names) -> None:
+        """One of these. Another one that an organiser or a sheet gave the team stays to choose from, and without any names nobody is asked."""
+        if not names:
+            del self.fields["category"]
+            return
+        given = self.instance.category
+        self.initial["category"] = next((name for name in names if plain(name) == plain(given)), given)
+        choices = dict.fromkeys(["", *names, self.initial["category"]])
+        self.fields["category"] = forms.ChoiceField(
+            label="Category", choices=[(name, name or "Choose one") for name in choices], help_text=self.fields["category"].help_text)
 
     @property
     def idea(self) -> dict:
         """The answers, as teams.ideas takes them."""
         given = self.cleaned_data
         return {"title": given["project_title"], "words": given["project_description"], "links": {name: given[name] for name in LINKS if name in given}}
+
+    @property
+    def category(self) -> str:
+        """The one that was picked, or the one that the team has where nobody is asked."""
+        return self.cleaned_data.get("category", self.instance.category)
 
 
 class AskForm(forms.Form):
@@ -239,9 +259,9 @@ class TeamWorkForm(IdeaForm):
     """What a team works on, as an organiser writes it down. They can give it any problem, even a full one."""
 
     class Meta(IdeaForm.Meta):
-        fields = ["problem", *IdeaForm.Meta.fields, "category"]
+        fields = ["problem", *IdeaForm.Meta.fields]
         labels = {"link": "Link to the slides", "code_link": "Link to the code", "video_link": "Link to the video"}
-        help_texts = {"problem": "", "category": "If you sort the teams into groups, like Health or Farming."}
+        help_texts = {"problem": "", "category": "If you sort the teams, such as into Health and Farming."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -253,11 +273,16 @@ class TeamWorkForm(IdeaForm):
         else:
             del self.fields["problem"]
 
+    def pick_a_category(self, names) -> None:
+        """An organiser can type a new one, and can leave it empty."""
+        if names:
+            super().pick_a_category(names)
+            self.fields["category"].required = False
+
     @property
     def work(self) -> dict:
         """The answers, as teams.ideas.change_work takes them."""
-        given = self.cleaned_data
-        return {"problem": given.get("problem", self.instance.problem), "category": given["category"], **self.idea}
+        return {"problem": self.cleaned_data.get("problem", self.instance.problem), "category": self.category, **self.idea}
 
 
 class RoomForm(forms.ModelForm):
@@ -302,6 +327,36 @@ class WhichRoomForm(forms.Form):
         return self.rooms.get(self.cleaned_data["room"])
 
 
+class WhichCategoryForm(forms.Form):
+    """What some teams belong to: a category that is there already, a new one, or none."""
+
+    category = forms.ChoiceField(label="Which category?", required=False)
+    new = forms.CharField(label="Or a new one", max_length=Team._meta.get_field("category").max_length, required=False)
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        there = categories_of(event)
+        self.fields["category"].choices = [("", "Choose one"), *((name, f"{name} ({counted(len(teams), 'team')})") for name, teams in there.items()),
+                                           ("none", "No category")]
+        self.fields["new"].widget.attrs["autocomplete"] = "off"
+        for field in self.fields.values():
+            field.is_needed = True
+        if not there:
+            del self.fields["category"]
+            self.fields["new"].label, self.fields["new"].help_text = "Name of the category", "For example Health or Farming."
+
+    def clean(self):
+        given = super().clean()
+        if not (given.get("category") or given.get("new")):
+            raise forms.ValidationError("Choose a category, or type a new one.")
+        return given
+
+    @property
+    def chosen(self) -> str:
+        given = self.cleaned_data
+        return " ".join(given["new"].split()) or ("" if given["category"] == "none" else given["category"])
+
+
 class TeamSizeForm(forms.ModelForm):
     """How big a team is. It is a part of the page Who can come."""
 
@@ -322,8 +377,13 @@ class TeamSizeForm(forms.ModelForm):
 class TeamRulesForm(TeamSizeForm):
     """Everything about how teams work at an event. What doesn't mean anything there isn't asked."""
 
+    categories = LinesField(
+        label="Categories", required=False, max_length=3000,
+        help_text="One on each line, such as Health and Farming. Each team picks one, and the marks show who is best in each. Empty: no categories.")
+
     class Meta(TeamSizeForm.Meta):
-        fields = ["smallest", "largest", "people_make_teams", "people_can_ask", "problems_from", "ideas_until", "asks_for_code", "asks_for_video"]
+        fields = ["smallest", "largest", "people_make_teams", "people_can_ask", "problems_from", "ideas_until", "categories", "asks_for_code",
+                  "asks_for_video"]
         labels = {
             "people_make_teams": "People make their own teams", "people_can_ask": "People without a team can ask to join one",
             "problems_from": "Teams see the problems from", "asks_for_code": "They give a link to their code",
@@ -350,7 +410,17 @@ class TeamRulesForm(TeamSizeForm):
         else:
             del self.fields["ideas_until"]
         if not event.has("ideas"):
-            del self.fields["asks_for_code"], self.fields["asks_for_video"]
+            del self.fields["categories"], self.fields["asks_for_code"], self.fields["asks_for_video"]
+
+    def clean_categories(self) -> list[str]:
+        """Each of them once, as it was typed first."""
+        names = {}
+        for line in filter(plain, self.cleaned_data["categories"]):
+            names.setdefault(plain(line), " ".join(line.split()))
+        most = Team._meta.get_field("category").max_length
+        if too_long := [name for name in names.values() if len(name) > most]:
+            raise forms.ValidationError(f"“{shorter(too_long[0], 40)}” is too long: {most} letters are the most.")
+        return list(names.values())
 
     def clean(self):
         starts, ends = self.cleaned_data.get("problems_from"), self.cleaned_data.get("ideas_until")

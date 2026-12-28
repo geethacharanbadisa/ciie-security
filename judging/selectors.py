@@ -177,6 +177,7 @@ class Standing:
     sheets: list[Assignment]
     score: dict | None  # rubric.average_of
     place: int = 0  # 1 is the best, and teams with the same marks share a place; 0 while no mark sheet is in
+    best_in: list[str] = field(default_factory=list)  # the categories in which no team is better (prizes.say_who_is_best)
 
     @property
     def missing(self) -> list[str]:
@@ -224,6 +225,7 @@ class Place:
     percents: dict[int, Decimal]  # {round id: the same, out of 100}
     total: Decimal | None = None  # all rounds together, out of 100: only where they count, and once it has marks in each of them
     place: int = 0  # as in Standing
+    best_in: list[str] = field(default_factory=list)  # as in Standing
 
 
 def ranking(event) -> list[Place]:
@@ -254,16 +256,6 @@ def ranking(event) -> list[Place]:
     for marks, row in ranked:
         row.place = in_order.index(marks) + 1 if row.scores else 0
     return [row for _, row in ranked]
-
-
-def first_places(event, many: int) -> dict[int, list[Team]]:
-    """{1: the best team, 2: ...}, up to this place. Teams with the same marks are on one place together, and the places after
-    it that they would have filled are not there."""
-    places = defaultdict(list)
-    for row in ranking(event):
-        if 0 < row.place <= many:
-            places[row.place].append(row.team)
-    return dict(places)
 
 
 def deciding_rounds(event) -> list[Round]:

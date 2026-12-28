@@ -179,7 +179,7 @@ class Ideas(Letter):
         left = ["pick a problem"] if self.work.can_pick and not team.problem_id else []
         if self.work.can_send and not team.has_idea:
             left.append(f"send in {self.event.an_idea}")
-        elif self.work.can_send and (missing := self.work.missing_links(team, whose)):
+        elif self.work.can_send and (missing := self.work.missing_from(team, whose)):
             left.append(f"add {missing}")
         return left
 

@@ -35,6 +35,7 @@ def set_up_at(event) -> list[str]:
         (event.rooms.count(), "room", ""),
         (event.rounds.count() if event.has("judges") else 0, "round with its mark sheet", "rounds with their mark sheets"),
         (event.plan.count() if event.has("plan") else 0, "line in the plan of the day", "lines in the plan of the day"),
+        (len(rules_of(event).categories) if event.has("ideas") else 0, "category", "categories"),
         (event.questions.filter(is_hidden=False).count(), "question at sign-up", "questions at sign-up"),
         (event.detail_fields.filter(builtin="").count(), "more thing to note about people", "more things to note about people"),
         (event.signers.count() if event.has("certificates") else 0, "name under the certificates", "names under the certificates"),

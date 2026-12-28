@@ -48,7 +48,7 @@ def _team_page(request, place, *, start=None, mate=None):
         "asked": looking.asked_by(place) if others_ask and not team else [],
         "to_ask": sum(not one.asked for one in looking.teams_to_ask(place)) if others_ask and not team else 0,
         "who_asks": looking.who_asks(team) if leads else [], "is_full": len(people) >= high, "can_look": can_add and others_ask, "places": high - len(people),
-        "work": work, "missing": work.missing_links(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
+        "work": work, "missing": work.missing_from(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
         "can_cancel": not why_they_stay(place), "call": open_call_of(team) if team else None, "can_call": can_call(event),
         "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if member and member.is_leader else [],
@@ -168,7 +168,7 @@ def own_idea(request, slug):
     form = IdeaForm(request.POST or None, instance=team)
     if request.method == "POST" and form.is_valid():
         try:
-            ideas.send_idea(place, **form.idea)
+            ideas.send_idea(place, **form.idea, category=form.category)
         except TeamError as exc:
             form.add_error(None, str(exc))
         else:
