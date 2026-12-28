@@ -326,6 +326,13 @@ def in_groups_of(size: int, judges: int) -> bool:
     return 1 < size <= judges // 2
 
 
+def _whether_judges_change(where_to: str) -> forms.TypedChoiceField:
+    return forms.TypedChoiceField(
+        label="Do the judges change after a round?", coerce=lambda value: value == "True", widget=forms.RadioSelect, choices=[
+            (False, with_a_line("No, the same ones all the time", "They see a team from the first round to the last.")),
+            (True, with_a_line("Yes, other ones in every round", f"After a round they go on to {where_to}."))])
+
+
 class ShareOutForm(forms.Form):
     """How many judges look at each team, and whether the judges stay together."""
 
@@ -334,7 +341,8 @@ class ShareOutForm(forms.Form):
         label="Do the judges stay together?", required=False, coerce=lambda value: value == "True", empty_value=False, widget=forms.RadioSelect,
         choices=[(True, with_a_line("Yes, in groups", "A team shows its work once, to its whole group.")),
                  (False, with_a_line("No, they mix", "Every team gets other judges, so one strict judge decides less."))])
-    every_round = forms.BooleanField(label="In every round, with the same judges", required=False)
+    judges_change = _whether_judges_change("other teams")
+    every_round = forms.BooleanField(label="Do this for every round", required=False)
     afresh = forms.BooleanField(
         label="Start again", required=False, help_text="First all the judges give their teams back. Only those that they have begun with stay.")
 
@@ -343,14 +351,15 @@ class ShareOutForm(forms.Form):
         given: whether some judge has teams already."""
         super().__init__(*args, **kwargs)
         self.judges, per_team, event = judges, self.fields["per_team"], round_.event
+        settings, many = rubric.settings_for(event), [*range(1, min(judges, 5)), judges]
         per_team.widget.judges = judges
-        per_team.choices = [(n, _judges_and_teams(n, judges, teams)) for n in [*range(1, min(judges, 5)), judges]]
-        few_are_left = rubric.eliminating(event) and rubric.previous_round(round_) is not None
-        per_team.initial = judges if few_are_left else min(judges, 2)
-        if few_are_left and judges > 1:
+        per_team.choices = [(n, _judges_and_teams(n, judges, teams)) for n in many]
+        self.few_are_left = rubric.eliminating(event) and rubric.previous_round(round_) is not None
+        per_team.initial = judges if self.few_are_left else max((n for n in many if n <= settings.judges_per_team), default=1)
+        if self.few_are_left and judges > 1:
             per_team.help_text = "It is fairest when all the judges look at every team that is still in."
-        self.initial |= {"in_groups": event.has("times"), "every_round": not rubric.eliminating(event)}
-        for name, asked in (("in_groups", in_groups_of(2, judges)), ("every_round", rounds > 1), ("afresh", given)):
+        self.initial |= {"in_groups": event.has("times"), "judges_change": settings.judges_change, "every_round": not rubric.eliminating(event)}
+        for name, asked in (("in_groups", in_groups_of(2, judges)), ("judges_change", rounds > 1), ("every_round", rounds > 1), ("afresh", given)):
             if not asked:
                 del self.fields[name]
 
@@ -358,6 +367,13 @@ class ShareOutForm(forms.Form):
         cleaned = super().clean()
         cleaned["in_groups"] = bool(cleaned.get("in_groups")) and in_groups_of(cleaned.get("per_team", 0), self.judges)
         return cleaned
+
+    @property
+    def settings(self) -> dict:
+        """What the event remembers of these answers, by the names of its settings. How many judges look at the few teams of a last
+        round says nothing about the other rounds."""
+        kept = {} if self.few_are_left else {"judges_per_team": self.cleaned_data["per_team"]}
+        return kept | {name: self.cleaned_data[name] for name in ("judges_change",) if name in self.fields}
 
 
 def _judges_and_teams(per_team: int, judges: int, teams: int):
@@ -373,10 +389,7 @@ class PlanForm(forms.Form):
     """What the website should know before it makes a plan of who goes where (planner.py). It asks only what matters at this event."""
 
     per_team = forms.TypedChoiceField(label="How many judges look at each team?", coerce=int, widget=forms.RadioSelect)
-    judges_change = forms.TypedChoiceField(
-        label="Do the judges change?", coerce=lambda value: value == "True", widget=forms.RadioSelect, choices=[
-            (False, with_a_line("No, the same ones all the time", "They see a team from the first round to the last.")),
-            (True, with_a_line("Yes, other ones in every round", "After a round they go on to other teams, on the same floor."))])
+    judges_change = _whether_judges_change("other teams, on the same floor")
     who_mentors = forms.ChoiceField(label="Who mentors the teams?", required=False, widget=forms.RadioSelect)
     most = forms.IntegerField(label="How many teams fit in a room?", min_value=1, max_value=999)
     keep = forms.MultipleChoiceField(

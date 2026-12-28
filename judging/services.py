@@ -1,6 +1,8 @@
 """The rounds of an event and their mark sheets, opening and closing a round, showing the teams their marks, and the marks
 themselves: given by a judge, changed or opened again by someone who may, with the reason on record."""
 
+from copy import copy
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -8,7 +10,7 @@ from django.utils import timezone
 from events.models import Event
 
 from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, Score
-from .rubric import copy_rubric, look_again, set_total
+from .rubric import copy_rubric, look_again, set_total, settings_for
 from .selectors import rounds_ahead
 
 
@@ -69,6 +71,14 @@ def save_settings(settings, weights: dict) -> None:
         round_.weight = weight
         round_.save(update_fields=["weight"])
     look_again()
+
+
+def change_settings(event, **to) -> None:
+    """Change only these settings of an event, by their names."""
+    settings = copy(settings_for(event))
+    for name, value in to.items():
+        setattr(settings, name, value)
+    save_settings(settings, {})
 
 
 # --- Opening a round, and showing its marks -------------------------------------

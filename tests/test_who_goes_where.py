@@ -353,7 +353,7 @@ def test_what_is_asked_first(make_hackathon, admin_user, page_of, make_event, ju
     assert "There is no judge and no mentor yet." in page_of(admin_user, "event_who_goes_where", empty.slug)
     judge_at(empty)
     page = page_of(admin_user, "event_who_goes_where", empty.slug)
-    assert "How many judges look at each team?" in page and "Do the judges change?" not in page  # there is one round
+    assert "How many judges look at each team?" in page and "Do the judges change after a round?" not in page  # there is one round
     assert "The mentors" not in page and "Nobody judges a team that they mentor" in page
     page = page_of(admin_user, "event_plan", empty.slug, query="?per_team=1&who_mentors=")  # without a number of teams
     assert "Show me the plan" in page and "This field is required" in page

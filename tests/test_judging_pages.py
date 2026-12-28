@@ -429,17 +429,17 @@ def questions(client, event, round_=None) -> dict:
 
 def share_out_there(client, event, **answers) -> str:
     """What the next page says after someone shared the teams out."""
-    return words(client.post(address("judges", event), answers, follow=True).content.decode())
+    return words(client.post(address("judges", event), {"judges_change": False, **answers}, follow=True).content.decode())
 
 
 def test_the_questions_that_matter_here(client, ideathon, boss, judge_at, make_event, four_judges):
     first, final = ideathon.rounds.all()
-    assert questions(client, ideathon, first) == {"per_team": 2, "in_groups": False, "every_round": False}
-    assert questions(client, ideathon, final) == {"per_team": 4, "in_groups": False, "every_round": False}
+    assert questions(client, ideathon, first) == {"per_team": 2, "in_groups": False, "judges_change": False, "every_round": False}
+    assert questions(client, ideathon, final) == {"per_team": 4, "in_groups": False, "judges_change": False, "every_round": False}
     said = words(page_of(client, "judges", ideathon))
     assert "1 2 teams each 2 4 teams each 3 6 teams each All 4 8 teams each" in said and "It is fairest" not in said
     RubricSettings.objects.update_or_create(event=ideathon, defaults={"eliminate_teams": False})
-    assert questions(client, ideathon, final) == {"per_team": 2, "in_groups": False, "every_round": True}
+    assert questions(client, ideathon, final) == {"per_team": 2, "in_groups": False, "judges_change": False, "every_round": True}
 
     pitching = make_event(kind="pitching", title="Pitch Night")  # where the teams come one after another
     judges = [judge_at(pitching, f"Prof. {name}") for name in ("Asha", "Meena")]
@@ -465,6 +465,24 @@ def test_judges_who_stay_together(client, ideathon, boss, four_judges):
     give(judge, first, ideathon.teams.exclude(assignments__faculty=judge).first())
     said = listed(client, ideathon, first)
     assert "Group 1" not in said and "Prof. Asha Faculty" in said and "5 teams: Team" in said
+
+
+def test_other_judges_in_every_round(client, ideathon, boss, four_judges):
+    first, final = ideathon.rounds.all()
+    share_out_there(client, ideathon, per_team=2, in_groups=True, judges_change=True, every_round="on")
+    for team in ideathon.teams.all():
+        marked = [set(round_.assignments.filter(team=team).values_list("faculty", flat=True)) for round_ in (first, final)]
+        assert list(map(len, marked)) == [2, 2] and marked[0].isdisjoint(marked[1])
+    # The page remembers the answers, but how many judges look at the few teams of a final is another question.
+    assert questions(client, ideathon, first) | {"per_team": 2, "judges_change": True} == questions(client, ideathon, first)
+    assert questions(client, ideathon, final)["per_team"] == 4
+    share_out_there(client, ideathon, per_team=3, judges_change=True)
+    assert questions(client, ideathon, first)["per_team"] == 3
+    said = words(client.post(f"{address('judges', ideathon)}?round={final.pk}", {"per_team": 4, "judges_change": True}, follow=True).content.decode())
+    assert "8 teams meet a judge again: there are too few judges for other ones in every round." in said
+    assert questions(client, ideathon, first)["per_team"] == 3
+    # Whoever chooses the teams of one judge by hand does that for one round.
+    assert not client.get(address("judge", ideathon, four_judges[0].pk), {"round": first.pk}).context["every_round"]
 
 
 def test_start_again(client, ideathon, boss, four_judges):
@@ -498,7 +516,7 @@ def test_the_judges_of_a_final(client, ideathon, boss, four_judges):
     rubric.decide(first, ideathon.teams.all(), ideathon.teams.filter(name__in=["Team A", "Team B", "Team C"]), by=boss)
     said = listed(client, ideathon, final)
     assert "3 of 3 teams have no judge in Final: Team A, Team B, Team C." in said and "All 4 3 teams each" in said
-    client.post(f"{address('judges', ideathon)}?round={final.pk}", {"per_team": 4})
+    client.post(f"{address('judges', ideathon)}?round={final.pk}", {"per_team": 4, "judges_change": False})
     assert "All together 3 teams: Team A, Team B, Team C Prof. Asha" in listed(client, ideathon, final) and final.assignments.count() == 12
 
 

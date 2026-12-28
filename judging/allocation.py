@@ -14,7 +14,7 @@ from access.models import EventJob
 from teams.models import Team, TeamMember, team_number_order
 
 from .models import Assignment
-from .rubric import eligible_team_ids, eligible_teams, sheets_of
+from .rubric import eligible_team_ids, eligible_teams, settings_for, sheets_of
 from .selectors import floors_of_people
 
 BY_HAND, FROM_A_SHEET, SHARED_OUT = Assignment.Source.WEBSITE, Assignment.Source.IMPORT, Assignment.Source.RANDOM
@@ -165,6 +165,7 @@ class Shared:
     short: list[Team] = field(default_factory=list)  # the teams that still have fewer judges than they should
     refused: list[Refused] = field(default_factory=list)  # who doesn't mark a team of their own group
     kept: list[Team] = field(default_factory=list)  # what a judge who can't come has begun with, and still has to hand in
+    again: list[Team] = field(default_factory=list)  # who meets a judge of another round, although every round should have other ones
     more: Counter = field(default_factory=Counter)  # {judge: how many teams they got}
     groups: list[list[EventJob]] = field(default_factory=list)  # the judges who stay together, one by one or more
     idle: list[list[EventJob]] = field(default_factory=list)  # the groups that have no team in the first of the rounds
@@ -174,12 +175,18 @@ class _Sharing:
     """Who has which teams in a round, while the rest of them is given out."""
 
     def __init__(self, round_, judges, rules):
-        self.round, self.rules = round_, rules
+        self.round, self.rules, self.change = round_, rules, settings_for(round_.event).judges_change
         self.has = defaultdict(set)  # {team: its judges}
+        self.known = defaultdict(set)  # {team: whoever marks it in another round}
         self.many, self.room = Counter(), {}  # {judge: how many teams they have}, and the room of the last one
-        self.pairs = []
-        for sheet in sheets_of(round_).filter(faculty__in=judges).select_related("team"):
-            self._note(sheet.faculty_id, sheet.team)
+        self.pairs, elsewhere = [], defaultdict(set)
+        for sheet in Assignment.objects.filter(round__event=round_.event, faculty__in=judges).select_related("team"):
+            if sheet.round_id == round_.pk:
+                self._note(sheet.faculty_id, sheet.team)
+            else:
+                self.known[sheet.team_id].add(sheet.faculty_id)
+                elsewhere[sheet.round_id, sheet.team_id].add(sheet.faculty_id)
+        self.together = [*map(set, self.has.values()), *elsewhere.values()]  # the judges of each team, from this round first
 
     def _note(self, judge_id, team) -> None:
         self.has[team.pk].add(judge_id)
@@ -189,10 +196,14 @@ class _Sharing:
     def _allowed(self, group, team) -> list[EventJob]:
         return [judge for judge in group if not self.rules.why_never(judge, team)]
 
-    def best(self, team, groups, known=frozenset(), most=None) -> list:
-        """The groups that can take this team, the best one first: whoever knows it from another round (known: their ids), then a
-        group in which everyone may mark it, then the one with the fewest teams. most: a group takes no more teams than this, all
-        from one room, and one that has begun is filled up first."""
+    def knows(self, group, team) -> bool:
+        """Whether one of them marks this team in another round."""
+        return not self.known[team.pk].isdisjoint(judge.pk for judge in group)
+
+    def best(self, team, groups, most=None) -> list:
+        """The groups that can take this team, the best one first: whoever knows it from another round, or whoever doesn't where
+        every round has other judges; then a group in which everyone may mark it, then the one with the fewest teams. most: a group
+        takes no more teams than this, all from one room, and one that has begun is filled up first."""
 
         def load(group) -> int:
             return max(self.many[judge.pk] for judge in group)
@@ -206,8 +217,8 @@ class _Sharing:
             return not most or not load(group) or (load(group) < most and self.room[group[0].pk] == team.room_id)
 
         def order(group) -> tuple:
-            return (not known & ids(group), len(self._allowed(group, team)) < len(group), -load(group) if most else load(group),
-                    random.random())
+            return (self.knows(group, team) == self.change, len(self._allowed(group, team)) < len(group),
+                    -load(group) if most else load(group), random.random())
 
         return sorted(filter(can_take_it, groups), key=order)
 
@@ -224,27 +235,28 @@ class _Sharing:
 def share_out(rounds, per_team: int, *, in_groups=False, most: int | None = None, again=False) -> Shared:
     """Give the teams judges until each has this many in each of these rounds. What a judge has already stays.
 
-    Everyone gets about as many teams. In a later round, whoever has a team in the first one comes first. in_groups: the judges
-    stay together in groups of this many, and a team without judges gets one whole group (again: one with judges too, on top).
-    most: a group gets no more teams than this, all from one room.
+    Everyone gets about as many teams. Whoever marks a team in another round comes first, or last where the settings of the event
+    say that the judges change. in_groups: the judges stay together in groups of this many, and a team without judges gets one whole
+    group (again: one with judges too, on top). most: a group gets no more teams than this, all from one room.
     """
     judges, rules = list(rounds[0].event.jobs.judges().active().select_related("person")), Rules(rounds[0].event)
-    shared, known = Shared(), {}
+    shared = Shared()
     for round_ in rounds:
         sharing = _Sharing(round_, judges, rules)
         if not shared.groups:
-            shared.groups = _groups(judges, per_team, sharing.has.values()) if in_groups else [[judge] for judge in judges]
+            shared.groups = _groups(judges, per_team, sharing.together) if in_groups else [[judge] for judge in judges]
         for team in _hard_ones_first(round_, shared.groups, rules, by_room=bool(most)):
             has = sharing.has[team.pk]
             wanted = max(per_team - len(has), 0) if not in_groups else 1 if again or not has else 0
-            chosen = sharing.best(team, shared.groups, known.get(team.pk, frozenset()), most)[:wanted]
+            chosen = sharing.best(team, shared.groups, most)[:wanted]
             for group in chosen:
                 sharing.put(team, group)
+                if sharing.change and sharing.knows(group, team) and team not in shared.again:
+                    shared.again.append(team)
             if len(chosen) < wanted and team not in shared.short:
                 shared.short.append(team)
         if round_ == rounds[0]:
             shared.idle = [group for group in shared.groups if not any(sharing.many[judge.pk] for judge in group)]
-        known = {**{team: frozenset(has) for team, has in sharing.has.items() if has}, **known}
         given, refused = sharing.save()
         shared.given += given
         shared.refused += [one for one in refused if one not in shared.refused]

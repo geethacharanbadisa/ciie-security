@@ -44,6 +44,7 @@ undecided: the round before this one, while nobody knows yet who goes on.{% endc
     <p class="text-secondary">The website gives every judge about as many teams, but never one that they guide or are in. What is there already stays.</p>
     {% include "ui/field.html" with field=form.per_team %}
     {% if form.in_groups %}{% include "ui/field.html" with field=form.in_groups %}{% endif %}
+    {% if form.judges_change %}{% include "ui/field.html" with field=form.judges_change %}{% endif %}
     {% if form.every_round or form.afresh %}<div class="switches">{% if form.every_round %}{% include "ui/switch.html" with field=form.every_round %}{% endif %}{% if form.afresh %}{% include "ui/switch.html" with field=form.afresh %}{% endif %}</div>{% endif %}
     <button class="btn btn-primary" type="submit">Share them out</button>
   </form>

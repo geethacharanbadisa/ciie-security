@@ -3,7 +3,6 @@ be once planner.py has filled it in; what is right about it and what isn't; and 
 
 import json
 from collections import Counter, defaultdict
-from copy import copy
 from dataclasses import dataclass, field
 from hashlib import sha256
 from itertools import groupby
@@ -21,7 +20,7 @@ from .allocation import SHARED_OUT, Rules, give, give_only
 from .models import Assignment, Round
 from .rubric import settings_for
 from .selectors import rounds_ahead
-from .services import save_settings
+from .services import change_settings
 
 ROOMS, MENTORS, JUDGES = "rooms", "mentors", "judges"  # what a plan gives out, by the names of the event's blocks for them
 
@@ -100,9 +99,7 @@ class Plan:
         for round_ in self.still_on:
             pairs = [(judge, team) for team, judges in self.judges[round_].items() for judge in judges]
             (give_only if round_ in self.ahead else give)(round_, pairs, SHARED_OUT, self.rules)
-        settings = copy(settings_for(self.event))
-        settings.judges_per_team, settings.judges_change = self.per_team, self.judges_change
-        save_settings(settings, {})
+        change_settings(self.event, judges_per_team=self.per_team, judges_change=self.judges_change)
 
     # --- To look at -----------------------------------------------------------------------------------
 

@@ -225,6 +225,7 @@ def judges(request, slug):
     if request.method == "POST" and form:
         must(request.user, "edit_allocations", event)
         if form.is_valid():
+            services.change_settings(event, **form.settings)
             _share_out(request, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data)
             return redirect(_judges_in(round_))
     return render(request, "judging/judges.html", {
@@ -277,6 +278,8 @@ def _share_out(request, rounds, answers) -> None:
         messages.warning(request, f"Too few judges may mark {_names(shared.short)}: nobody marks a team that they guide or are in.")
     if idle := [judge for group in shared.idle for judge in group]:
         messages.warning(request, f"There are fewer teams than judges. {_names(idle)} got none.")
+    if many := len(shared.again):
+        messages.warning(request, f"{counted(many, 'team meets', 'teams meet')} a judge again: there are too few judges for other ones in every round.")
     if shared.given and answers["in_groups"]:
         messages.success(request, f"Done. The judges work in {len(shared.groups)} groups, each with about as many teams.")
     elif shared.given:
@@ -319,7 +322,8 @@ def judge(request, slug, pk):
     return render(request, "judging/judge.html", {
         "event": event, "can": Rights(request.user, event), "judge": judge, "round": round_, "rounds": all_rounds, "back": _judges_in(round_),
         "has_teams_left": bool(allocation.still_to_mark(judge)),
-        "every_round": all(teams in (set(), set(now)) for teams in elsewhere) and (any(elsewhere) or not rubric.eliminating(event)),
+        "every_round": (not rubric.settings_for(event).judges_change and all(teams in (set(), set(now)) for teams in elsewhere)
+                        and (any(elsewhere) or not rubric.eliminating(event))),
         "rows": [{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": rules.why_never(judge, team),
                   "others": others[team.pk]} for team in teams],
     })

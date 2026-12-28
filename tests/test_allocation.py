@@ -9,10 +9,10 @@ from access.models import EventJob
 from access.services import change_job, give_job
 from home.exports import build_export
 from judging import allocation, rubric
-from judging.allocation import AllocationError, give_teams, set_teams, share_out, take_away
+from judging.allocation import AllocationError, give_teams, pass_on, set_teams, share_out, take_away
 from judging.models import Assignment
 from judging.selectors import groups_in
-from judging.services import save_ratings
+from judging.services import change_settings, save_ratings
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
@@ -162,6 +162,63 @@ def test_everyone_gets_about_as_many_teams(ideathon, judges_at):
     assert share_out([first, final], 2).given == 0  # what is there stays
 
 
+def test_every_round_has_other_judges(ideathon, judges_at):
+    judges = judges_at(ideathon, *(f"Prof. {n}" for n in range(6)))
+    teams, rounds = make_teams(ideathon, *(f"Team {n}" for n in range(12))), [make_round(ideathon, name) for name in ("One", "Two", "Three")]
+    change_settings(ideathon, judges_change=True)
+    shared = share_out(rounds, 2)
+    assert (shared.given, shared.short, shared.again) == (72, [], [])
+    for team in teams:
+        assert len(set().union(*(judges_of(team, round_) for round_ in rounds))) == 6
+    assert all(2 <= len(teams_of(judge, round_)) <= 6 for judge in judges for round_ in rounds)  # about four each
+
+
+def test_groups_go_on_to_other_teams(ideathon, judges_at):
+    judges_at(ideathon, *(f"Prof. {n}" for n in range(6)))
+    teams, rounds = make_teams(ideathon, *(f"Team {n}" for n in range(9))), [make_round(ideathon, name) for name in ("One", "Two", "Three")]
+    change_settings(ideathon, judges_change=True)
+    share_out(rounds[:1], 2, in_groups=True)
+    panels = {frozenset(judges_of(team, rounds[0])) for team in teams}
+    assert len(panels) == 3 and not share_out(rounds[1:], 2, in_groups=True).again  # the same groups, also when that is done later
+    assert all({frozenset(judges_of(team, round_)) for round_ in rounds} == panels for team in teams)
+
+
+def test_too_few_judges_for_other_ones(ideathon, judges_at):
+    judges_at(ideathon, "Prof. Asha", "Prof. Meena", "Prof. Ravi")
+    teams, first, final = make_teams(ideathon, "Rocket", "Comet", "Orbit"), make_round(ideathon, "First look"), make_round(ideathon, "Final")
+    change_settings(ideathon, judges_change=True)
+    shared = share_out([first, final], 2)
+    assert not shared.short and set(shared.again) == set(teams)
+    assert all(len(judges_of(team, first) & judges_of(team, final)) == 1 for team in teams)  # and one is another one all the same
+
+
+def test_a_round_that_is_shared_out_later(ideathon, judges_at):
+    asha, ravi, zoya = judges_at(ideathon, "Prof. Asha", "Prof. Ravi", "Prof. Zoya")
+    rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
+    first, final = make_round(ideathon, "First look"), make_round(ideathon, "Final")
+    give(asha, first, rocket, comet)
+    give(ravi, first, orbit)
+    share_out([final], 1)
+    assert teams_of(asha, final) == {"Rocket", "Comet"} and teams_of(ravi, final) == {"Orbit"} and not teams_of(zoya, final)
+    final.assignments.all().delete()
+    change_settings(ideathon, judges_change=True)
+    share_out([final], 1)
+    assert all(judges_of(team, first).isdisjoint(judges_of(team, final)) for team in (rocket, comet, orbit))
+
+
+@pytest.mark.parametrize("change", [False, True])
+def test_who_takes_over_in_two_rounds(ideathon, judges_at, change):
+    asha, *others = judges_at(ideathon, *(f"Prof. {n}" for n in range(5)))
+    teams, rounds = make_teams(ideathon, "Rocket", "Comet"), [make_round(ideathon, name) for name in ("First look", "Final")]
+    for round_ in rounds:
+        give(asha, round_, *teams)
+    change_settings(ideathon, judges_change=change)
+    pass_on(asha, rounds)
+    for team in teams:
+        first, final = (judges_of(team, round_) for round_ in rounds)
+        assert len(first) == len(final) == 1 and first.isdisjoint(final) == change
+
+
 def test_too_few_judges_for_some_teams(quiz):
     event, (guide, member, neither), (guided, joined, free) = quiz
     change_job(neither, is_active=False)
@@ -202,6 +259,7 @@ def test_no_more_teams_than_a_group_can_see(ideathon, judges_at):
     make_teams(ideathon, *(f"Team {n}" for n in range(1, 8)))
     shared = share_out([make_round(ideathon)], 2, in_groups=True, most=3)
     assert shared.given == 12 and [team.name for team in shared.short] == ["Team 7"] and not shared.idle
+    Assignment.objects.all().delete()
     shared = share_out([make_round(ideathon, "Second look")], 2, in_groups=True, most=7)
     assert shared.given == 14 and not shared.short and len(shared.idle) == 1  # one group sees them all
 
@@ -225,11 +283,11 @@ def test_a_judge_who_cannot_come(ideathon, judges_at):
     begun, *_ = give(asha, round_, rocket, comet, orbit)
     give(ravi, round_, comet, lotus)
     give_marks(begun, submit=False)
-    shared = allocation.pass_on(asha, [round_])
+    shared = pass_on(asha, [round_])
     assert shared.given == 2 and not shared.short and teams_of(asha) == {"Rocket"}  # what they have begun with stays
     assert shared.kept == [rocket] and shared.more == {meena: 2}
     assert teams_of(meena) == {"Comet", "Orbit"} and teams_of(ravi) == {"Comet", "Lotus"}  # Prof. Ravi marks Comet already
-    shared = allocation.pass_on(meena, [round_])
+    shared = pass_on(meena, [round_])
     assert shared.given == 2 and not teams_of(meena) and teams_of(asha) >= {"Rocket", "Comet"}
     assert "Orbit" in teams_of(asha) ^ teams_of(ravi)  # one of the two has it now
 
@@ -242,10 +300,10 @@ def test_the_teams_of_a_judge_who_cannot_come_go_to_one_other_or_to_nobody(ideat
     give(ravi, round_, comet)
     rocket.mentor = ravi.person
     rocket.save()
-    shared = allocation.pass_on(asha, [round_], to=[ravi])
+    shared = pass_on(asha, [round_], to=[ravi])
     assert teams_of(ravi) == {"Comet", "Orbit"} and not teams_of(asha) and shared.more == {ravi: 1}
     assert {team.name for team in shared.short} == {"Rocket", "Comet"}  # they guide the one, and have the other already
-    shared = allocation.pass_on(ravi, [round_], to=[])
+    shared = pass_on(ravi, [round_], to=[])
     assert not Assignment.objects.exists() and not shared.given and {team.name for team in shared.short} == {"Comet", "Orbit"}
 
 
@@ -262,7 +320,7 @@ def test_what_a_judge_still_has_to_mark(ideathon, judges_at, admin_user):
     # A team that didn't go on is not theirs to mark, and nobody gets it.
     rubric.decide(over, [rocket, comet], [rocket], by=admin_user)
     assert not allocation.still_to_mark(asha)
-    assert not allocation.pass_on(asha, [final]).given and teams_of(asha, final) == {"Rocket"} and not teams_of(ravi)
+    assert not pass_on(asha, [final]).given and teams_of(asha, final) == {"Rocket"} and not teams_of(ravi)
 
 
 def test_groups_that_stay_together(ideathon, judges_at):
