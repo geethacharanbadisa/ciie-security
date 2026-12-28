@@ -164,8 +164,12 @@ class IdeaForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         title = self.fields["project_title"]
         title.label, title.required = f"Name of your {self.instance.event.idea_word}", True
-        for name in {*LINKS} - {*links_asked(self.instance.event)}:
-            del self.fields[name]
+        asked = links_asked(self.instance.event)
+        for name in LINKS:
+            if name in asked:
+                self.fields[name].assume_scheme = "https"  # for whoever types github.com/our-team
+            else:
+                del self.fields[name]
         self.pick_a_category(rules_of(self.instance.event).categories)
 
     def pick_a_category(self, names) -> None:
