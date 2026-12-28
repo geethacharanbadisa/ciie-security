@@ -121,3 +121,9 @@ def switch(event, **values) -> EmailRules:
         setattr(rules, name, value)
     rules.save()
     return rules
+
+
+def set_up_like(event, old, how_far) -> None:
+    """A new event sends the same emails by itself as another one, if somebody chose them there."""
+    if chosen := EmailRules.objects.filter(event=old).first():
+        switch(event, day_before=chosen.day_before, last_moment=chosen.last_moment, morning_after=chosen.morning_after)

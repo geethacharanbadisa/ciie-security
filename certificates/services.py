@@ -18,6 +18,13 @@ def set_rules(event, **values) -> CertificateRules:
     return rules
 
 
+def set_up_like(event, old, how_far) -> None:
+    """At a new event the same people sign as at another one, and whoever helps gets a certificate too if that was so there."""
+    if chosen := CertificateRules.objects.filter(event=old).first():
+        set_rules(event, helpers_too=chosen.helpers_too)
+    signers_from(old, event)
+
+
 def give_out(event, by) -> None:
     """From now on people can open theirs, once the event is over."""
     set_rules(event, given_at=timezone.now(), given_by=by)

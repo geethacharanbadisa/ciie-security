@@ -1,16 +1,19 @@
-"""My team: what somebody who takes part does with their own team at an event that isn't a hackathon."""
+"""My team: what somebody who takes part does with their own team, and what they see there."""
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from details.services import add_field, save_values
 from events.models import Event, Question
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person
 from teams.models import Room, Team
 from teams.selectors import membership_of
-from teams.services import join, new_team, set_rules
+from teams.services import join, move_to_room, new_team, set_mentor, set_rules
+from tests.marking import give, make_round
+from tests.reading import main_words
 from tests.signing_up import new_team as boxes
 
 Source = Registration.Source
@@ -231,3 +234,27 @@ def test_no_questions_no_page(client, ideathon, rockets):
     _, asha, _ = rockets
     client.force_login(asha.person)
     assert client.get(reverse("my_answers", args=[ideathon.slug]))["Location"] == reverse("own_team", args=[ideathon.slug])
+
+
+def test_what_a_team_at_a_hackathon_sees_about_itself(client, make_event, make_person, judge_at):
+    """Its number, its room and who their mentor is, but not who judges it; and what the organisers noted about each of them."""
+    event = make_event(kind="hackathon", kl_only=False)
+    asha, ravi = (add_person(event, make_person(full_name=name), source=Source.IMPORT, by=None).registration for name in ("Asha Rao", "Ravi Kumar"))
+    team = new_team(event, "Rockets")
+    join(asha, team)
+    join(ravi, team)
+    client.force_login(asha.person)
+    page = lambda: main_words(client.get(reverse("own_team", args=[event.slug])))  # noqa: E731
+    assert "Room The organisers still have to choose it." in page() and "Mentor" not in page() and "noted about you" not in page()
+
+    shirt = add_field(event, "student", "T-shirt")
+    save_values(event, asha.person, {shirt.key: "M"})
+    move_to_room([team], Room.objects.create(event=event, name="L502"))
+    set_mentor(team, None, "Prof. Meena")
+    give(judge_at(event, "Prof. Secret"), make_round(event), team)
+    Team.objects.filter(pk=team.pk).update(number=12)
+    said = page()
+    assert "About your team Team number 12 Room L502 Mentor Prof. Meena" in said and "Prof. Secret" not in said
+    assert "What the organisers noted about you T-shirt M" in said
+    client.force_login(ravi.person)
+    assert "noted about you" not in page()  # nothing is noted about Ravi, and nobody sees what is noted about somebody else

@@ -6,6 +6,8 @@ from django.utils import timezone
 
 from events.models import Event
 from ops.moments import WITH_THE_YEAR, in_words
+from ops.words import counted
+from registrations.notify import times_of_round
 from teams.selectors import rules_of
 
 
@@ -21,13 +23,17 @@ class Answer:
 
 def answers_of(event) -> list[Answer]:
     now = timezone.now()
-    return [
+    answers = [
         Answer("What", "event_what", [event.title, event.kind.name, event.summary]),
         Answer("When and where", "event_when", [event.when, event.venue],
                "That is in the past." if event.starts_at < now else "" if event.venue else "No place yet. You can add it later too."),
         Answer("Who can come", "event_who", _who_can_come(event),
                "Sign-up is over by then, so nobody can sign up." if event.registration_enabled and event.registration_closes < now else ""),
     ]
+    if event.has("judges") and (rounds := event.rounds.all()):  # it is set up like an event from before
+        answers.append(Answer("Judging", "event_rounds", [counted(len(rounds), "round"), *(
+            f"{round_.name}: {times_of_round(round_) if round_.opens_at else 'no time yet'}" for round_ in rounds)]))
+    return answers
 
 
 def _who_can_come(event) -> list[str]:

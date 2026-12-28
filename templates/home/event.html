@@ -61,6 +61,7 @@
   {% if not have_a_place %}<form method="post" action="{% url 'event_hide' event.slug %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Take it off the website</button></form>{% endif %}
   <a class="btn btn-quiet btn-sm" href="{% url 'event_cancel' event.slug %}">Cancel the event</a>
   {% endif %}
+  {% if event.status != "draft" and work.starts_events %}<a class="btn btn-quiet btn-sm" href="{% url 'event_again' event.slug %}">Make one more like this</a>{% endif %}
 </div>
 {% endif %}
 </div>

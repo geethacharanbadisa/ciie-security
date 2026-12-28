@@ -1,7 +1,8 @@
 """The pages that make an event, change it, and put it on the website.
 
-A new event is made in four short pages: what, when, who, and a last look. The same pages change it later. The other pages
-here are about its questions at sign-up, and for admins about its blocks and the kinds of event.
+A new event is made in four short pages: what, when, who, and a last look. The same pages change it later. One that is like an
+event from before needs only a page and the last look. The other pages here are about its questions at sign-up, and for admins
+about its blocks and the kinds of event.
 """
 
 from contextlib import contextmanager
@@ -19,6 +20,8 @@ from django.views.decorators.http import require_POST
 
 from access.rules import is_admin, may_start_events
 from access.selectors import event_for
+from home.again import once_more, set_up_at, to_use_again
+from home.clearing import throw_away
 from home.last_look import answers_of
 from home.moving import change_and_move
 from people.decorators import admins_only
@@ -28,7 +31,7 @@ from teams.services import set_rules
 
 from . import services
 from .blocks import BLOCKS
-from .forms import BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, TellForm, WhatForm, WhenForm, WhoForm
+from .forms import AgainForm, BlocksForm, CancelForm, KindForm, QuestionForm, SendBackForm, TellForm, WhatForm, WhenForm, WhoForm
 from .models import Event, EventKind, Question
 from .selectors import everyone_to_tell, places
 
@@ -54,12 +57,19 @@ def _told(request, done: str):
 # --- A new event ------------------------------------------------------------------------------------
 
 
+def _made_already(request, key) -> Event | None:
+    """The event that these same answers made before: someone pressed twice, or came back with the Back button of their phone."""
+    earlier, made = request.session.get("event_made", ("", None))
+    return Event.objects.filter(pk=made).first() if key and key == earlier else None
+
+
 def _first_page(request, form):
     """Page 1. Its answers go to page 2 in the address, and nothing is saved yet. The key tells page 2 that these are the
-    same answers again, when someone comes back to it with the Back button of their phone."""
+    same answers again."""
     return render(request, "events/ask.html", {
         "form": form, "heading": "What is it?", "step": 1, "back_url": reverse("manage"), "back_name": "Run events",
         "next_url": reverse("event_new_when"), "key": request.GET.get("key") or get_random_string(8), "button": "Next",
+        "from_before": to_use_again(request.user),
     })
 
 
@@ -77,8 +87,7 @@ def new_when(request):
     """Page 2. With its answers the event is there, as a draft that only its organisers can see."""
     if not may_start_events(request.user):
         raise PermissionDenied
-    key, made = request.session.get("event_made", ("", None))
-    if key and key == request.GET.get("key") and (event := Event.objects.filter(pk=made).first()):
+    if event := _made_already(request, request.GET.get("key")):
         return redirect("event_when", event.slug)
     what = WhatForm(request.GET)
     if not what.is_valid():
@@ -91,6 +100,29 @@ def new_when(request):
     return render(request, "events/ask.html", {
         "form": form, "heading": "When and where?", "title": what.cleaned_data["title"], "step": 2,
         "back_url": f"{reverse('event_new')}?{request.GET.urlencode()}", "back_name": "What is it?", "button": "Next",
+    })
+
+
+@never_cache
+@login_required
+def again(request, slug):
+    """One more event like this one. It asks for what is new, and the draft it makes has everything else that was set up here."""
+    old = event_for(request.user, slug, "edit_event")
+    if not may_start_events(request.user):
+        raise PermissionDenied
+    key = request.POST.get("key") or get_random_string(8)
+    if event := _made_already(request, key):
+        return redirect("event_check", event.slug)
+    form = AgainForm(request.POST or None, like=old)
+    if request.method == "POST" and form.is_valid():
+        event = once_more(old, request.user, **form.cleaned_data)
+        request.session["event_made"] = (key, event.pk)
+        came = capfirst(get_text_list(set_up_at(event), "and"))
+        messages.success(request, f"Your draft is ready. {came} came along." if came else "Your draft is ready.")
+        return redirect("event_check", event.slug)
+    return render(request, "events/again.html", {
+        "form": form, "heading": "One more like this", "title": f"Like {old.title}", "old": old, "comes_along": set_up_at(old), "key": key,
+        "back_url": reverse("event_home", args=[slug]), "back_name": old.title, "button": "Make the draft",
     })
 
 
@@ -214,7 +246,7 @@ def cancel(request, slug):
 def delete(request, slug):
     event = event_for(request.user, slug, "edit_event")
     try:
-        services.delete_draft(event)
+        throw_away(event)
     except services.NotAllowed as why:
         messages.error(request, str(why))
         return redirect("event_home", slug)

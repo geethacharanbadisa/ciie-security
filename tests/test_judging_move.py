@@ -31,6 +31,15 @@ def marks(old):
     return SimpleNamespace(score=score, kinds_of_rows=kinds_of_rows)
 
 
+def rounds_of_hackathons(old):
+    """One whose three rounds say nothing about their questions or how much they count, and one where both were chosen."""
+    rounds = old.table("hackathon.Round")
+    three, chosen = old.event("three", "hackathon"), old.event("chosen", "hackathon")
+    for position in (1, 2, 3):
+        rounds.create(event=three, name=f"Round {position}", position=position)
+        rounds.create(event=chosen, name=f"Round {position}", position=position, weight="0.5" if position == 3 else "0.25", comment_prompts=["Would you fund it?"])
+
+
 def settings(old):
     for kind in ("hackathon", "ideathon"):
         old.table("hackathon.RubricSettings").create(event=old.event(kind, kind))
@@ -39,7 +48,7 @@ def settings(old):
 @pytest.fixture(scope="module")
 def moved(django_db_setup, django_db_blocker):
     before = {"judging": None, "hackathon": "0026_teams_and_rooms_moved_out"}
-    with moved_together(django_db_blocker, JudgingAmongTheHackathons, before, [marks, settings]) as filled:
+    with moved_together(django_db_blocker, JudgingAmongTheHackathons, before, [marks, rounds_of_hackathons, settings]) as filled:
         yield filled
 
 
@@ -59,3 +68,12 @@ def test_marks_from_before_are_still_there_and_their_history_goes_on(moved, db):
 def test_all_rounds_count_at_the_hackathons_from_before(moved, db):
     """And at the other events, the last round decided who is filled in as the winner."""
     assert dict(RubricSettings.objects.values_list("event__slug", "all_rounds_count")) == {"hackathon": True, "ideathon": False}
+
+
+def test_what_the_rounds_of_a_hackathon_had_without_a_choice_is_written_down(moved, db):
+    """The two questions in words, and how much each of three rounds counts. What somebody chose stays as it is."""
+    kept = lambda slug: list(Round.objects.filter(event__slug=slug).order_by("position").values_list("weight", "comment_prompts"))  # noqa: E731
+    asked = ["One strength to tell the team", "One thing the team must test next"]
+    assert [(str(weight), questions) for weight, questions in kept("three")] == [("0.25", asked), ("0.35", asked), ("0.40", asked)]
+    assert [(str(weight), questions) for weight, questions in kept("chosen")] == [(part, ["Would you fund it?"]) for part in ("0.25", "0.25", "0.50")]
+    assert kept("hack") == [(None, asked)]

@@ -1,16 +1,20 @@
-"""When an event starts again from nothing: everyone who takes part goes, and every team, with all that was noted about them."""
+"""When an event starts again from nothing: everyone who takes part goes, and every team, with all that was noted about them. And
+when a draft goes for good."""
 
 from django.db import transaction
 
 from access.models import EventStarter
 from attendance.models import Presence
+from attendance.services import delete_room
 from attendance.services import forget as forget_attendance
 from certificates.services import forget as forget_certificates
 from checkin.services import forget as forget_scans
 from details.services import forget as forget_details
+from events.services import delete_draft
 from feedback.models import Feedback
 from judging.allocation import take_away
 from judging.models import Assignment, Score
+from judging.services import delete_round
 from people.models import Person
 from people.services import delete_if_unused
 from registrations.services import delete_places
@@ -51,3 +55,14 @@ def remove_everyone(event) -> dict[str, int]:
     for person in Person.objects.filter(pk__in=people, kind=Person.Kind.STUDENT).exclude(pk__in=starters):
         delete_if_unused(person)
     return gone
+
+
+@transaction.atomic
+def throw_away(event) -> None:
+    """A draft goes for good, with the rooms and the rounds that were set up for it. events.services.NotAllowed says why it stays."""
+    if not event.registrations.exists() and not event.teams.exists():
+        for round_ in event.rounds.all():
+            delete_round(round_)
+        for room in event.rooms.all():
+            delete_room(room)
+    delete_draft(event)

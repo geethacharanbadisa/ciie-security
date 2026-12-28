@@ -161,6 +161,11 @@ def room_order(room) -> tuple:
     return (not room.floor, room.block, int(room.floor) if room.floor.isdigit() else inf, room.floor, room.name)
 
 
+def walking_order(team) -> tuple:
+    """Sort key for the teams that somebody goes to: room by room, so that nobody walks back and forth, and in each room by number."""
+    return (team.room is None, room_order(team.room) if team.room else (), team_number_order(team))
+
+
 class TeamQuerySet(models.QuerySet):
     def with_an_idea(self):
         return self.exclude(project_title="", link="")

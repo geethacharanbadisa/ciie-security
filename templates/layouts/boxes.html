@@ -15,6 +15,7 @@ given. The blocks are for what only one page has.{% endcomment %}
       {% block lead %}{% if lead %}<p>{{ lead }}</p>{% endif %}{% endblock %}
     </div>
   </header>
+  {% block first %}{% endblock %}
   <form class="form-card" {% block send %}method="post"{% endblock %} novalidate data-validate data-short-form>
     {% block hidden %}{% csrf_token %}{% endblock %}
     {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}

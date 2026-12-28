@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from events.models import Event
+from ops.moments import to_five_minutes
 
 from .allocation import take_away
 from .models import STAR_SCALE, Assignment, Criterion, MarkChange, Round, RoundOutcome, Score
@@ -34,6 +35,25 @@ def set_up_rounds(event, rounds=(), lines=(), *, same_as=None) -> list[Round]:
         set_total(round_)
     event.rounds.filter(pk=event.rounds.first().pk).update(opens_at=event.starts_at)
     return list(event.rounds.all())
+
+
+@transaction.atomic
+def set_up_like(event, old, how_far) -> None:
+    """A new event has the rounds of another one, with their mark sheets. Each is open at the same time of the event as it was there,
+    to the nearest five minutes. One that was only open before the event or after it, to try it out, has no time yet; but the first
+    round opens with the event at the latest. When the teams see their marks is for somebody to choose again."""
+    if not old.has("judges"):
+        return
+    copy_rubric(old, event)
+    earlier = {round_.position: round_ for round_ in old.rounds.all()}
+    for n, round_ in enumerate(event.rounds.all()):
+        was, opens = earlier[round_.position], None
+        if was.opens_at and old.starts_at <= was.opens_at < old.ends_at:
+            far = how_far(was.opens_at)
+            opens, closes = to_five_minutes(was.opens_at + far), was.closes_at and to_five_minutes(was.closes_at + far)
+            round_.closes_at = closes if closes and closes > opens else None
+        round_.opens_at = opens or (event.starts_at if n == 0 else None)
+        round_.save(update_fields=["opens_at", "closes_at"])
 
 
 @transaction.atomic

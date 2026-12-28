@@ -1,7 +1,7 @@
-"""Judging at an ideathon or a pitching day: the rounds, each with a mark sheet, and which judge marks which team. (A hackathon
-has pages of its own for this, see test_rubric.py, test_bulk.py and test_faculty_flow.py. The rules for who may mark whom are in
-test_allocation.py.)"""
+"""The pages of judging: the rounds, each with a mark sheet, which judge marks which team, and the marks. (The rules for who may mark
+whom are in test_allocation.py, and what a hackathon needs besides is in test_rubric.py and test_faculty_flow.py.)"""
 
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -19,7 +19,8 @@ from judging.models import Assignment, Round, RubricSettings
 from judging.selectors import groups_in
 from judging.services import hide_marks, save_ratings, set_up_rounds, show_marks
 from registrations.services import register
-from teams.models import TeamMember
+from teams.models import Room, TeamMember
+from teams.services import move_to_room
 from tests.marking import give, give_marks, make_round, make_teams, score_of
 from tests.reading import main_words, words
 from times.models import TeamTime
@@ -693,6 +694,23 @@ def test_a_judge_marks_their_teams(client, ideathon, judge_at):
     assert score_of(round_, rocket)["total"] == Decimal(24)
 
 
+def test_the_teams_of_a_judge_stand_room_by_room(client, make_event, judge_at):
+    """And where all of them sit in one room, the page says so once."""
+    event = make_event(kind="hackathon")
+    judge, round_, teams = judge_at(event), make_round(event), make_teams(event, "Rocket", "Comet", "Nova")
+    first, second = (Room.objects.create(event=event, name=name) for name in ("L301", "L302"))
+    move_to_room(teams[:1], first)
+    move_to_room(teams[1:], second)
+    give(judge, round_, *teams)
+    client.force_login(judge.person)
+    page = lambda: main_words(client.get(reverse("judge_teams", args=[event.slug])))  # noqa: E731
+    said = page().partition("All your teams")[2]
+    assert [name for name in re.findall("L301|L302|Rocket|Comet|Nova", said)] == ["L301", "Rocket", "L302", "Comet", "Nova"]
+    assert "Your teams are in" not in page()
+    move_to_room(teams, second)
+    assert "Your teams are in L302" in page() and page().count("L302") == 1 and "L301" not in page()
+
+
 def test_a_team_sees_its_marks_when_they_are_shown(client, ideathon, judge_at, make_person):
     student, (team,), round_ = make_person(full_name="Asha Rao"), make_teams(ideathon, "Rocket"), make_round(ideathon)
     TeamMember.objects.create(team=team, registration=register(event=ideathon, person=student)[0], is_leader=True)
@@ -763,6 +781,16 @@ def test_the_marks_have_the_best_team_first(client, two_rounds, boss):
     assert "Marks Prof. Asha Prof. Ravi Idea / 10 8 10 Together 8 10" in said  # what each judge gave
     assert "Choose who goes on to Final" in said and not {"rubric", "criterion", "faculty"} & set(said.lower().split())
     assert order(client, two_rounds, round=two_rounds.rounds.last().pk) == [(0, name, None) for name in ("Comet", "Lotus", "Nova", "Rocket")]
+
+
+def test_the_marks_show_what_else_a_mark_sheet_asked(client, two_rounds, boss):
+    """Only where a judge filled it in, and next to what each of them gave."""
+    assert not {"Red flags", "Recommended", "Let them go on anyway"} & set(re.findall(r'<th scope="row">([^<]+)</th>', page_of(client, "marks", two_rounds)))
+    Assignment.objects.filter(team__name="Lotus", faculty__person__full_name="Prof. Ravi").update(
+        red_flags=["No tests", "Copied"], recommendation="Go on", advance_anyway=True, self_score=Decimal("7.50"))
+    said = words(page_of(client, "marks", two_rounds))
+    assert "Red flags – No tests, Copied The team's own score – 7.5 Recommended – Go on Let them go on anyway – Yes" in said
+    assert said.count("Red flags") == 1
 
 
 def test_marks_that_are_not_handed_in_dont_count(client, two_rounds, boss):

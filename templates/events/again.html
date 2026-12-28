@@ -1,0 +1,13 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}One more event like this one (old). comes_along: what is set up there, in words; key: tells the page that these are the same answers again.{% endcomment %}
+{% block lead %}<p>Only the day is new. You can still change all of it.</p>{% endblock %}
+{% block hidden %}{{ block.super }}<input type="hidden" name="key" value="{{ key }}">{% endblock %}
+{% block boxes %}
+{{ block.super }}
+<h2 class="heading-6 mb-2">What comes along</h2>
+<ul class="answers checks" data-testid="comes-along">
+  <li><span class="answer-mark">{% include "ui/icon.html" with name="check-circle" %}</span><div><p>The page of the event, and who can come</p></div></li>
+  {% for one in comes_along %}<li><span class="answer-mark">{% include "ui/icon.html" with name="check-circle" %}</span><div><p>{{ one|capfirst }}</p></div></li>{% endfor %}
+</ul>
+<p class="form-text mb-4">Nobody who took part or helped comes along, and no teams, marks or problems.</p>
+{% endblock %}

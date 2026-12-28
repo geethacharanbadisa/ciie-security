@@ -28,11 +28,11 @@ def change_and_move(event, *, by=None, email=False, note="", **values) -> tuple[
     old = Event.objects.select_for_update().get(pk=event.pk)  # as it is now: Save, pressed twice, changes it only once
     event, moved = services.change(old, **values), []
     if event.starts_at != old.starts_at:
-        moved = [name for name, move in MOVES if move(event, _by(old, event))]
+        moved = [name for name, move in MOVES if move(event, how_far(old, event))]
     return event, moved, notify.changed(old, event, by, note, moved) if email else 0
 
 
-def _by(old, event):
+def how_far(old, event):
     """A function that says how far something moves, by the moment when it begins. The event as a whole can be at another time: then
     all of it moves as far. Or it only begins earlier or later, on the same day or on another one: then the rest keeps its time
     of the day, except for what begins together with the event."""

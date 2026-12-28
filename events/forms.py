@@ -69,6 +69,19 @@ class WhenForm(forms.ModelForm):
         return self.cleaned_data
 
 
+class AgainForm(WhenForm):
+    """What is new about an event that is set up like another one (like). It ends by itself after as many hours as that one."""
+
+    class Meta(WhenForm.Meta):
+        fields = ["title", "starts_at", "ends_at", "venue"]
+        labels = WhenForm.Meta.labels | {"title": "Name of the event"}
+
+    def __init__(self, *args, like, **kwargs):
+        super().__init__(*args, instance=Event(kind=like.kind, title=like.title, venue=like.venue), **kwargs)
+        hours = (like.ends_at - like.starts_at).total_seconds() / 3600
+        self.fields["ends_at"].widget.attrs.update({"data-hours-after": "id_starts_at", "data-hours": f"{hours:g}"})
+
+
 class WhoForm(forms.ModelForm):
     """Who can come? An event that can have only one way in has no boxes here."""
 

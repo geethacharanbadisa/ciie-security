@@ -1,8 +1,26 @@
 {% extends "layouts/boxes.html" %}
 {% comment %}One question about an event, on a page of its own. step: which of the four pages of a new event this is, or 0 when it is only
-changed. next_url: where the answers go in the address (page 1); the other pages send them to themselves.{% endcomment %}
+changed. next_url: where the answers go in the address (page 1); the other pages send them to themselves. from_before: events that a
+new one can be like (page 1).{% endcomment %}
 {% block above %}{% if step %}{% include "ui/steps.html" with now=step of=4 %}{% endif %}{% endblock %}
 {% block eyebrow %}{{ title|default:"A new event" }}{% endblock %}
+{% block first %}
+{% if from_before %}
+<section class="mb-5" aria-labelledby="from-before" data-testid="from-before">
+  <h2 class="heading-6 mb-1" id="from-before">Like one from before?</h2>
+  <p class="text-secondary">Tap it, and everything you set up for it comes along. Only the day is new.</p>
+  <ul class="names">
+    {% for event in from_before %}
+    <li><a class="turn is-plain" href="{% url 'event_again' event.slug %}">
+      <span class="tick-name">{{ event.title }}<small>{{ event.kind.name }}, {{ event.starts_at|date:"j F Y" }}</small></span>
+      {% include "ui/icon.html" with name="arrow-right" %}
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+<h2 class="heading-6 mb-2">Or a new one</h2>
+{% endif %}
+{% endblock %}
 {% block send %}{% if next_url %}method="get" action="{{ next_url }}"{% else %}method="post"{% endif %}{% endblock %}
 {% block hidden %}{% if next_url %}<input type="hidden" name="key" value="{{ key }}">{% else %}{% csrf_token %}{% endif %}{% endblock %}
 {% block boxes %}

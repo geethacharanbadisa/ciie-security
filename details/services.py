@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
+from ops.copies import copy_to
+
 from .fields import clean_value
 from .models import FieldDefinition, PersonDetails
 
@@ -25,6 +27,11 @@ def add_field(event, applies_to, label) -> FieldDefinition:
     last = there.order_by("-position").first()
     return there.filter(label__iexact=label).first() or FieldDefinition.objects.create(
         event=event, applies_to=applies_to, key=key_for(event, applies_to, label), label=label, position=last.position + 1 if last else 20)
+
+
+def set_up_like(event, old, how_far) -> None:
+    """A new event asks about people what another one does, under the same names in the Excel files."""
+    copy_to(event, old.detail_fields.all())
 
 
 def save_field(field) -> None:

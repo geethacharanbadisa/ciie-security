@@ -11,7 +11,7 @@ from access.models import EventJob
 from access.selectors import events_where
 from events.models import Event
 from people.models import Person
-from teams.models import Team, team_number_order
+from teams.models import Team, team_number_order, walking_order
 from teams.selectors import floor_name
 
 from . import rubric
@@ -42,8 +42,8 @@ class JudgedRound:
 
 
 def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
-    """The rounds in which this judge has teams that are still in the running, and those teams by number and name. also: what
-    else to fetch with each team."""
+    """The rounds in which this judge has teams that are still in the running, and those teams room by room. also: what else to
+    fetch with each team."""
     mine = defaultdict(list)
     for assignment in job.assignments.select_related("team__room", "team__mentor").prefetch_related(*also):
         mine[assignment.round_id].append(assignment)
@@ -52,7 +52,7 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
         ids = rubric.eligible_team_ids(round_)
         teams = [a for a in mine[round_.pk] if ids is None or a.team_id in ids]
         if teams:
-            out.append(JudgedRound(round_, sorted(teams, key=lambda a: team_number_order(a.team))))
+            out.append(JudgedRound(round_, sorted(teams, key=lambda a: walking_order(a.team))))
     return out
 
 

@@ -15,6 +15,7 @@ from django.utils.text import slugify
 from access.models import EventJob
 from access.rules import is_admin
 from access.services import give_job
+from ops.copies import copy_to
 
 from . import notify
 from .blocks import FIRST_KINDS, in_order, missing_from
@@ -82,6 +83,19 @@ def change(event, *, kind=None, **values) -> Event:
         setattr(event, name, value)
     event.save()
     return event
+
+
+def set_up_like(event, old, how_far) -> None:
+    """A new draft has what another event has, asks the same questions, and people get a place in the same way: sign-up opens and
+    closes as long before the event as it did there, unless it would be closed by now."""
+    event.kl_only, event.blocks, event.entry = old.kl_only, list(old.blocks), old.entry
+    for name in ("registration_opens_at", "registration_closes_at"):
+        at = getattr(old, name)
+        setattr(event, name, at + how_far(at) if at else None)
+    if event.registration_closes_at and event.registration_closes_at <= timezone.now():
+        event.registration_closes_at = None
+    event.save()
+    copy_to(event, old.questions.filter(is_hidden=False))
 
 
 def move_signup(event, by) -> bool:
@@ -226,7 +240,7 @@ def delete_draft(event) -> None:
         with transaction.atomic():
             event.delete()
     except ProtectedError:
-        raise NotAllowed("There are people, teams or rooms in this event already, so it can't be deleted.") from None
+        raise NotAllowed("There are people or teams in this event already, so it can't be deleted.") from None
 
 
 # --- Questions at sign-up ----------------------------------------------------------------------------

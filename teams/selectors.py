@@ -16,7 +16,7 @@ from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order
+from .models import Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order, walking_order
 
 
 # --- The rules of an event ----------------------------------------------------------------------
@@ -116,9 +116,9 @@ def mentored_teams(event) -> dict[int, list[Team]]:
 
 
 def teams_to_mentor(job, *also) -> list[Team]:
-    """The teams of this mentor. also: what else to fetch with each team."""
+    """The teams of this mentor, room by room. also: what else to fetch with each team."""
     teams = job.event.teams.filter(mentor=job.person_id).select_related("room", "problem").prefetch_related(*also)
-    return sorted(teams, key=team_number_order)
+    return sorted(teams, key=walking_order)
 
 
 # --- What teams work on -------------------------------------------------------------------------

@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
+from ops.copies import copy_to
 from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
@@ -39,6 +40,16 @@ def set_rules(event, **values) -> TeamRules:
     rules.save()
     event.team_rules = rules
     return rules
+
+
+def set_up_like(event, old, how_far) -> None:
+    """A new event has the rooms of another one, and teams of the same size with as much time for their ideas. Whoever looked after
+    a room there doesn't come along. People can make their own teams until somebody locks them, as at every new event."""
+    copy_to(event, old.rooms.all())
+    if old.has("teams"):
+        rules = rules_of(old)
+        moments = {name: at + how_far(at) for name in ("problems_from", "ideas_until") if (at := getattr(rules, name))}
+        set_rules(event, smallest=rules.smallest, largest=rules.largest, **moments)
 
 
 def move_moments(event, by) -> bool:

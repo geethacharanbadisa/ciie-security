@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from judging.selectors import who_changes_floors
+from ops.copies import copy_to
 from ops.words import counted
 from registrations.models import Registration
 from registrations.notify import tell_all_added
@@ -159,3 +160,8 @@ def skipped_rows(upload) -> bytes:
     book.add("Skipped rows", ["Sheet row", "Why it was skipped", *table.headings],
              [[number, " ".join(reasons), *cells.get(number, [])] for number, reasons in skipped], text_columns=table.headings)
     return book.content()
+
+
+def set_up_like(event, old, how_far) -> None:
+    """A new event knows the columns of the sheets that another one had, so a sheet with the same columns needs no choosing."""
+    copy_to(event, ImportMapping.objects.filter(event=old))

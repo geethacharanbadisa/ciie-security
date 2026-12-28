@@ -36,7 +36,7 @@ ORGANISER_PARTS = {
     "approve_requests": Part("Approve faculty requests", "Approve or reject faculty requests that chose this event.", False, "judges"),
     "add_judges": Part("Add and edit faculty", "Add people to this event's faculty list and edit their details.", False, "judges"),
     "take_attendance": Part("Take attendance", "Mark who came. With rooms: teams and faculty, present or absent in each round.", True, "names"),
-    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True, "rooms"),
+    "see_floors": Part("See floor lists", "Open the page Room by room, and print it or download it.", True, "rooms"),
     "email_people": Part("Write emails", "Write to the people of the event, remind them, and see which emails went out.", False,
                          also="Email participants"),
     "manage_fields": Part("Manage fields and imports", "Define the student and faculty detail fields, and match Excel columns on import.", False, "teams"),
@@ -47,7 +47,7 @@ VOLUNTEER_PARTS = {
                             also="Team attendance"),
     "judge_attendance": Part("Faculty attendance", "Mark faculty present or absent in each round.", True, "rooms"),
     "see_progress": Part("See marking progress", "See which teams each faculty member has submitted marks for (never the marks).", True, "rooms"),
-    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True, "rooms"),
+    "see_floors": Part("See floor lists", "Open the page Room by room, and print it or download it.", True, "rooms"),
 }
 
 PARTS = {"organiser": ORGANISER_PARTS, "volunteer": VOLUNTEER_PARTS}

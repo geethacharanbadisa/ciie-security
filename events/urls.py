@@ -14,6 +14,7 @@ urlpatterns = [
     # Making an event, and changing it
     path("events/new/", setup_views.new, name="event_new"),
     path("events/new/when/", setup_views.new_when, name="event_new_when"),
+    path("manage/<slug:slug>/again/", setup_views.again, name="event_again"),
     path("manage/<slug:slug>/what/", setup_views.what, name="event_what"),
     path("manage/<slug:slug>/when/", setup_views.when, name="event_when"),
     path("manage/<slug:slug>/who/", setup_views.who, name="event_who"),
