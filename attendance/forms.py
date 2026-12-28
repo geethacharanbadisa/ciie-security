@@ -7,7 +7,8 @@ from django.core.validators import validate_email
 from events.fields import MomentInput
 from teams.models import Room
 
-from .models import Presence
+from .models import ChangeRequest, Presence
+from .selectors import usual_name
 
 How = Presence.How
 MOST_TAKERS = 100  # accounts made at a time
@@ -55,34 +56,56 @@ class ListForm(forms.Form):
                                     help_text="The page opens this list by itself around then. Leave it empty if you don't know yet.")
 
 
+def _name_and_id(person) -> str:
+    return f"{person.full_name} ({person.student_id})" if person.full_name and person.student_id else person.display_name
+
+
 def _rooms(**kwargs) -> forms.ModelMultipleChoiceField:
     return forms.ModelMultipleChoiceField(queryset=Room.objects.none(), widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}), **kwargs)
 
 
 class LinksForm(forms.Form):
-    """Links for the classrooms of an event."""
+    """Attendance in the classrooms of an event: what this time is called, how long it can be taken, and where."""
 
-    name = forms.CharField(label="Session name", max_length=100, initial="Attendance", help_text="For example Morning check or Round 2 start.",
-                           widget=forms.TextInput(attrs={"class": "form-control"}))
-    rooms = _rooms(label="Classrooms", help_text="One link is made for each classroom you tick.")
-    opens_at = forms.DateTimeField(label="Opens", required=False, help_text="Empty: now.", widget=MomentInput(attrs={"class": "form-control"}))
-    minutes = forms.IntegerField(label="Link valid for (minutes)", min_value=1, max_value=24 * 60, initial=60,
-                                 widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:8rem"}))
+    name = forms.CharField(label="What is it for?", max_length=100, help_text="The class teachers read this name in their Excel file.",
+                           error_messages={"required": "Give it a name, such as Morning."})
+    minutes = forms.IntegerField(label="For how many minutes?", min_value=1, max_value=24 * 60, initial=60, help_text="After that it is final.")
+    opens_at = forms.DateTimeField(label="From when", required=False, widget=MomentInput(), help_text="Empty: from now on.")
+    rooms = _rooms(label="In these rooms", error_messages={"required": "Tick at least one room."})
 
-    def __init__(self, *args, event, **kwargs):
+    def __init__(self, *args, event, with_teams, **kwargs):
+        """with_teams: the rooms with teams, which are ticked at the start."""
         super().__init__(*args, **kwargs)
+        self.fields["name"].initial = usual_name(event)
         self.fields["rooms"].queryset = event.rooms.all()
+        self.fields["rooms"].initial = [room.pk for room in with_teams]
+
+    @property
+    def is_unusual(self) -> bool:
+        """Whether something is wrong in the boxes that stay closed otherwise."""
+        return bool(self.errors.keys() & {"opens_at", "rooms"})
+
+
+class AskForm(forms.Form):
+    """Whoever took attendance in a classroom asks an admin to put something right."""
+
+    registration = forms.ChoiceField(label="Who is it about?")
+    kind = forms.ChoiceField(label="What happened?", choices=ChangeRequest.Kind.choices)
+    want_here = forms.ChoiceField(label="What is right?", choices=[("1", "They were here"), ("0", "They were not here")], initial="1", widget=forms.RadioSelect)
+    note = forms.CharField(label="A few words", max_length=500, required=False, help_text="For example: came at 10:20.")
+
+    def __init__(self, *args, people, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["registration"].choices = [("", "Pick a name"), *((place.pk, _name_and_id(place.person)) for place in people)]
 
 
 class TakersForm(forms.Form):
     """New accounts for the people who take attendance."""
 
-    names = forms.CharField(label="Names (one per line)", widget=forms.Textarea(attrs={"rows": 4, "class": "form-control"}),
-                            error_messages={"required": "Type at least one name."},
-                            help_text="One account is made for each name, with a login ID and a password made by the portal.")
-    rooms = _rooms(label="Classrooms they take attendance in", required=False, help_text="They see and mark only these classrooms.")
-    days = forms.IntegerField(label="Password valid for (days)", min_value=1, max_value=60, initial=7,
-                              widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:8rem"}))
+    names = forms.CharField(label="Their names, one on each line", widget=forms.Textarea(attrs={"rows": 4}),
+                            error_messages={"required": "Type at least one name."})
+    rooms = _rooms(label="Their rooms", required=False, help_text="They see only these rooms. You can change them later on the event's People page.")
+    days = forms.IntegerField(label="How many days does the password work?", min_value=1, max_value=60, initial=7)
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)

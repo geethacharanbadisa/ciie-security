@@ -1,47 +1,48 @@
 {% extends "base.html" %}
-{% comment %}Accounts for whoever takes attendance room by room. form: TakersForm. made: [(person, password)], shown only this once. takers: the ones that
-are there, each a volunteer's job.{% endcomment %}
-{% block title %}Attendance-taker accounts · {{ event.title }}{% endblock %}
+{% comment %}Logins for volunteers who have neither a KL ID nor an email. form: TakersForm. made: [(person, password)], shown only this once. takers: the
+ones that are there, each a volunteer's job.{% endcomment %}
+{% block title %}Volunteers without an email · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
+<div class="page-narrow">
 <a class="back-link" href="{% url 'classroom_lists' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Attendance</a>
-<header class="tool-head">
-  <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">Attendance-taker accounts</h1>
-    <p>Make accounts for the people who take attendance. The portal makes a login ID and a password for each; they sign in with them and choose their own password straight away. They see and mark only the classrooms you give them.</p></div>
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Volunteers without an email</h1>
+    <p>For somebody who takes attendance and has neither a KL ID nor an email. The website makes a login and a password, and you hand them over. Everyone else you add on <a href="{% url 'event_people' event.slug %}">the event's People page</a>.</p>
+  </div>
 </header>
 {% if made %}
-<section class="panel mb-4" data-testid="new-logins">
-  <h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}Copy or print these now: the passwords are shown only once</h2>
-  <div class="table-responsive"><table class="table table-sm mb-2">
-    <thead><tr><th>Name</th><th>Login ID</th><th>Password</th></tr></thead>
+<section class="form-card mb-4" data-testid="new-logins">
+  <h2 class="heading-5">Write these down or print them now</h2>
+  <p>The passwords show only this once.</p>
+  <div class="table-responsive"><table class="table table-sm mb-3">
+    <thead><tr><th>Name</th><th>Login</th><th>Password</th></tr></thead>
     <tbody>{% for person, password in made %}<tr><td>{{ person.display_name }}</td><td><code>{{ person.login_id }}</code></td><td><code>{{ password }}</code></td></tr>{% endfor %}</tbody>
   </table></div>
-  <p class="caption-2 mb-2">Sign in at {{ signin_url }} with the login ID and password.</p>
-  <button class="btn btn-quiet btn-sm" type="button" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>
+  <p>They sign in at {{ signin_url }} and pick a password of their own.</p>
+  <button class="btn btn-quiet d-print-none" type="button" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>
 </section>
 {% endif %}
-<section class="panel mb-4">
-  <h2 class="panel-title">{% include "ui/icon.html" with name="plus" %}New accounts</h2>
-  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="make">
-    <div class="mb-3"><label class="form-label" for="{{ form.names.id_for_label }}">{{ form.names.label }}</label>{{ form.names }}<div class="form-text">{{ form.names.help_text }}</div>{% for e in form.names.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-    <fieldset class="mb-3"><legend class="form-label">{{ form.rooms.label }}</legend>
-      <div class="d-flex flex-wrap gap-3">{% for cb in form.rooms %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% empty %}<span class="text-secondary">No classrooms yet.</span>{% endfor %}</div>
-      <div class="form-text">{{ form.rooms.help_text }} You can change them later under Who does what.</div></fieldset>
-    <div class="mb-3"><label class="form-label" for="{{ form.days.id_for_label }}">{{ form.days.label }}</label>{{ form.days }}</div>
-    <button class="btn btn-primary" type="submit">Make the accounts</button>
+{% if takers %}
+<section class="mb-4 d-print-none" aria-labelledby="there"><h2 class="heading-5 mb-3" id="there">Who has one</h2>
+  <ul class="reg-list">
+    {% for job in takers %}
+    <li class="reg-row">
+      <div class="person"><span class="r-title">{{ job.person.display_name }}</span> <span class="caption-2 text-secondary d-block">{{ job.person.login_id }} · {% for room in job.rooms.all %}{{ room.name }}{% if not forloop.last %}, {% endif %}{% empty %}any room whose page they are sent{% endfor %}</span></div>
+      <form class="person-actions" method="post" onsubmit="return confirm('Make a new password for {{ job.person.display_name|escapejs }}? The old one stops working.');">{% csrf_token %}<input type="hidden" name="action" value="reset"><input type="hidden" name="volunteer" value="{{ job.pk }}"><button class="btn btn-quiet btn-sm" type="submit">New password</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<details class="form-card share-out mb-5 d-print-none"{% if form.is_bound and form.errors or not takers and not made %} open{% endif %}>
+  <summary><h2 class="heading-5">Make {% if takers %}more {% endif %}logins</h2></summary>
+  <form method="post" novalidate data-validate>{% csrf_token %}<input type="hidden" name="action" value="make">
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Make the logins</button>
   </form>
-</section>
-<section class="panel">
-  <h2 class="panel-title">Attendance-takers here</h2>
-  {% if takers %}
-  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Name</th><th>Login ID or email</th><th>Classrooms</th><th></th></tr></thead>
-    <tbody>{% for t in takers %}<tr>
-      <td>{{ t.person.display_name }}{% if not t.is_active %} (off){% endif %}</td><td>{{ t.person.login_id|default:t.person.email|default:"—" }}</td>
-      <td>{% for r in t.rooms.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-secondary">none</span>{% endfor %}</td>
-      <td class="text-end"><form method="post" onsubmit="return confirm('Make a new password for {{ t.person.display_name|escapejs }}? Their old one stops working.');">{% csrf_token %}<input type="hidden" name="action" value="reset"><input type="hidden" name="volunteer" value="{{ t.pk }}"><button class="btn btn-quiet btn-sm" type="submit">New password</button></form></td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="text-secondary mb-0">None yet.</p>{% endif %}
-</section>
+</details>
+</div>
 {% endblock %}

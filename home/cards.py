@@ -9,7 +9,7 @@ from django.utils import timezone
 from access.models import EventJob
 from access.rules import is_admin
 from access.selectors import events_where
-from attendance.selectors import as_it_stands, open_links, where_to_tick
+from attendance.selectors import as_it_stands, classrooms, open_links, where_to_tick
 from events.models import Event
 from helpdesk.selectors import open_calls_for
 from judging.selectors import round_to_mark, rounds_to_judge
@@ -103,12 +103,14 @@ def _look_after_rooms(job) -> list[Card]:
     links = open_links(job.person, event)
     if len(links) > CLASSROOMS_SHOWN:
         return [Card("Take attendance", event, "clipboard", today, "Choose a classroom", "Open now", note=f"{len(links)} classrooms", now=True), card]
-    return [*(_take_attendance(event, on) for on in links), card]
+    return [*(_take_attendance(event, row) for row in (classrooms(event, links) if links else [])), card]
 
 
-def _take_attendance(event, on) -> Card:
+def _take_attendance(event, row) -> Card:
+    """One of their rooms. Once somebody has saved it, the card says how many are here."""
+    on = row.list
     return Card("Take attendance", event, "clipboard", on.get_absolute_url(), "Take attendance", f"Open until {moment(on.closes_at)}",
-                note=f"{on.room.name} · {on.name}", now=True)
+                note=f"{on.room.name} · {on.name}", now=True, done=row.here, total=row.total if row.is_taken else 0, counted="are here")
 
 
 def _tick_names(job) -> list[Card]:

@@ -19,10 +19,12 @@ urlpatterns = [
     path("manage/<slug:slug>/who-came/<int:pk>/remove/", views.list_remove, name="name_list_remove"),
     # Room by room
     path("manage/<slug:slug>/hackathon/attendance/", room_views.classroom_lists, name="classroom_lists"),
+    path("manage/<slug:slug>/hackathon/attendance/end/", room_views.end_lists, name="classroom_lists_end"),
     path("manage/<slug:slug>/hackathon/attendance/<int:pk>/", room_views.classroom_list, name="classroom_list"),
     path("manage/<slug:slug>/hackathon/attendance/requests/<int:pk>/", room_views.request_decide, name="classroom_request"),
     path("manage/<slug:slug>/hackathon/attendance/takers/", room_views.takers, name="attendance_takers"),
     path("attendance/<str:token>/", room_views.take, name="attendance_take"),
+    path("attendance/<str:token>/ask/", room_views.ask, name="attendance_ask"),
     # The pages that these took the place of.
     path("door/<slug:slug>/list/", RedirectView.as_view(pattern_name="who_came_print")),
     path("door/<slug:slug>/walk-in/", RedirectView.as_view(pattern_name="who_came")),

@@ -1,0 +1,22 @@
+{% comment %}What volunteers want to have changed on a classroom's list, for admins. asked: the requests that wait for an answer.{% endcomment %}
+{% if asked %}
+<section class="mb-5" aria-labelledby="asked" data-testid="pending-requests">
+  <h2 class="heading-5 mb-3" id="asked">{{ asked|length }} request{{ asked|length|pluralize }} to change something</h2>
+  <ul class="reg-list">
+    {% for one in asked %}{% with place=one.registration %}
+    <li class="reg-row">
+      <div class="person">
+        <span class="r-title">{{ place.person.display_name }}</span> <span class="tag">{{ one.list.room.name }}</span>
+        <p class="mb-0 mt-1">{{ one.get_kind_display }}{% if one.kind != "details" %}, so they should be <strong>{{ one.want_here|yesno:"here,not here" }}</strong>{% endif %}.{% if one.note %} “{{ one.note }}”{% endif %}</p>
+        <span class="caption-2 text-secondary">{{ one.list.name }} · asked by {{ one.requested_by.display_name }}, {{ one.requested_at|date:"D j M, g:i A" }}{% if one.kind == "details" %} · <a href="{% url 'participant' event.slug place.pk %}">Change the details</a>{% endif %}</span>
+      </div>
+      <form class="person-actions" method="post" action="{% url 'classroom_request' event.slug one.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+        <input class="form-control form-control-sm" name="note" maxlength="500" placeholder="A word to them (optional)" aria-label="A word to {{ one.requested_by.display_name }}">
+        <button class="btn btn-primary btn-sm" name="decision" value="approve" type="submit">{% if one.kind == "details" %}It is done{% else %}Yes, change it{% endif %}</button>
+        <button class="btn btn-quiet btn-sm" name="decision" value="reject" type="submit">No</button>
+      </form>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+</section>
+{% endif %}

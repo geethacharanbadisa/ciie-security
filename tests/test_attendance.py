@@ -1,6 +1,6 @@
-"""Attendance in classrooms: a link per classroom that expires, ticking who is there, latecomers and corrections by admins,
-requests from attendance-takers, the Excel report, and attendance-taker accounts made by the portal. The lists of a whole event
-are in test_who_came.py. All names and IDs are made up."""
+"""Attendance in classrooms: an admin opens it for some minutes, volunteers tick who is there, admins add whoever came late and
+correct it, volunteers ask them to; the Excel file, and logins for volunteers without an email. The lists of a whole event are in
+test_who_came.py. All names and IDs are made up."""
 
 import re
 from datetime import timedelta
@@ -14,15 +14,17 @@ from django.utils import timezone
 from access.services import change_job, give_job
 from attendance import services
 from attendance.models import AttendanceList, ChangeRequest, Presence
-from attendance.selectors import classrooms, noted_about
+from attendance.selectors import classrooms, noted_about, times_in_rooms, usual_name
 from home.clearing import remove_everyone
 from home.exports import build_export
+from judging.models import Round
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from reports.selectors import numbers_of
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
+from tests.reading import main_words, words
 
 PASSWORD = "Quiet-Harbour-Lamp-71"
 How = Presence.How
@@ -80,27 +82,82 @@ class Page:
 
 
 def ask(client, on, place, kind="late", want="1", note=""):
-    return client.post(on.get_absolute_url(), {"action": "request", "registration": place.pk, "kind": kind, "want_here": want, "note": note})
+    return client.post(reverse("attendance_ask", args=[on.token]), {"registration": place.pk, "kind": kind, "want_here": want, "note": note})
 
 
 def here_on(on) -> set[str]:
     return set(on.presences.filter(is_here=True).values_list("registration__person__full_name", flat=True))
 
 
-def test_admin_makes_a_link_per_classroom(client, hack, admin_user):
-    event = hack["event"]
+def test_an_admin_opens_the_attendance_in_every_room_with_teams(client, hack, admin_user):
+    """One button, and the page says which rooms aren't done yet and who looks after them."""
+    event, regs = hack["event"], hack["regs"]
+    Room.objects.create(event=event, name="L601")  # nobody is in there
     client.force_login(admin_user)
     url = reverse("classroom_lists", args=[event.slug])
-    page = client.get(url).content.decode()
-    assert "Make attendance links" in page and "L502" in page
-    page = client.post(url, {"name": "Morning check", "minutes": "0", "opens_at": ""}).content.decode()
-    assert page.count("field-error") == 2 and not AttendanceList.objects.exists()  # no classroom, and no time to take it in
-    client.post(url, {"name": "Morning check", "rooms": [r.pk for r in hack["rooms"]], "minutes": "45", "opens_at": ""})
-    lists = list(AttendanceList.objects.filter(event=event))
-    assert len(lists) == 2 and len({on.token for on in lists}) == 2
-    assert all(on.is_open() and (on.closes_at - on.opens_at) == timedelta(minutes=45) for on in lists)
-    page = client.get(url).content.decode()
-    assert all(reverse("attendance_take", args=[on.token]) in page for on in lists)
+    page = client.get(url)
+    form = page.context["form"]
+    assert "It opens at once in all 2 rooms with teams." in main_words(page) and "Nobody looks after" not in main_words(page)
+    assert set(form.fields["rooms"].initial) == {room.pk for room in hack["rooms"]} and form.fields["minutes"].initial == 60
+    refused = client.post(url, {"name": "Morning", "minutes": "0", "opens_at": ""})
+    assert set(refused.context["form"].errors) == {"rooms", "minutes"} and not AttendanceList.objects.exists()
+    said_so = said(client.post(url, {"name": "Morning", "rooms": [room.pk for room in hack["rooms"]], "minutes": "45", "opens_at": ""}))
+    assert "Morning is open in 2 rooms until" in said_so
+    lists = {on.room.name: on for on in AttendanceList.objects.filter(event=event)}
+    assert set(lists) == {"L502", "L503"} and len({on.token for on in lists.values()}) == 2
+    assert all(on.is_open() and (on.closes_at - on.opens_at) == timedelta(minutes=45) for on in lists.values())
+    now = main_words(client.get(url))
+    assert "0 of 2 rooms are done 0 of 4 people are here so far. Not done yet L502 Vol 502 L503 Vol 503" in now
+    client.force_login(hack["vols"]["L502"].person)
+    Page(client, lists["L502"]).save(tick=[regs["Asha"], regs["Bala"]])
+    client.force_login(admin_user)
+    assert "1 of 2 rooms are done 2 of 4 people are here so far. Not done yet L503 Vol 503" in main_words(client.get(url))
+    # The event's page says it too, also to organisers, who can't open the attendance themselves.
+    assert "Morning: 1 of 2 rooms are done, and 2 people are here so far." in main_words(client.get(reverse("event_home", args=[event.slug])))
+
+
+def test_a_room_that_nobody_looks_after_shows_before_the_attendance_opens(client, hack, admin_user):
+    hack["vols"]["L503"].rooms.clear()
+    change_job(hack["vols"]["L502"], switches={"take_attendance": False})
+    client.force_login(admin_user)
+    url = reverse("classroom_lists", args=[hack["event"].slug])
+    assert "Nobody looks after L502 and L503 yet. Add volunteers" in main_words(client.get(url))
+    make(hack, admin_user, hack["rooms"][0])
+    assert "Not done yet L502 nobody looks after it" in main_words(client.get(url))
+
+
+def test_nothing_opens_while_no_team_has_a_room(client, hack, admin_user):
+    hack["event"].teams.update(room=None)
+    client.force_login(admin_user)
+    page = client.get(reverse("classroom_lists", args=[hack["event"].slug]))
+    assert "First the rooms" in main_words(page) and "Open it" not in main_words(page)
+
+
+@pytest.mark.parametrize("clock, name", [((9, 15), "Morning"), ((13, 0), "Afternoon"), ((18, 0), "Evening"), ((2, 0), "Night")])
+def test_the_attendance_has_a_name_that_fits_the_time_of_the_day(hack, admin_user, monkeypatch, clock, name):
+    """Not the same one twice on a day, because lists with the same name count as one time. With a round on, it is the round."""
+    now = timezone.localtime().replace(hour=clock[0], minute=clock[1], second=0, microsecond=0) + timedelta(days=1)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    event = hack["event"]
+    assert usual_name(event) == name
+    for expected in (f"{name} 2", f"{name} 3"):
+        services.make_links(event, hack["rooms"], usual_name(event), now, 10, by=admin_user)
+        assert usual_name(event) == expected
+    Round.objects.create(event=event, name="Round 1", position=1, opens_at=now + timedelta(minutes=50), closes_at=now + timedelta(hours=3))
+    assert usual_name(event) == "Round 1"
+
+
+def test_lists_of_one_name_and_day_are_one_time(hack, admin_user):
+    """Whoever opens it for one more room later gets that room into the same time."""
+    event, (l502, l503) = hack["event"], hack["rooms"]
+    noon = timezone.localtime().replace(hour=12, minute=0, second=0, microsecond=0)
+    for room, name, at in ((l503, "Morning", noon), (l502, "Morning", noon + timedelta(minutes=5)), (l502, "Evening", noon + timedelta(hours=6)),
+                           (l502, "Morning", noon + timedelta(days=1))):
+        services.make_links(event, [room], name, at, 30, by=admin_user)
+    times = times_in_rooms(event)
+    assert [(time.name, [row.list.room.name for row in time.rooms]) for time in times] == [
+        ("Morning", ["L502"]), ("Evening", ["L502"]), ("Morning", ["L502", "L503"])]
+    assert (times[2].opens_at, times[2].closes_at) == (noon, noon + timedelta(minutes=35))
 
 
 def test_a_taker_sees_and_marks_only_their_classroom(client, hack, admin_user):
@@ -113,7 +170,7 @@ def test_a_taker_sees_and_marks_only_their_classroom(client, hack, admin_user):
     page = client.get(url).content.decode()
     assert "Asha Example" in page and "Chitra Example" in page and "Dev Example" not in page
     assert client.get(reverse("attendance_take", args=[other.token])).status_code == 403
-    assert "Saved: 2 of 3 present" in said(Page(client, on).save(tick=[regs["Asha"], regs["Chitra"]]))
+    assert "Saved: 2 of 3 are here" in said(Page(client, on).save(tick=[regs["Asha"], regs["Chitra"]]))
     marks = {mark.registration_id: mark for mark in on.presences.all()}
     assert marks[regs["Asha"].pk].is_here and not marks[regs["Bala"].pk].is_here and marks[regs["Chitra"].pk].is_here
     assert all(mark.by == vol and mark.at and mark.how == How.LINK for mark in marks.values())
@@ -123,8 +180,9 @@ def test_a_taker_sees_and_marks_only_their_classroom(client, hack, admin_user):
     assert on.presences.count() == 3 and here_on(on) == {"Bala Example"}
     with pytest.raises(IntegrityError), transaction.atomic():
         Presence.objects.create(list=on, registration=regs["Bala"], is_here=True, how=How.LINK, by=vol)
-    # The volunteer's own pages show the open link for their room only.
-    assert url in client.get(reverse("my_events")).content.decode()
+    # The volunteer's own pages lead to the attendance of their room only, and say how it stands.
+    mine = client.get(reverse("my_events"))
+    assert url in mine.content.decode() and "1 of 3 are here" in main_words(mine)
     floors = client.get(reverse("hackathon_volunteer_today", args=[hack["event"].slug])).content.decode()
     assert url in floors and reverse("attendance_take", args=[other.token]) not in floors
 
@@ -134,7 +192,7 @@ def test_a_student_of_another_classroom_cant_be_slipped_in(client, hack, admin_u
     on, regs = make(hack, admin_user, hack["rooms"][0]), hack["regs"]
     client.force_login(hack["vols"]["L502"].person)
     answer = Page(client, on).save(tick=[regs["Asha"], regs["Dev"]])
-    assert "1 of the students you ticked is not in this classroom any more, so nothing was marked for them." in said(answer)
+    assert "1 of the people you ticked is not in this room any more, so nothing was saved about them." in said(answer)
     assert here_on(on) == {"Asha Example"} and not regs["Dev"].presences.exists()
 
 
@@ -146,7 +204,7 @@ def test_two_takers_in_one_classroom_dont_undo_each_other(client, hack, admin_us
     client.force_login(hack["vols"]["L502"].person)
     Page(client, on).save(tick=[regs["Asha"], regs["Bala"]])
     client.force_login(another.person)
-    assert "Saved: 3 of 3 present" in said(old_page.save(tick=[regs["Chitra"]]))
+    assert "Saved: 3 of 3 are here" in said(old_page.save(tick=[regs["Chitra"]]))
     assert here_on(on) == {"Asha Example", "Bala Example", "Chitra Example"}
     assert on.presences.get(registration=regs["Asha"]).by == hack["vols"]["L502"].person
     # Taking a tick away is a change too, and is kept.
@@ -162,7 +220,7 @@ def test_whoever_comes_into_the_classroom_later_isnt_absent(client, hack, admin_
     page = Page(client, on)
     Team.objects.filter(number="3").update(room=l502)
     answer = page.save(tick=[regs["Asha"]])
-    assert "New in this classroom since you opened the page, and not marked yet: Dev Example." in said(answer)
+    assert "New in this room since you opened the page, and not looked for yet: Dev Example." in said(answer)
     assert not regs["Dev"].presences.exists() and on.presences.count() == 3
     Page(client, on).save(tick=[regs["Dev"]])
     assert regs["Dev"].presences.get().is_here
@@ -190,18 +248,18 @@ def test_a_team_that_moves_on_stays_on_the_lists_it_was_on(client, hack, admin_u
     assert regs["Dev"].presences.get().how == How.LATE
 
 
-def test_the_link_expires_and_the_attendance_is_final(client, hack, admin_user):
+def test_when_the_time_is_up_the_attendance_is_final(client, hack, admin_user):
     l502, regs = hack["rooms"][0], hack["regs"]
     on = make(hack, admin_user, l502)
     client.force_login(hack["vols"]["L502"].person)
     page = Page(client, on)
     expire(on)
     html = client.get(on.get_absolute_url()).content.decode()
-    assert "Final" in html and "<fieldset disabled>" in html
-    assert "expired" in said(page.save(tick=[regs["Asha"]])) and not Presence.objects.exists()
+    assert "so this is final" in html and "<fieldset disabled>" in html and ">Save<" not in html
+    assert "The time is up, so nothing was saved." in said(page.save(tick=[regs["Asha"]])) and not Presence.objects.exists()
     later = make(hack, admin_user, l502, opens=timezone.now() + timedelta(hours=1))
     assert "isn't open yet" in said(Page(client, later).save(tick=[regs["Asha"]]))
-    # Only admins add latecomers once it has expired.
+    # Only admins add whoever came late.
     detail = reverse("classroom_list", args=[hack["event"].slug, on.pk])
     assert client.post(detail, {"action": "present", "registration": regs["Asha"].pk}).status_code == 403
     client.force_login(admin_user)
@@ -212,28 +270,60 @@ def test_the_link_expires_and_the_attendance_is_final(client, hack, admin_user):
     mark.refresh_from_db()
     assert not mark.is_here and mark.how == How.CORRECTION
     response = client.post(detail, {"action": "present", "registration": regs["Dev"].pk})
-    assert "isn't a student in L502" in said(response)
-    # With nobody marked by the link, everyone in the classroom is still on the list.
+    assert "Dev Example is not in L502." in said(response)
+    # While no volunteer has saved it, everyone in the room is still on the list.
     assert [row.total for row in classrooms(hack["event"]) if row.list == on] == [3]
 
 
-def test_an_admin_can_end_a_link_early(client, hack, admin_user):
-    on = make(hack, admin_user, hack["rooms"][0])
+def test_an_admin_can_end_it_early_in_one_room(client, hack, admin_user):
+    on, other = (make(hack, admin_user, room) for room in hack["rooms"])
     client.force_login(admin_user)
-    client.post(reverse("classroom_list", args=[hack["event"].slug, on.pk]), {"action": "end"})
+    page = reverse("classroom_list", args=[hack["event"].slug, on.pk])
+    assert "End it now" in main_words(client.get(page)) and on.get_absolute_url() in client.get(page).content.decode()
+    client.post(page, {"action": "end"})
     on.refresh_from_db()
-    assert on.is_final()
+    other.refresh_from_db()
+    assert on.is_final() and other.is_open() and "End it now" not in main_words(client.get(page))
 
 
-def test_end_a_link_from_the_page_with_all_of_them(client, hack, admin_user):
-    on = make(hack, admin_user, hack["rooms"][0])
+def test_an_admin_ends_it_in_all_rooms_at_once(client, hack, admin_user, organiser):
+    """What was planned for later doesn't open at all, and leaves nothing behind."""
+    event, regs = hack["event"], hack["regs"]
+    now, later = [make(hack, admin_user, room) for room in hack["rooms"]], make(hack, admin_user, hack["rooms"][0], opens=timezone.now() + timedelta(days=1))
+    client.force_login(hack["vols"]["L502"].person)
+    Page(client, now[0]).save(tick=[regs["Asha"]])
+    url, end = reverse("classroom_lists", args=[event.slug]), reverse("classroom_lists_end", args=[event.slug])
+    give_job(event, organiser, "organiser")
+    client.force_login(organiser)
+    assert client.post(end, {"list": [on.pk for on in now]}).status_code == 403
     client.force_login(admin_user)
-    url = reverse("classroom_lists", args=[hack["event"].slug])
-    assert 'data-testid="end-now"' in client.get(url).content.decode()
-    response = client.post(reverse("classroom_list", args=[hack["event"].slug, on.pk]), {"action": "end", "next": url})
-    assert response["Location"] == url
-    on.refresh_from_db()
-    assert on.is_final() and 'data-testid="end-now"' not in client.get(url).content.decode()
+    assert client.get(url).content.decode().count('data-testid="end-now"') == 2
+    assert "It is final now." in said(client.post(end, {"list": [on.pk for on in now]}))
+    assert all(on.is_final() for on in AttendanceList.objects.filter(pk__in=[on.pk for on in now]))
+    page = client.get(url)
+    assert "Earlier Morning check" in main_words(page) and "1 room not done 1 of 4 L502 1 of 3 L503 not done" in main_words(page)
+    assert "It doesn't open any more." in said(client.post(end, {"list": [later.pk]}))
+    assert not AttendanceList.objects.filter(pk=later.pk).exists() and 'data-testid="end-now"' not in client.get(url).content.decode()
+    # Of another event, nothing ends from here.
+    assert AttendanceList.objects.count() == 2
+
+
+def test_an_admin_ticks_one_name_and_sees_it_change(client, hack, admin_user):
+    """The room isn't done by that: nobody has looked for the others."""
+    on, regs = make(hack, admin_user, hack["rooms"][0]), hack["regs"]
+    client.force_login(admin_user)
+    url = reverse("classroom_list", args=[hack["event"].slug, on.pk])
+    row = lambda: words(re.search(rf'<li id="place-{regs["Asha"].pk}">.*?</li>', client.get(url).content.decode(), re.S)[0])  # noqa: E731
+    assert row() == "Asha Example 2500090001"
+    client.post(url, {"action": "present", "registration": regs["Asha"].pk})
+    assert "1 of 3 are here Team 1 1 of 2" in main_words(client.get(url)) and admin_user.display_name in row()
+    assert not classrooms(hack["event"])[0].is_taken
+    # A tap changes only that name on the page, without loading all of it again.
+    answer = client.post(url, {"action": "absent", "registration": regs["Asha"].pk}, headers={"HX-Request": "true"})
+    assert answer.status_code == 200 and "Asha Example 2500090001 · Not here" in main_words(answer) and "Not here" in row()
+    expire(on)
+    client.post(url, {"action": "present", "registration": regs["Asha"].pk})
+    assert "Came late" in row()
 
 
 def test_correction_requests(client, hack, admin_user):
@@ -242,13 +332,13 @@ def test_correction_requests(client, hack, admin_user):
     client.force_login(vol)
     Page(client, on).save(tick=[regs["Asha"]])
     expire(on)
-    ask(client, on, regs["Bala"], note="Came at 10:20")
-    assert "already a request" in said(ask(client, on, regs["Bala"]))
-    assert "Choose a student from this classroom" in said(ask(client, on, regs["Dev"]))
+    assert "Sent. An admin looks at it: Bala Example." in said(ask(client, on, regs["Bala"], note="Came at 10:20"))
+    assert "An admin was asked about Bala Example already" in main_words(ask(client, on, regs["Bala"]))
+    assert ask(client, on, regs["Dev"]).context["form"].errors.keys() == {"registration"}  # not in this room
     ask(client, on, regs["Chitra"], kind="details", note="Name spelt wrong")
     late, details = (ChangeRequest.objects.get(registration=regs[name]) for name in ("Bala", "Chitra"))
     assert late.status == "pending" and late.requested_by == vol
-    # Takers can't decide requests.
+    # Volunteers can't answer themselves.
     decide = lambda request, decision, note="": client.post(  # noqa: E731
         reverse("classroom_request", args=[event.slug, request.pk]), {"decision": decision, "note": note})
     assert decide(late, "approve").status_code == 403
@@ -263,9 +353,9 @@ def test_correction_requests(client, hack, admin_user):
     bala = on.presences.get(registration=regs["Bala"])
     assert bala.is_here and bala.how == How.LATE
     assert on.presences.get(registration=regs["Chitra"]).is_here is False  # details: no change
-    assert "already decided" in said(decide(late, "reject"))
+    assert "Somebody has answered this already." in said(decide(late, "reject"))
     client.force_login(vol)
-    assert "Approved" in client.get(on.get_absolute_url()).content.decode()
+    assert "What you asked an admin Bala Example Approved Missed: the student arrived late. “OK”" in main_words(client.get(on.get_absolute_url()))
 
 
 def test_excel_report_session_student_and_classroom_wise(client, hack, admin_user):
@@ -343,7 +433,7 @@ def test_removing_everyone_takes_their_attendance_along(client, hack, admin_user
     assert not Registration.objects.filter(event=talk).exists()
 
 
-def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
+def test_an_admin_makes_logins_for_volunteers_without_an_email(client, hack, admin_user):
     event, l502 = hack["event"], hack["rooms"][0]
     client.force_login(admin_user)
     url = reverse("attendance_takers", args=[event.slug])
@@ -362,8 +452,9 @@ def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
     assert response["Location"] == reverse("my_events")
     assert on.get_absolute_url() in client.get(reverse("my_events")).content.decode()
     assert client.get(on.get_absolute_url()).status_code == 200
-    # A new password for one taker, shown once.
+    # A new password for one of them, shown once. Whoever has an email gets a login on the event's People page.
     client.force_login(admin_user)
+    assert {job.person.full_name for job in client.get(url).context["takers"]} == {"Taker One", "Taker Two"}
     page = client.post(url, {"action": "reset", "volunteer": row.pk}).content.decode()
     one.refresh_from_db()
     assert one.login_id in page and not one.check_password(PASSWORD)
@@ -411,14 +502,14 @@ def test_the_page_of_a_hackathon_leads_to_the_attendance_of_its_classrooms(clien
     assert url not in client.get(home).content.decode()  # admins only
 
 
-def test_a_volunteer_with_no_rooms_can_use_any_link_given_to_them(client, hack, admin_user):
+def test_a_volunteer_with_no_rooms_can_use_any_page_given_to_them(client, hack, admin_user):
     on = make(hack, admin_user, hack["rooms"][0])
     person = Person.objects.create_user(email="free.vol@example.com", full_name="Free Volunteer")  # not registered for the event
     row, _ = give_job(hack["event"], person, "volunteer")
     client.force_login(person)
     url = on.get_absolute_url()
     page = client.get(url).content.decode()
-    assert "Asha Example" in page and "Dev Example" not in page  # the link shows only its own classroom
+    assert "Asha Example" in page and "Dev Example" not in page  # it shows only its own classroom
     Page(client, on).save(tick=[hack["regs"]["Asha"]])
     assert on.presences.get(registration=hack["regs"]["Asha"]).by == person
     assert url in client.get(reverse("my_events")).content.decode()

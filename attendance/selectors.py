@@ -1,8 +1,9 @@
 """Looking things up about who came: the lists of an event, who is on each, and whose classrooms someone may take."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from itertools import chain, count
 
 from django.db.models import Count, F, Prefetch, Q
 from django.db.models.functions import Lower
@@ -14,7 +15,7 @@ from access.rules import Rights
 from access.selectors import volunteer_rooms
 from judging.rubric import eligible_team_ids
 from registrations.models import Registration
-from teams.models import Team, team_number_order
+from teams.models import Room, Team, room_order, team_number_order
 
 from .models import AttendanceList, Presence
 
@@ -227,6 +228,7 @@ class Classroom:
 
     list: AttendanceList
     people: dict[int, Presence | None]
+    helpers: list[str] = field(default_factory=list)  # the volunteers who take attendance there
 
     def how_many(self, is_here: bool) -> int:
         return sum(presence is not None and presence.is_here == is_here for presence in self.people.values())
@@ -241,12 +243,15 @@ class Classroom:
 
     @property
     def is_taken(self) -> bool:
-        return any(self.people.values())
+        """Whether somebody saved the page of the room, or looked for each of them one by one. A few names that an admin ticked are not enough."""
+        noted = [presence for presence in self.people.values() if presence]
+        return any(presence.how == Presence.How.LINK for presence in noted) or 0 < len(noted) == self.total
 
 
-def classrooms(event) -> list[Classroom]:
-    """How the lists of all classrooms stand, the newest first. It takes three looks at the database, however many there are."""
-    lists, in_room, noted = list(classroom_lists(event)), defaultdict(list), defaultdict(dict)
+def classrooms(event, lists=None) -> list[Classroom]:
+    """How these lists of classrooms stand, or all of the event, the newest first. It takes three looks at the database, however many
+    there are."""
+    lists, in_room, noted = list(classroom_lists(event) if lists is None else lists), defaultdict(list), defaultdict(dict)
     for room, person in event.registrations.with_a_place().values_list("team_membership__team__room", "pk"):
         in_room[room].append(person)
     for presence in Presence.objects.filter(list__in=lists).select_related("by", "team"):
@@ -255,6 +260,94 @@ def classrooms(event) -> list[Classroom]:
         if not _is_done(on, {presence.how for presence in noted[on.pk].values()}):
             noted[on.pk] = {**dict.fromkeys(in_room[on.room_id]), **noted[on.pk]}
     return [Classroom(on, noted[on.pk]) for on in lists]
+
+
+@dataclass
+class TimeInRooms:
+    """One time when attendance is taken room by room."""
+
+    name: str
+    rooms: list[Classroom]
+
+    @property
+    def opens_at(self) -> datetime:
+        return min(row.list.opens_at for row in self.rooms)
+
+    @property
+    def closes_at(self) -> datetime:
+        return max(row.list.closes_at for row in self.rooms)
+
+    @property
+    def running(self) -> list[Classroom]:
+        """The rooms where it can still be taken, now or later."""
+        return [row for row in self.rooms if not row.list.is_final()]
+
+    @property
+    def is_open(self) -> bool:
+        return any(row.list.is_open() for row in self.rooms)
+
+    @property
+    def here(self) -> int:
+        return sum(row.here for row in self.rooms)
+
+    @property
+    def total(self) -> int:
+        return sum(row.total for row in self.rooms)
+
+    @property
+    def not_empty(self) -> list[Classroom]:
+        """The rooms with somebody to look for."""
+        return [row for row in self.rooms if row.people]
+
+    @property
+    def missing(self) -> list[Classroom]:
+        """The ones of them where nobody has taken it yet."""
+        return [row for row in self.not_empty if not row.is_taken]
+
+    @property
+    def done(self) -> int:
+        return len(self.not_empty) - len(self.missing)
+
+
+def times_in_rooms(event, lists=None) -> list[TimeInRooms]:
+    """The times to which these lists belong, or all lists of the event, the newest first. The classrooms' lists of one day that have
+    the same name are one time, as in the files."""
+    found, helpers = defaultdict(list), _who_looks_after(event)
+    for row in classrooms(event, lists):
+        row.helpers = helpers[row.list.room_id]
+        found[timezone.localdate(row.list.opens_at), row.list.name].append(row)
+    times = [TimeInRooms(name, sorted(rows, key=lambda row: (room_order(row.list.room), row.list.opens_at))) for (_, name), rows in found.items()]
+    return sorted(times, key=lambda time: time.opens_at, reverse=True)
+
+
+def rooms_with_teams(event) -> list[Room]:
+    """Where somebody can be missed, floor by floor. Each has .helpers: the volunteers who take attendance there."""
+    helpers = _who_looks_after(event)
+    rooms = sorted(event.rooms.filter(teams__isnull=False).distinct(), key=room_order)
+    for room in rooms:
+        room.helpers = helpers[room.pk]
+    return rooms
+
+
+def usual_name(event) -> str:
+    """What to call the attendance that somebody opens now: the round that is on or begins within an hour, or else the time of the day.
+    Not twice the same on one day, because then two times would count as one."""
+    now = timezone.localtime()
+    of_the_day = "Night" if now.hour < 5 else "Morning" if now.hour < 12 else "Afternoon" if now.hour < 17 else "Evening"
+    names = [round_.name for round_ in event.rounds.all() if round_.is_open(now) or (round_.opens_at and now < round_.opens_at <= now + timedelta(hours=1))]
+    used = {on.name for on in classroom_lists(event) if timezone.localdate(on.opens_at) == now.date()}
+    one_more = (f"{of_the_day} {n}" for n in count(2))
+    return next(name for name in chain(names, [of_the_day], one_more) if name not in used)
+
+
+def _who_looks_after(event) -> dict[int, list[str]]:
+    """{a room: the volunteers who take attendance there}"""
+    found = defaultdict(list)
+    for job in event.jobs.volunteers().active().select_related("person").prefetch_related("rooms"):
+        if "take_attendance" in job.parts:
+            for room in job.rooms.all():
+                found[room.pk].append(job.person.display_name)
+    return found
 
 
 def _rooms_they_take(person, event) -> list[int] | None:
@@ -276,11 +369,16 @@ def may_take(person, on) -> bool:
     return rooms is None or on.room_id in rooms
 
 
+def open_lists(event):
+    """The lists of the classrooms where attendance can be taken now."""
+    now = timezone.now()
+    return classroom_lists(event).filter(opens_at__lte=now, closes_at__gt=now)
+
+
 def open_links(person, event) -> list[AttendanceList]:
-    """The lists of the classrooms where this person may take attendance now."""
-    now, rooms = timezone.now(), _rooms_they_take(person, event)
-    links = classroom_lists(event).filter(opens_at__lte=now, closes_at__gt=now)
-    return list(links if rooms is None else links.filter(room__in=rooms))
+    """The ones of them where this person may take it."""
+    rooms = _rooms_they_take(person, event)
+    return list(open_lists(event) if rooms is None else open_lists(event).filter(room__in=rooms))
 
 
 def last_taken(event) -> dict[int, dict]:

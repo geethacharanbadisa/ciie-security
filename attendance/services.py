@@ -15,6 +15,7 @@ from django.utils.text import capfirst, get_text_list
 from access.models import EventJob
 from access.services import give_job
 from judging.allocation import set_volunteer_rooms
+from ops.moments import nearby
 from people.finder import find_typed
 from people.models import Person, is_kl_email, is_kl_id
 from people.services import issue_temp_password
@@ -243,13 +244,23 @@ def remove_list(on) -> None:
 
 @transaction.atomic
 def make_links(event, rooms, name, opens_at, minutes, *, by) -> list[AttendanceList]:
-    """A list for each of these classrooms, with a link that works for so many minutes."""
+    """A list for each of these classrooms, with a page that works for so many minutes."""
     return [AttendanceList.objects.create(event=event, room=room, name=name, opens_at=opens_at,
                                           closes_at=opens_at + timedelta(minutes=minutes), created_by=by) for room in rooms]
 
 
+@transaction.atomic
+def end_links(lists) -> None:
+    """The time is up on these lists of classrooms. One that would have opened later goes away, unless somebody is noted on it."""
+    for on in lists:
+        if on.state == "upcoming" and not on.presences.exists():
+            on.delete()
+        elif not on.is_final():
+            end_link(on)
+
+
 def end_link(on) -> None:
-    """The link stops working now, so the list is final."""
+    """The time is up now, so the list is final."""
     on.closes_at = timezone.now()
     on.opens_at = min(on.opens_at, on.closes_at - timedelta(seconds=1))
     on.save(update_fields=["closes_at", "opens_at"])
@@ -270,8 +281,7 @@ def take(on, *, by, shown, before, ticked) -> list[str]:
     """
     on = AttendanceList.objects.select_for_update(of=("self",)).select_related("event").get(pk=on.pk)
     if not on.is_open():
-        raise AttendanceError("This link has expired, so the attendance is final. Ask an admin for any change."
-                              if on.is_final() else "This link isn't open yet.")
+        raise AttendanceError("The time is up, so nothing was saved. Ask an admin to change what is wrong." if on.is_final() else "It isn't open yet.")
     people = with_presence(on, people_on(on))
     new_here = [person for person in people if person.pk not in shown and person.presence is None]
     for person in people:
@@ -279,12 +289,11 @@ def take(on, *, by, shown, before, ticked) -> list[str]:
         if person.pk in shown and (person.presence is None or is_ticked != (person.pk in before)):
             person.presence, _ = note(on, person, is_ticked, by=by, how=How.LINK)
     here = sum(bool(person.presence and person.presence.is_here) for person in people)
-    says = [f"Saved: {here} of {len(people)} present. You can change it until the link expires."]
+    says = [f"Saved: {here} of {len(people)} are here. You can change it until {nearby(on.closes_at)}."]
     if new_here:
-        says.append(f"New in this classroom since you opened the page, and not marked yet: {_and_others(new_here)}.")
+        says.append(f"New in this room since you opened the page, and not looked for yet: {_and_others(new_here)}.")
     if gone := ticked - {person.pk for person in people}:
-        says.append(f"{len(gone)} of the students you ticked {'is' if len(gone) == 1 else 'are'} not in this classroom any more, "
-                    "so nothing was marked for them.")
+        says.append(f"{len(gone)} of the people you ticked {'is' if len(gone) == 1 else 'are'} not in this room any more, so nothing was saved about them.")
     return says
 
 
@@ -293,7 +302,7 @@ def correct(on, registration, is_here, *, by) -> Presence:
     correction."""
     in_the_room = in_room_now(on).filter(pk=registration.pk).exists()
     if not in_the_room and not on.presences.filter(registration=registration).exists():
-        raise AttendanceError(f"{registration.person.display_name} isn't a student in {on.room.name}.")
+        raise AttendanceError(f"{registration.person.display_name} is not in {on.room.name}.")
     how = How.LATE if is_here and on.is_final() else How.CORRECTION
     return note(on, registration, is_here, by=by, how=how)[0]
 
@@ -305,11 +314,11 @@ def ask_for_a_change(on, registration_id, kind, want_here, why, *, by) -> Change
         raise PermissionDenied
     registration = people_on(on).filter(pk=registration_id).select_related("person").first()
     if registration is None:
-        raise AttendanceError("Choose a student from this classroom.")
+        raise AttendanceError("Pick somebody from this room.")
     if kind not in Kind.values:
         raise AttendanceError("Choose what happened.")
     if on.requests.filter(registration=registration, status=Status.PENDING).exists():
-        raise AttendanceError(f"There is already a request for {registration.person.display_name} waiting for an admin.")
+        raise AttendanceError(f"An admin was asked about {registration.person.display_name} already, and hasn't answered yet.")
     return ChangeRequest.objects.create(list=on, registration=registration, kind=kind, want_here=want_here,
                                         note=why.strip()[:500], requested_by=by)
 
@@ -318,7 +327,7 @@ def ask_for_a_change(on, registration_id, kind, want_here, why, *, by) -> Change
 def decide(request, approve, answer="", *, by) -> None:
     """An admin's answer. A yes marks the student, except when only their details were wrong."""
     if request.status != Status.PENDING:
-        raise AttendanceError("This request was already decided.")
+        raise AttendanceError("Somebody has answered this already.")
     if approve and request.kind != Kind.DETAILS:
         correct(request.list, request.registration, request.want_here, by=by)
     request.status = Status.APPROVED if approve else Status.REJECTED

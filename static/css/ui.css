@@ -184,11 +184,13 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .names li + li { border-top: 1px solid var(--line); }
 .tick { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: var(--s-200); width: 100%; padding: var(--s-100) var(--s-200); border: 0; background: none; color: var(--text); text-align: left; }
 .tick:hover { background: var(--surface-2); }
-.tick:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.tick:is(:focus-visible, :has(:focus-visible)) { outline: 3px solid var(--blue); outline-offset: -3px; }
+label.tick { position: relative; cursor: pointer; }
+:disabled label.tick { background: none; cursor: default; }
 .tick.htmx-request { opacity: .5; }
 .tick small, .tick-name small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); }
 .tick-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line-strong); border-radius: var(--r-full); color: transparent; }
-.tick[aria-pressed="true"] .tick-mark { border-color: #146c43; background: #146c43; color: #fff; }
+.tick:is([aria-pressed="true"], :has(:checked)) .tick-mark { border-color: #146c43; background: #146c43; color: #fff; }
 .tick-name { font-weight: 600; overflow-wrap: anywhere; }
 .tick-name small { font-weight: 400; }
 .tick-when { max-width: 130px; text-align: right; overflow-wrap: anywhere; }
@@ -302,6 +304,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .names summary { cursor: pointer; list-style: none; }
 .names summary::-webkit-details-marker { display: none; }
 .names summary.tick { grid-template-columns: 32px minmax(0, 1fr) auto 16px; gap: var(--s-100); }
+.names summary.tick.is-plain { grid-template-columns: minmax(0, 1fr) auto 16px; }
 .names summary > .icon { width: 16px; height: 16px; color: var(--muted); transition: transform var(--t-fast) var(--ease); }
 .names details[open] > summary { background: var(--surface-2); }
 .names details[open] > summary > .icon { transform: rotate(180deg); }

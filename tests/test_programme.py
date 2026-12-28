@@ -269,13 +269,18 @@ def test_a_day_is_named_only_for_what_is_far_away():
     assert nearby(now - 20 * HOUR) == in_words(now - 20 * HOUR)
 
 
-def test_the_organisers_find_what_they_need_that_day_at_the_top(on_now, organiser, page_of):
+def test_the_organisers_find_what_they_need_that_day_at_the_top(on_now, organiser, page_of, team_of):
+    """What waits right now is first of all. Projects are there while teams can hand them in, and times only where teams have some."""
     event = on_now(("Hacking", -1, None), ("Dinner", 1, 2))
     stops = {stop.title: stop.says for stop in stops_of(event, Rights(organiser, event))}
     assert stops["Plan of the day"] == f"On now: Hacking. Next: Dinner, {nearby(event.plan.last().starts_at)}."
     (today, first), (rest, others) = in_groups(event, stops_of(event, Rights(organiser, event)))
-    assert today == "Today" and {"Judges and marks", "Plan of the day", "News", "Teams that need help", "Who came"} <= {stop.title for stop in first}
+    assert today == "Today" and [stop.title for stop in first] == ["Who came", "Plan of the day", "Teams that need help", "News", "Judges and marks"]
     assert rest == "Everything else" and [stop.title for stop in others][:3] == ["The event's page", "Who does what", "People"]
+    assert {"Projects", "Times"} <= {stop.title for stop in others}
+    team_of(event, "Asha Rao", "Rockets")
+    (_, first), _ = in_groups(event, stops_of(event, Rights(organiser, event)))
+    assert [stop.title for stop in first][-2:] == ["Projects", "Judges and marks"]
     page = words(page_of(organiser, "event_home", event.slug))
     assert page.index("Teams that need help") < page.index("Everything else") < page.index("The event's page")
     over = at_hours(event, -9, -4)
