@@ -1,7 +1,7 @@
 """The judging of an event, for those who run it: its rounds, each with a mark sheet, which judge marks which team, the marks,
 and which teams go on to the next round.
 
-A hackathon still has pages of its own for these (hackathon/manage_views.py and views.py), so most of these lead there. Only the
+A hackathon still has pages of its own for these (hackathon/judging_views.py), so most of these lead there. Only the
 page that changes the marks of a judge is the same for all.
 """
 

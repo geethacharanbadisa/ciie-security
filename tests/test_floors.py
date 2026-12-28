@@ -207,6 +207,17 @@ def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     assert b"Floor Hack" in client.get(reverse("my_events")).content
 
 
+def test_after_a_mark_the_page_is_the_same_but_never_another_website(client, judged):
+    event = judged["event"]
+    client.force_login(judged["volunteer"].person)
+    mark = {"round": judged["round"].pk, "faculty": judged["faculty"][0].pk, "present": "1"}
+    theirs = reverse("hackathon_volunteer_today", args=[event.slug])
+    url = reverse("hackathon_attendance_mark", args=[event.slug])
+    assert client.post(url, {**mark, "next": theirs})["Location"] == theirs
+    rooms = f"{reverse('hackathon_floors', args=[event.slug])}?round={judged['round'].pk}"
+    assert client.post(url, {**mark, "next": "https://example.com/"})["Location"] == rooms
+
+
 def test_an_organisers_attendance_and_floor_switches(client, judged, organiser):
     event = judged["event"]
     row, _ = give_job(event, organiser, "organiser")

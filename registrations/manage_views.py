@@ -1,7 +1,7 @@
 """The pages where organisers look after who takes part in an event: everyone on one list, one person, adding someone, giving
 the ticked people a team or taking them out, and what everybody answered at sign-up.
 
-A hackathon still has pages of its own for its students (hackathon/manage_views.py).
+A hackathon still has pages of its own for its students (hackathon/people_views.py).
 """
 
 from django.contrib import messages

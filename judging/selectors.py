@@ -71,8 +71,9 @@ def round_to_mark(rounds: list[JudgedRound]) -> JudgedRound | None:
 
 def chosen_round(rounds, asked=None) -> Round | None:
     """The round that a page shows: the one with this number, as the address says it, or else the one that is on or comes next."""
-    ahead = [round_ for round_ in rounds if round_.state != "closed"]
-    return next((round_ for round_ in rounds if str(round_.pk) == asked), None) or (ahead or rounds[-1:] or [None])[0]
+    asked_for = [round_ for round_ in rounds if str(round_.pk) == asked]
+    is_on, ahead = ([round_ for round_ in rounds if round_.state in states] for states in (["open"], ["upcoming", "not scheduled"]))
+    return (asked_for or is_on or ahead or rounds[-1:] or [None])[0]
 
 
 def waiting_to_go_on(rounds) -> tuple[Round, Round] | None:

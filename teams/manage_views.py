@@ -1,6 +1,6 @@
 """The pages where organisers look after the teams of an event: all of them, a new one, one with its people, and the rooms.
 
-A hackathon still has pages of its own for these (hackathon/manage_views.py); the lists and the page of one team lead there.
+A hackathon still has pages of its own for these (hackathon/team_views.py); the lists and the page of one team lead there.
 """
 
 from copy import copy

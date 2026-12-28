@@ -6,7 +6,7 @@ from collections import defaultdict
 from django.db.models import Prefetch
 
 from attendance.selectors import last_taken
-from judging.models import Assignment, Round
+from judging.models import Assignment
 from judging.rubric import eligible_team_ids
 from teams.models import Room, Team
 
@@ -55,8 +55,3 @@ def floors(event, round_, block="", floor="", room_ids=None):
         })
     unroomed = list(Team.objects.filter(event=event, room__isnull=True).order_by("name"))
     return sorted(out.items()), unroomed
-
-
-def default_round(event):
-    rounds = list(Round.objects.filter(event=event))
-    return next((r for r in rounds if r.is_open()), None) or (rounds[0] if rounds else None)

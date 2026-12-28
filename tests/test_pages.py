@@ -1,7 +1,9 @@
+import re
 from io import BytesIO
 
 from django.core import mail
-from django.urls import reverse
+from django.urls import get_resolver, resolve, reverse
+from django.urls.resolvers import RoutePattern
 from openpyxl import load_workbook
 
 from home.exports import build_export
@@ -101,3 +103,26 @@ def test_organiser_pages(client, event, organiser):
         assert client.get(reverse(name, args=[event.slug])).status_code == 200
     assert client.get(reverse("manage")).status_code == 200
     assert client.get(reverse("event_export", args=[event.slug, "attendance"])).status_code == 200
+
+
+def test_every_address_leads_to_its_own_page():
+    """Two addresses can look alike, such as rounds/5/<any word>/ and rounds/5/delete/. The first one on the list gets them both,
+    and then the page of the other one can't be opened by anybody."""
+    caught = {address: resolve(address).url_name for address, view in addresses() if resolve(address).func is not view}
+    # Signing in has pages of its own, in place of the ones that come with the login library.
+    assert {address: name for address, name in caught.items() if not address.startswith("/accounts/")} == {}
+
+
+SAMPLES = {"int": "5", "slug": "a-word", "str": "a-word", "path": "some/words", "uuid": "0b9c1e4e-3f3b-4f0e-9d3c-5a1f6f0f2c11"}
+
+
+def addresses(patterns=None, before="/"):
+    """Every address of the website that is written with <...> in it, with something in their place: (address, its page)."""
+    for pattern in get_resolver().url_patterns if patterns is None else patterns:
+        if not isinstance(pattern.pattern, RoutePattern):
+            continue
+        address = before + re.sub(r"<(?:(\w+):)?\w+>", lambda found: SAMPLES[found[1] or "str"], str(pattern.pattern))
+        if hasattr(pattern, "url_patterns"):
+            yield from addresses(pattern.url_patterns, address)
+        else:
+            yield address, pattern.callback

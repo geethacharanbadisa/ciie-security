@@ -505,6 +505,18 @@ def test_the_pages_of_a_hackathon_open(client, setup, organiser, admin_user):
     assert event.title.encode() in client.get(reverse("manage")).content
 
 
+def test_the_pages_of_a_hackathon_are_for_hackathons_only(client, make_event, admin_user, make_person):
+    """The other kinds of event have a page of their own for each of these."""
+    ideathon = make_event(kind="ideathon")
+    judge, _ = give_job(ideathon, make_person(), "judge")
+    client.force_login(admin_user)
+    for name, args in (("manage_faculty_add", []), ("manage_faculty_edit", [judge.pk]), ("manage_student_add", []), ("manage_team_add", [])):
+        assert client.get(reverse(f"hackathon_{name}", args=[ideathon.slug, *args])).status_code == 404, name
+    for name, args in (("manage_faculty_remove", [judge.pk]), ("manage_faculty_bulk", []), ("manage_teams_bulk", []), ("add_faculty", []), ("allocate", [])):
+        assert client.post(reverse(f"hackathon_{name}", args=[ideathon.slug, *args])).status_code == 404, name
+    assert ideathon.jobs.judges().get() == judge
+
+
 def test_the_old_addresses_of_pages_that_every_event_has_now(client, setup, admin_user):
     """They stand in emails and bookmarks."""
     client.force_login(admin_user)

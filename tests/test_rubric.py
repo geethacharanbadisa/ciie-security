@@ -14,6 +14,7 @@ from judging.forms import MarksForm
 from judging.models import Assignment, Criterion, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
 from tests.marking import give_room, make_round, typed_marks
+from tests.reading import words
 from tests.test_hackathon import hack, setup  # noqa: F401
 
 
@@ -52,6 +53,16 @@ def test_rubric_builder_warns_when_criteria_do_not_add_up_and_saves_descriptors(
     r3.refresh_from_db()
     assert r3.comment_prompts == ["One strength", "One test"]
     assert rubric.total_problem(r3)
+
+
+def test_a_round_can_go_until_faculty_have_teams_in_it(client, setup, admin_user):
+    event, (first, second) = setup["event"], setup["rounds"]
+    give_room(first, setup["faculty"][0], setup["rooms"][0])
+    client.force_login(admin_user)
+    refused = client.post(reverse("hackathon_manage_round_delete", args=[event.slug, first.pk]), follow=True)
+    assert "Remove the allocations first." in words(refused.content.decode())
+    gone = client.post(reverse("hackathon_manage_round_delete", args=[event.slug, second.pk]), follow=True)
+    assert "Round deleted." in words(gone.content.decode()) and list(event.rounds.all()) == [first]
 
 
 def test_the_list_of_rounds_goes_by_the_clock_in_india(client, hack, admin_user):

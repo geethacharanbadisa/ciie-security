@@ -1,6 +1,6 @@
 """What somebody who takes part does with their own team: who is in it, the problem it picks and the idea it sends in.
 
-A hackathon has a page of its own for the team, My hackathon (hackathon/views.py). Picking and sending in are the same there.
+A hackathon has a page of its own for the team, My hackathon (hackathon/own_views.py). Picking and sending in are the same there.
 """
 
 from django.contrib import messages
