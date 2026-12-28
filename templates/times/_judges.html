@@ -1,0 +1,1 @@
+{% comment %}The names of these judges, in one line.{% endcomment %}{% for judge in judges %}{{ judge.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}

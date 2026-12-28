@@ -207,4 +207,5 @@ def order(request, slug):
     fetch_people([turn.time.team for queue in planned for turn in queue.turns])
     return render(request, "times/order.html", {
         "event": event, "can": rights, "rounds": rounds_with_times(event), "round": round_, "queues": planned, "printed_at": timezone.now(),
+        "with_judges": rights.can(RUN_EVENT) and event.has("judges"),
     })

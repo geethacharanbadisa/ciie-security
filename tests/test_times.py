@@ -311,7 +311,7 @@ def test_giving_the_times_and_seeing_them(first_round, teams, judge_of, organise
     answers = {"start": f"{start:%Y-%m-%dT%H:%M}", "minutes": "15", "places": f"{STAGE}\n {STAGE.lower()} \n", "pause_from": "10:15", "pause_until": "10:30"}
     page = page_of(organiser, "event_times_give", slug, send=answers)
     assert "3 teams, from 10:00 AM to 11:00 AM." in page and "Times" in page
-    assert turns(page) == ["10:00 AM Apple Meera Iyer", "10:30 AM Banana Meera Iyer", "10:45 AM Cherry Meera Iyer"]
+    assert turns(page) == ["10:00 AM Apple", "10:30 AM Banana", "10:45 AM Cherry"]
     assert "Nobody until 10:30 AM" in page and 'data-testid="clashes"' not in page and 'data-testid="rest"' not in page
     assert "First pitch: 3 teams, from" in words(page_of(organiser, "event_home", slug))
     # Another time the button says what happens to the times there are.
@@ -423,7 +423,7 @@ def test_who_may_open_the_times(first_round, teams, judge_of, organiser, admin_u
                    "Meera Iyer": [False] * 4, "Asha Rao": [False] * 4, "Someone Else": [False] * 4}
     change_job(event.jobs.get(person=organiser), switches={"edit_teams": False})
     page = page_of(organiser, "event_times", event.slug)
-    assert turns(page)[0] == "10:00 AM Apple Meera Iyer" and "Running late?" not in page and "Change the place" not in page
+    assert turns(page)[0] == "10:00 AM Apple" and "Running late?" not in page and "Change the place" not in page
     for name in ("event_times_give", "event_times_rest", "event_times_move", "event_times_clear"):
         assert page_of(organiser, name, event.slug, send={}) == 403
     assert TeamTime.objects.count() == 3
@@ -456,6 +456,18 @@ def test_the_printed_list_names_the_judges_only_for_organisers(first_round, team
     assert "Meera Iyer" not in page and "Judges" not in words(page).split("Print", 1)[1]
     assert "10:00 AM Apple Asha Rao 10:10 AM Banana Ravi Kumar 10:20 AM Cherry Neha Joshi" in words(page)
     assert reverse("event_order", args=[event.slug]) in page_of(volunteer, "who_came", event.slug)
+
+
+def test_judges_who_mark_every_team_are_named_once(first_round, teams, judge_of, organiser, page_of):
+    event = first_round.event
+    give(first_round)
+    judge_of(first_round, *teams)
+    pages = lambda: [words(page_of(organiser, name, event.slug)) for name in ("event_times", "event_order")]  # noqa: E731
+    for page in pages():
+        assert "Judges: Meera Iyer" in page and page.count("Meera Iyer") == 1
+    first_round.assignments.filter(team=teams[2]).delete()
+    for page in pages():  # now it matters who marks which team
+        assert "Judges: Meera Iyer" not in page and page.count("Meera Iyer") == 2
 
 
 def test_a_volunteer_with_rooms_sees_the_teams_there(first_round, teams, rooms, make_person, page_of):

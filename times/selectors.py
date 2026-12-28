@@ -82,6 +82,12 @@ class Queue:
     def ends_at(self) -> datetime:
         return max(turn.time.ends_at for turn in self.turns)
 
+    @property
+    def judges(self) -> list:
+        """Those who mark every team here, to name them once. Empty when the teams have different ones."""
+        first, *others = [turn.judges for turn in self.turns]
+        return first if all(judges == first for judges in others) else []
+
 
 def queues(event, round_, rooms=None) -> list[Queue]:
     """rooms: only the teams of these, for a volunteer who looks after them."""

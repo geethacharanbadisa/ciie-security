@@ -73,6 +73,7 @@ yet; several_days: they aren't all on the same day.{% endcomment %}
     <div>
       <h2 class="heading-5 mb-0" id="place-{{ forloop.counter }}">{{ queue.place|default:"In no room yet" }}</h2>
       <p class="caption-2 text-secondary mb-0">{{ queue.turns|length }} team{{ queue.turns|length|pluralize }}, {{ queue.starts_at|date:"D j M, g:i A" }} to {% if several_days %}{{ queue.ends_at|date:"D j M, g:i A" }}{% else %}{{ queue.ends_at|date:"g:i A" }}{% endif %}</p>
+      {% if queue.judges %}<p class="caption-2 text-secondary mb-0" data-testid="judges">Judges: {% include "times/_judges.html" with judges=queue.judges only %}</p>{% endif %}
     </div>
     {% if can.edit_teams and first.place %}<a class="btn btn-quiet btn-sm" href="{% url 'event_times_place' event.slug %}{% querystring round=round.pk place=first.place %}" aria-label="Another place for the teams in {{ first.place }}">Change the place</a>{% endif %}
   </div>
@@ -83,7 +84,7 @@ yet; several_days: they aren't all on the same day.{% endcomment %}
     <li data-testid="turn">
       {% if can.edit_teams %}<a class="turn{% if time.is_on %} is-on{% endif %}" href="{% url 'event_team_time' event.slug time.team_id %}{{ this_round }}">{% else %}<div class="turn{% if time.is_on %} is-on{% endif %}">{% endif %}
         <time datetime="{{ time.starts_at|date:'c' }}">{{ time.starts_at|date:"g:i A" }}</time>
-        <span class="tick-name">{{ time.team.name }}{% if turn.judges %}<small>{% for judge in turn.judges %}{{ judge.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}</span>
+        <span class="tick-name">{{ time.team.name }}{% if turn.judges and not queue.judges %}<small>{% include "times/_judges.html" with judges=turn.judges only %}</small>{% endif %}</span>
         {% if time.is_on %}<span class="tag tag-green">Now</span>{% elif time.is_over %}<span class="caption-2 text-secondary">Over</span>{% endif %}
       {% if can.edit_teams %}</a>{% else %}</div>{% endif %}
     </li>
