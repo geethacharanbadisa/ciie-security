@@ -24,6 +24,7 @@ from .selectors import rounds_ahead
 from .services import change_settings
 
 ROOMS, MENTORS, JUDGES = "rooms", "mentors", "judges"  # what a plan gives out, by the names of the event's blocks for them
+ABOUT_AS_MANY = 2  # a judge with two teams more than another one is nothing to speak of
 
 
 @dataclass
@@ -87,6 +88,20 @@ class Plan:
             return bool(given[JUDGES]) and any(not self.judges[round_][team] and self.rules.is_in(team, round_) for round_ in self.ahead)
 
         return [team for team in self.teams if lacks_something(team)]
+
+    @property
+    def after_a_choice(self) -> Round | None:
+        """The next round, if some of the teams don't go on to it."""
+        return next((round_ for round_ in self.ahead if round_ in self.still_on and not all(self.rules.is_in(team, round_) for team in self.teams)), None)
+
+    def loads(self, round_) -> list[int]:
+        """How many teams each judge has in this round, the fewest first. Those who can't come don't count."""
+        many = dict.fromkeys(self.event.jobs.judges().active(), 0)
+        for team, judges in self.judges[round_].items():
+            for judge in judges:
+                if judge in many and self.rules.is_in(team, round_):
+                    many[judge] += 1
+        return sorted(many.values())
 
     @property
     def mark(self) -> str:
@@ -156,6 +171,7 @@ class Plan:
         if walking := self._where_they_are():
             always.append(self._stay_on_a_floor(walking))
         if any(judges for teams in self.judges.values() for judges in teams.values()):
+            always += [self._have_as_many()] if self.per_team < self.event.jobs.judges().active().count() else []
             always += [self._stay_in_a_room(), self._may_mark()]
             always += [self._change()] if len(self.rounds) > 1 else []
         return always + [check for check in (self._too_full(), self._no_known_floor(), self._cannot_come(), self._nothing_to_do()) if not check.is_fine]
@@ -221,6 +237,18 @@ class Plan:
                    for person, floors in where_they_are.items() if len(floors) > 1]
         return Check(f"{counted(len(walking), 'person has', 'people have')} to change floors." if walking else "Nobody has to change floors.", sorted(walking))
 
+    def _have_as_many(self) -> Check:
+        """Whether every judge has about as many teams as the others."""
+        loads = {round_: loads for round_ in self.still_on or self.rounds if any(loads := self.loads(round_))}
+        if far := {round_: loads for round_, loads in loads.items() if loads[-1] - loads[0] > ABOUT_AS_MANY}:
+            return Check("Some judges have many more teams than others.",
+                         [f"{round_}: some have {loads[0]}, and others {counted(loads[-1], 'team')}" for round_, loads in far.items()])
+        each = {round_: from_to(loads[0], loads[-1]) for round_, loads in loads.items()}
+        if len(set(each.values())) > 1:
+            return Check(f"Every judge has about as many teams: {', '.join(f'{many} in {round_}' for round_, many in each.items())}.")
+        where = " in every round" if len(each) == len(self.rounds) else f" in {get_text_list([*map(str, each)], 'and')}"
+        return Check(f"Every judge has {''.join(set(each.values()))}{where if len(self.rounds) > 1 else ''}.")
+
     def _stay_in_a_room(self) -> Check:
         walking, used = {}, {team.room for team in self.teams if team.room}
         for round_ in self.still_on:
@@ -277,6 +305,13 @@ class Plan:
         jobs = self.event.jobs.active().filter(job__in=[job for job in (EventJob.Job.JUDGE, EventJob.Job.MENTOR) if self.event.has(f"{job}s")])
         idle = {job.person: job.get_job_display().lower() for job in jobs.select_related("person") if job.person_id not in busy}
         return Check(f"{counted(len(idle), 'person has', 'people have')} no team.", sorted(f"{person.display_name} ({job})" for person, job in idle.items()))
+
+
+def from_to(few, many) -> str:
+    """"9 teams", "9 or 10 teams", "3 to 5 teams" or, where some have none, "up to 2 teams"."""
+    if few == many or not few:
+        return f"{'' if few else 'up to '}{counted(many, 'team')}"
+    return f"{few} {'or' if many - few == 1 else 'to'} {many} teams"
 
 
 def _shared(teams, who_has) -> list[tuple[str, list[Team]]]:

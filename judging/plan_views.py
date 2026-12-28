@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.text import get_text_list
@@ -16,7 +17,7 @@ from access.rules import Rights
 from access.selectors import event_for
 
 from .forms import PlanForm
-from .plan import JUDGES, MENTORS, ROOMS, Plan
+from .plan import ABOUT_AS_MANY, JUDGES, MENTORS, ROOMS, Plan, from_to
 from .planner import make_plan
 
 
@@ -39,10 +40,24 @@ def _how_it_is(request, now, form):
     return render(request, "judging/who_goes_where.html", {
         "event": event, "can": rights, "may_plan": _may_plan(rights, event), "form": form, "plan": now, "is_empty": not any(given.values()),
         "what_it_takes": get_text_list([name for what, name in ((ROOMS, "a room"), (MENTORS, "a mentor"), (JUDGES, "judges")) if given[what]], "and"),
-        "find_them_a_place": f"{reverse('event_plan', args=[event.slug])}?{urlencode(form.answers_for_the_rest)}",
+        "find_them_a_place": f"{reverse('event_plan', args=[event.slug])}?{urlencode(form.answers_for_the_rest)}", "fairer": _fairer(now, form),
         "nobody": not jobs.filter(job__in=[EventJob.Job.JUDGE, EventJob.Job.MENTOR]).exists(),
         "no_round": event.has("judges") and not now.rounds,
     })
+
+
+def _fairer(now, form) -> dict | None:
+    """After a choice between two rounds some judges have many teams left, and others few. What it would be like if the website shared the
+    teams out again, where that is better."""
+    round_ = now.after_a_choice
+    if round_ is None or not any(loads := now.loads(round_)) or loads[-1] - loads[0] <= ABOUT_AS_MANY:
+        return None
+    answers = urlencode([(name, one) for name, one in form.answers_for_the_rest if (name, one) != ("keep", JUDGES)])
+    again = PlanForm(QueryDict(answers), now=now)
+    new = make_plan(now.event, again.wishes()).loads(round_) if again.is_valid() else loads
+    if new[-1] - new[0] >= loads[-1] - loads[0]:
+        return None
+    return {"round": round_, "few": loads[0], "many": loads[-1], "each": from_to(new[0], new[-1]), "url": f"{reverse('event_plan', args=[now.event.slug])}?{answers}"}
 
 
 @never_cache

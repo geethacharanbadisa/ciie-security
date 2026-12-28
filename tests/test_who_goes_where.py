@@ -3,6 +3,7 @@ saving one, and then the pages."""
 
 import re
 from datetime import timedelta
+from html import unescape
 
 import pytest
 from django.db import connection
@@ -16,6 +17,7 @@ from judging.allocation import pass_on
 from judging.models import Assignment, RubricSettings
 from judging.plan import JUDGES, MENTORS, ROOMS, Plan
 from judging.planner import Wishes, make_plan
+from judging.rubric import decide
 from judging.selectors import many_change_floors
 from teams.models import Room, Team
 from teams.selectors import floor_name
@@ -74,7 +76,7 @@ def test_everything_in_one_go(make_hackathon, judges_change):
     assert wrong(plan) == [] and all(len(floors) == 1 for floors in floors_of(plan).values())
     assert [check.says for check in plan.checks()] == [
         "Every team has a room.", "Every team has a mentor.", "Every team has 2 judges in every round.", "Nobody has to change floors.",
-        "Every judge stays in one room during a round.", "Nobody marks a team that they mentor or are in.",
+        "Every judge has 4 teams in every round.", "Every judge stays in one room during a round.", "Nobody marks a team that they mentor or are in.",
         "Every round has other judges." if judges_change else "The same judges stay with a team in every round."]
     for team in plan.teams:
         rounds = [{judge.person_id for judge in plan.judges[round_][team]} for round_ in plan.rounds]
@@ -379,6 +381,33 @@ def test_a_plan_that_came_out_differently_is_shown_again(client, make_hackathon,
     assert answers_in(page)["mix"] == ["4"]
     page_of(admin_user, "event_plan", event.slug, send=answers_in(page))
     assert Assignment.objects.filter(team__name="Late").count() == 4
+
+
+def test_after_a_choice_the_teams_are_shared_out_again(make_hackathon, admin_user, page_of):
+    """The teams that go on are not spread over the judges. Here they sit in one of three rooms on each floor, and every room has two judges."""
+    event = make_hackathon(rounds=("Round 1", "Round 2", "Round 3"))
+    RubricSettings.objects.create(event=event, eliminate_teams=True)
+    make_plan(event, Wishes(judges_change=True)).carry_out(by=None)
+    first, second, third = event.rounds.all()
+    event.rounds.filter(pk=first.pk).update(opens_at=timezone.now() - timedelta(hours=1))
+    give_marks(first.assignments.select_related("round").first())
+    event.rounds.filter(pk=first.pk).update(closes_at=timezone.now())
+    assert Plan(event).loads(second) == [4] * 12 and Plan(event).after_a_choice is None
+    going_on = event.teams.filter(room__name__in=("R101", "R201")).values_list("pk", flat=True)
+    page = page_of(admin_user, "event_who_goes_on", event.slug, first.pk, send={"advance": going_on})
+    said = words(page)
+    assert "8 of 24 teams go on to Round 2." in said and "In Round 2 some judges have no team, and others 4" in said
+    assert "so that every judge has 1 or 2 teams. The rooms and the mentors stay." in said
+    assert "Round 2: some have 0, and others 4 teams, Round 3: some have 0, and others 4 teams" in said
+    again = unescape(re.search(r'href="[^"?]+([^"]+)">Share them out again', page)[1])
+    page = page_of(admin_user, "event_plan", event.slug, query=again)
+    assert "Every judge has 1 or 2 teams in Round 2 and Round 3." in words(page) and Plan(event).loads(second)[0] == 0
+    page = page_of(admin_user, "event_plan", event.slug, send=answers_in(page))
+    assert "Share them out again" not in page and set(Plan(event).loads(second)) == set(Plan(event).loads(third)) == {1, 2}
+    assert first.assignments.count() == 48  # nothing changes in the round that is over
+    decide(first, event.teams.all(), event.teams.filter(number__in="123"), by=admin_user)
+    make_plan(event, Wishes(judges_change=True, keep=frozenset({ROOMS, MENTORS}))).carry_out(by=None)
+    assert "Every judge has up to 1 team in Round 2 and Round 3." in [check.says for check in Plan(event).checks()]
 
 
 def test_what_is_asked_first(make_hackathon, admin_user, page_of, make_event, judge_at):

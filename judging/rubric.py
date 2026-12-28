@@ -146,13 +146,13 @@ def eliminating(event) -> bool:
 
 @once
 def eligible_team_ids(round_):
-    """Teams that may take part in this round: all of them, unless teams are eliminated between rounds; then those
-    advanced from the previous round once an admin has decided (all before)."""
+    """Teams that may take part in this round: all of them (None), unless teams are eliminated between rounds; then those that went on
+    from the previous round. Before an admin has decided that, it is everyone who is still in the previous round."""
     if round_ is None or not eliminating(round_.event):
         return None
     before = previous_round(round_)
     if before is None or not before.outcomes.exists():
-        return None
+        return eligible_team_ids(before)
     return set(before.outcomes.filter(advanced=True).values_list("team_id", flat=True))
 
 

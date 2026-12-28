@@ -503,7 +503,7 @@ def who_goes_on(request, slug, pk):
         if teams:
             rubric.decide(round_, [row.team for row in rows], teams, by=request.user)
             messages.success(request, f"{len(teams)} of {len(rows)} teams go on to {following.name}. The teams see it on their own page.")
-            return redirect("event_rounds", slug)
+            return redirect("event_who_goes_where", slug) if event.has("rooms") else redirect(_judges_in(following))  # who marks them there?
         messages.error(request, "Tick the teams that go on first.")
     has_rule, apart = round_.min_total is not None or round_.key_criterion_id, groups_apart(round_, rows)
     group_of = {team: group.name for group in apart for team in group.teams}

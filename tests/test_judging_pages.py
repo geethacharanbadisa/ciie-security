@@ -841,7 +841,9 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
     going_on = [team.pk for team in two_rounds.teams.filter(name__in=("Lotus", "Comet"))]
     answer = client.post(address("who_goes_on", two_rounds, first.pk), {"advance": going_on}, follow=True)
     said = words(answer.content.decode())
-    assert "2 of 4 teams go on to Final." in said and "2 of 4 teams go on." in said and "Change who goes on" in said
+    assert "2 of 4 teams go on to Final." in said and "Every team has a judge in Final." in said  # that is what comes next
+    said = words(page_of(client, "rounds", two_rounds))
+    assert "2 of 4 teams go on." in said and "Change who goes on" in said
     assert set(first.outcomes.filter(advanced=True).values_list("team", flat=True)) == set(going_on)
     # From here on the final is only about these two teams.
     assert [name for _, name, _ in order(client, two_rounds, round=final.pk)] == ["Comet", "Lotus"]
@@ -857,6 +859,16 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
         mine[name] = words(client.get(reverse("own_team", args=[two_rounds.slug])).content.decode())
     assert "Your team goes on to Final." in mine["Lotus"] and "Final Time to be announced" in mine["Lotus"]
     assert "Your team doesn't go on." in mine["Rocket"] and "Final" not in mine["Rocket"]
+
+
+def test_a_team_that_is_out_stays_out_of_every_later_round(two_rounds, admin_user):
+    """Also before anybody has decided who goes on to the last one."""
+    first, final = two_rounds.rounds.all()
+    last = make_round(two_rounds, "Last of all", opens_at=None, closes_at=None)
+    rocket = two_rounds.teams.get(name="Rocket")
+    assert rubric.eligible_teams(last).count() == 4
+    rubric.decide(first, two_rounds.teams.all(), [rocket], by=admin_user)
+    assert [*rubric.eligible_teams(final)] == [*rubric.eligible_teams(last)] == [rocket]
 
 
 def test_a_round_with_a_rule_has_the_teams_that_meet_it_ticked(client, two_rounds, boss):

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% comment %}The room, the mentor and the judges of every team. plan: how it is now (judging.plan.Plan). form: the questions before a new plan. is_empty: nothing
 is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet. what_it_takes, find_them_a_place: what the
-website finds for the teams that came later, and the address of the plan that adds only that.{% endcomment %}
+website finds for the teams that came later, and the address of the plan that adds only that. fairer: what a new plan would change after some teams went
+out (plan_views._fairer).{% endcomment %}
 {% block title %}Who goes where · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -33,6 +34,15 @@ website finds for the teams that came later, and the address of the plan that ad
   <a class="btn btn-primary" href="{{ find_them_a_place }}">Find a place</a>
 </section>
 {% endif %}{% endwith %}{% endif %}
+{% if may_plan and fairer %}
+<section class="next-step mb-4" data-testid="fairer">
+  <div>
+    <h2 class="heading-5">In {{ fairer.round }} some judges have {% if fairer.few %}{{ fairer.few }} team{{ fairer.few|pluralize }}{% else %}no team{% endif %}, and others {{ fairer.many }}</h2>
+    <p>Not every team goes on to it. The website can share the teams out again, so that every judge has {{ fairer.each }}. The rooms and the mentors stay.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ fairer.url }}">Share them out again</a>
+</section>
+{% endif %}
 {% if not is_empty %}<div class="form-card mb-4">{% include "judging/_checks.html" with checks=plan.checks %}</div>{% endif %}
 {% if may_plan %}
 {% if no_round %}<div class="alert alert-info">There is no round yet, so the judges can't get their teams. <a href="{% url 'event_rounds' event.slug %}">Set up the judging</a> first, and they get them in the same go.</div>
