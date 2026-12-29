@@ -3,7 +3,13 @@
 
 {$SITE_ADDRESS} {
 	encode zstd gzip
-	reverse_proxy web:8000
+	reverse_proxy web:8000 {
+		# The website closes a connection that was quiet for two seconds, and what somebody saves at that very moment would get lost
+		# on it. So Caddy stops using a quiet one after one second.
+		transport http {
+			keepalive 1s
+		}
+	}
 
 	# While the website starts, with a new version for example, nobody answers for a short time. Whoever opens a page then reads this
 	# instead of an error, and the page opens by itself. Whoever was saving is told so: opening that address again would not save it.
