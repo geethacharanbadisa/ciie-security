@@ -14,8 +14,8 @@ from home.exports import build_export, files_of
 from spreadsheets.reading import plain
 from teams import ideas
 from teams.forms import ProblemsForm
-from teams.models import Room
-from teams.selectors import find_problem
+from teams.models import Problem, Room
+from teams.selectors import problems_meant
 from teams.services import join, set_rules
 from tests.excel import rows_of, xlsx
 from times.models import TeamTime
@@ -58,8 +58,20 @@ def work(team):
     ("Waste", None), ("9", None), ("", None), ("--", None),
 ])
 def test_a_problem_is_meant_by_its_title_or_its_number(ideathon, text, title):
-    problem = find_problem(list(ideathon.problems.all()), text)
-    assert (problem and problem.title) == title
+    assert [problem.title for problem in problems_meant(ideathon.problems.all(), text)] == ([title] if title else [])
+
+
+@pytest.mark.parametrize(("text", "category", "title"), [
+    ("Clean water", "", "PS-07 Clean water"), ("PS-07 Clean water", "", "PS-07 Clean water"), ("ps 7: clean water", "", "PS-07 Clean water"),
+    ("7. Clean water", "", "PS-07 Clean water"), ("PS07", "", "PS-07 Clean water"), ("7", "", "PS-07 Clean water"), ("Water", "", None),
+    ("Open innovation", "FARMING", "PS-12 Open innovation"), ("Open innovation", "Health", "PS-03 Open innovation"), ("PS-12", "", "PS-12 Open innovation"),
+])
+def test_a_title_is_enough_where_the_list_has_numbers_too(ideathon, text, category, title):
+    """A sheet often says only "Clean water" where the list says "PS-07 Clean water". Where two have the same title, the category says which."""
+    problems = [Problem(title=f"PS-{number} {words}", category=theirs, position=n) for n, (number, words, theirs) in enumerate(
+        [("03", "Open innovation", "Health"), ("07", "Clean water", "Farming"), ("12", "Open innovation", "Farming")], 1)]
+    assert [problem.title for problem in problems_meant(problems, text, category)] == ([title] if title else [])
+    assert [problem.title for problem in problems_meant(problems, "Open innovation", "Roads")] == ["PS-03 Open innovation", "PS-12 Open innovation"]
 
 
 def test_a_long_problem_is_known_by_the_whole_of_it(ideathon):
@@ -67,8 +79,8 @@ def test_a_long_problem_is_known_by_the_whole_of_it(ideathon):
     assert form.is_valid()
     ideas.add_problems(ideathon, form.cleaned_data["lines"])
     shown = ideathon.problems.last().title
-    assert shown.endswith("…") and find_problem(list(ideathon.problems.all()), LONG).title == shown
-    assert find_problem(list(ideathon.problems.all()), "A cheap filter") is None  # only the beginning of it
+    assert shown.endswith("…") and [problem.title for problem in problems_meant(ideathon.problems.all(), LONG)] == [shown]
+    assert problems_meant(ideathon.problems.all(), "A cheap filter") == []  # only the beginning of it
 
 
 def test_words_are_the_same_in_every_script():
@@ -111,6 +123,24 @@ def test_a_sheet_of_teams_says_it_too(ideathon, bring):
     rockets = ideathon.teams.get(name="Rockets")
     assert work(rockets) == ("Waste bins", "Smart bins", "", "https://example.com/slides") and rockets.category == "Cleaner"
     assert work(ideathon.teams.get(name="Comets")) == (None, "", "", "")
+
+
+def test_a_sheet_and_the_list_write_things_differently(make_event, bring):
+    """The categories of the event come from a file, and somebody typed the sheet: capitals, titles without their numbers, a title that is there twice."""
+    event = make_event(kind="hackathon", teams=(1, 3))
+    ideas.ask_for(event, problems=True, by_category=True, categories=["Health", "Smart campus"])
+    for title, category in (("PS-01 Clean water", "Health"), ("PS-02 Open innovation", "Health"), ("PS-03 Open innovation", "Smart campus")):
+        ideas.save_problem(Problem(event=event, title=title, category=category))
+    checked, _ = bring(event, "students", [
+        ["Name", "KL ID", "Team", "Category", "Problem Statement"],
+        ["Asha Rao", "2300000101", "Rockets", "", "Clean water"],
+        ["Ravi Kumar", "2300000102", "Comets", "SMART CAMPUS", "open innovation"],
+        ["Neha Joshi", "2300000103", "Pixels", "SMART CAMPUS", ""],
+        ["Kiran Das", "2300000104", "Makers", "", "Open innovation"],
+    ])
+    assert checked.context["notes"] == ['Row 5: "Open innovation" is left out, because 2 problem statements have this title. Write the number of the right one.']
+    assert {team.name: (team.problem and team.problem.title, team.category) for team in event.teams.all()} == {
+        "Rockets": ("PS-01 Clean water", "Health"), "Comets": ("PS-03 Open innovation", "Smart campus"), "Pixels": (None, "Smart campus"), "Makers": (None, "")}
 
 
 @pytest.mark.parametrize("kind", ["ideathon", "hackathon"])

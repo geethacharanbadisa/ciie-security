@@ -120,6 +120,11 @@ def own_number(title) -> str:
     return "".join(filter(None, found.groups())) if found else ""
 
 
+def without_number(title) -> str:
+    """The title of a problem without the number of its own: "Clean water" for "PS-07 Clean water"."""
+    return OWN_NUMBER.sub("", title, count=1).lstrip(" .:-–)") if own_number(title) else title
+
+
 IN_FRONT = re.compile(r"^(?:\d{1,3}[.)]|[-•*])\s+")  # the number or the dot that a line of a list starts with
 
 

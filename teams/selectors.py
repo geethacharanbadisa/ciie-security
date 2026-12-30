@@ -18,7 +18,7 @@ from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, own_number, room_order, team_number_order, walking_order
+from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, own_number, room_order, team_number_order, walking_order, without_number
 
 
 # --- The rules of an event ----------------------------------------------------------------------
@@ -41,10 +41,15 @@ def category_names(event) -> list[str]:
     return rules.categories if rules.by_category else []
 
 
+def known_category(event, words) -> str:
+    """The category of the event that somebody means, as the event writes it, or "" where it has none like that."""
+    theirs = plain(words)
+    return next((name for name in category_names(event) if theirs and plain(name) == theirs), "")
+
+
 def category_by(event, problem) -> str:
     """The category that a team is in because it picked this problem, or "" where that isn't said there."""
-    theirs = plain(problem.category) if problem else ""
-    return next((name for name in category_names(event) if theirs and plain(name) == theirs), "")
+    return known_category(event, problem.category) if problem else ""
 
 
 def size_limits(event) -> tuple[int, int]:
@@ -171,15 +176,24 @@ def sorted_into(event, problems) -> dict[str, list[Problem]]:
 BY_NUMBER = re.compile(r"(?:(?:ps|problem)(?: statement)?(?: no| number| id)? ?)?0*(\d+)")
 
 
-def find_problem(problems, text) -> Problem | None:
-    """The one of these that somebody means: by its title, by its number, or by both ("2. Clean water"). They may write out a long title
-    of which the list shows only the beginning."""
+NUMBER_IN_FRONT = re.compile(r"^(?:(?:problem statement|[a-z]{1,8}) ?)?\d+ ")  # of words that spreadsheets.reading.plain has made plain
+
+
+def problems_meant(problems, text, category="") -> list[Problem]:
+    """Those of these problems that somebody can mean: by the title, by the number, or by both ("2. Clean water", "PS-07"). A title may
+    stand there without the number that it has on the list, and all of a long one of which the list shows only the beginning. Where more
+    than one has this title, the category says which."""
     words = plain(text)
     if not words:
-        return None
-    titles = {plain(problem.title): problem for problem in problems}
-    return (titles.get(words) or titles.get(re.sub(r"^\d+ ", "", words)) or _numbered(problems, text, BY_NUMBER.fullmatch(words))
-            or next((problem for problem in problems if problem.title.endswith("…") and words.startswith(plain(problem.title))), None))
+        return []
+    both = (words, NUMBER_IN_FRONT.sub("", words))
+    found = ([problem for problem in problems if plain(problem.title) == words]
+             or [problem for problem in problems if plain(without_number(problem.title)) in both])
+    if not found:
+        one = _numbered(problems, text, BY_NUMBER.fullmatch(words))
+        return [one] if one else [problem for problem in problems if problem.title.endswith("…") and words.startswith(plain(problem.title))][:1]
+    in_it = [problem for problem in found if plain(problem.category) == plain(category)]
+    return in_it if len(found) > 1 and in_it else found
 
 
 def _numbered(problems, text, number) -> Problem | None:

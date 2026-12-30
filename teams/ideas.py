@@ -18,7 +18,7 @@ from ops.moments import in_words
 from spreadsheets.reading import plain
 
 from .models import LINKS, Problem, Team, shorter
-from .selectors import category_by, find_problem, ideas_closed, membership_of, problems_are_out, rules_of, sorted_into, work_of
+from .selectors import category_by, ideas_closed, known_category, membership_of, problems_are_out, problems_meant, rules_of, sorted_into, work_of
 from .services import TeamError, set_rules
 
 LONGEST = {name: Team._meta.get_field(name).max_length for name in ("project_title", "category", *LINKS)}
@@ -155,7 +155,7 @@ def _put_into(team, category) -> None:
 @transaction.atomic
 def change_work(team, by, *, problem, category, **idea) -> Team:
     """An organiser writes down what a team works on. Its problem may be one that is full."""
-    category = category_by(team.event, problem) or category
+    category = category_by(team.event, problem) or known_category(team.event, category) or category
     if (team.problem, team.category) != (problem, category):
         team.problem, team.category = problem, category
         team.save(update_fields=["problem", "category"])
@@ -190,10 +190,11 @@ def read_work(problems, row) -> tuple[dict, list[str]]:
     problems: the list of the event. row: {the name of a column: what is in it}, not always with all of them.
     """
     title, category, picked = (_cell(row, name) for name in ("project_title", "category", "problem"))
+    meant = problems_meant(problems, picked, category)
     given = {name: link for name in (*LINKS, *(name for name in row if name.startswith(MORE_LINK))) if (link := _cell(row, name))}
     links = {name: address for name, link in given.items() if (address := _address(link))}
     work = {
-        "problem": find_problem(problems, picked), "words": str(row.get("project_description") or "").strip(),
+        "problem": meant[0] if len(meant) == 1 else None, "words": str(row.get("project_description") or "").strip(),
         "links": {name: address for name, address in links.items() if name in LINKS},
         "more_links": {name.removeprefix(MORE_LINK): address for name, address in links.items() if name not in LINKS},
         "title": shorter(title, LONGEST["project_title"]), "category": shorter(category, LONGEST["category"]),
@@ -202,7 +203,9 @@ def read_work(problems, row) -> tuple[dict, list[str]]:
         work["words"] = work["words"] or title  # the whole of it, where there is room for it
     theirs = category_by(work["problem"].event, work["problem"]) if work["problem"] else ""
     left_out = {
-        f"\"{shorter(picked, SHOWN)}\" is left out, because it isn't on the list of problem statements.": picked and not work["problem"],
+        f"\"{shorter(picked, SHOWN)}\" is left out, because it isn't on the list of problem statements.": picked and not meant,
+        f"\"{shorter(picked, SHOWN)}\" is left out, because {len(meant)} problem statements have this title. Write the number of the right one.":
+            len(meant) > 1,
         **{f"\"{shorter(link, SHOWN)}\" is left out, because it isn't a web address.": name not in links for name, link in given.items()},
         f"the end of \"{shorter(title, SHOWN)}\" is left out: a title has {LONGEST['project_title']} characters at most.":
             title not in (work["title"], work["words"]),
