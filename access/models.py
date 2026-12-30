@@ -70,7 +70,7 @@ class EventJob(models.Model):
     objects = EventJobQuerySet.as_manager()
 
     class Meta:
-        ordering = ["event", "person__full_name"]
+        ordering = ["event", "person__full_name", "job"]
         verbose_name = "job at an event"
         verbose_name_plural = "jobs at events"
         constraints = [models.UniqueConstraint(fields=["event", "person", "job"], name="event_job_unique")]
