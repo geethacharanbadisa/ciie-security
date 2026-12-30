@@ -9,6 +9,7 @@ from certificates import services as certificates
 from details import services as details
 from events import services as events
 from events.models import Event
+from helpdesk import services as helpdesk
 from judging import services as judging
 from notices import services as notices
 from ops.words import counted
@@ -24,7 +25,7 @@ from .moving import how_far
 def once_more(old, by, **values) -> Event:
     """A new draft with everything that was set up for the old event. values: its name, when it is and where."""
     event = events.make_event(by, kind=old.kind, summary=old.summary, description=old.description, **values)
-    for module in (events, details, teams, judging, programme, certificates, notices, uploads):
+    for module in (events, details, teams, judging, programme, helpdesk, certificates, notices, uploads):
         module.set_up_like(event, old, how_far(old, event))
     return event
 

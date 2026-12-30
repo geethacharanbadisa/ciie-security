@@ -8,8 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from access.rules import Rights
 from details.fields import details_of
-from helpdesk.selectors import can_call, open_call_of, open_calls_for
+from helpdesk.selectors import ANSWERS, can_call, open_call_of, open_calls_for, rules_of, who_sees_calls_of
 from judging.selectors import answers_for, answers_of, rounds_for_students
 from ops.words import in_whatsapp
 from programme.selectors import today_at
@@ -40,6 +41,7 @@ def _team_page(request, place, *, start=None, mate=None):
             messages.error(request, " ".join(wrong))
     others_ask = looking.can_ask(event)  # people without a team
     questions, times, work = list(event.questions_asked()), times_of(team) if team else {}, work_of(event)
+    call = open_call_of(team) if team else None
     return render(request, "teams/own_team.html", {
         "event": event, "today": today_at(event), "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0),
         "locked": locked, "closed": closed, "is_leader": is_leader,
@@ -51,7 +53,7 @@ def _team_page(request, place, *, start=None, mate=None):
         "who_asks": looking.who_asks(team) if is_leader and not closed else [], "is_full": len(people) >= high, "can_look": can_add and others_ask, "places": high - len(people),
         "work": work, "missing": work.missing_from(team) if team else "", "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
         "questions": questions, "unanswered": unanswered(place, questions), "about_you": details_of(event, request.user, added_only=True),
-        "can_cancel": not why_they_stay(place), "call": open_call_of(team) if team else None, "can_call": can_call(event),
+        "can_cancel": not why_they_stay(place), "call": call, "seen_by": who_sees_calls_of(team) if call else "", "can_call": can_call(event),
         "never_in": [one.registration.person for one in people if not one.registration.person.last_login] if is_leader else [],
         "way_in": in_whatsapp(how_to_sign_in(place)), "answer": answers_for(request.user, [event]).get(event.pk),
         "ending": endings_for(request.user, [event]).get(event.pk),
@@ -199,6 +201,7 @@ def mentor_teams(request, slug):
     times, answers, won = times_of_each(job.event, teams), answers_of(teams), won_by_teams(job.event)
     return render(request, "teams/mentor.html", {
         "event": job.event, "today": today_at(job.event, only_news=True), "rounds": job.event.rounds.all(),
-        "calls": open_calls_for(job), "can_call": can_call(job.event),
+        "calls": open_calls_for(job), "can_call": can_call(job.event) and rules_of(job.event).mentors_too,
+        "sees_every_call": job.event.has("help") and Rights(request.user, job.event).can(ANSWERS),
         "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk], answers.get(team.pk), won.get(team.pk)) for team in teams],
     })

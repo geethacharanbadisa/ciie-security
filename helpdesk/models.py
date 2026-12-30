@@ -1,5 +1,6 @@
-"""When a team needs help: what is wrong, and who is on the way."""
+"""When a team needs help: what is wrong, who is on the way, and who gets the calls."""
 
+import pghistory
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -40,3 +41,18 @@ class Call(models.Model):
     @property
     def how_long_ago(self) -> str:
         return ago(self.asked_at)
+
+
+@pghistory.track()
+class HelpRules(models.Model):
+    """Who gets the calls of an event, besides its organisers and whoever was picked for them (access/parts.py). An event without a row goes
+    by the defaults (selectors.rules_of)."""
+
+    event = models.OneToOneField("events.Event", on_delete=models.CASCADE, related_name="help_rules")
+    mentors_too = models.BooleanField("each mentor gets the calls of their own teams", default=True)
+
+    class Meta:
+        verbose_name = verbose_name_plural = "rules for calls for help"
+
+    def __str__(self):
+        return f"Calls for help at {self.event}"

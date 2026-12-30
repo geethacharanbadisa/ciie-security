@@ -10,6 +10,7 @@ from django.utils.text import get_text_list
 from access.models import FacultyRequest
 from attendance.models import ChangeRequest
 from events.models import Event
+from helpdesk.selectors import in_short, nobody_is_coming
 from home.words import moment
 from judging.selectors import rounds_to_decide, without_a_mark_sheet
 from ops.once import once
@@ -30,7 +31,13 @@ class Waiting:
 
 @once
 def waiting_for(admin) -> list[Waiting]:
-    return [*_who_goes_on(), *_attendance_changes(), *_events(), *_mark_sheets(), *_winners(admin), *_faculty()]
+    return [*_calls_for_help(), *_who_goes_on(), *_attendance_changes(), *_events(), *_mark_sheets(), *_winners(admin), *_faculty()]
+
+
+def _calls_for_help():
+    for event, calls in nobody_is_coming(Event.objects.all()).items():
+        yield Waiting(event.title, "lifebuoy", f"{counted(len(calls), 'team needs', 'teams need')} help, and nobody is on the way: {in_short(calls)}.",
+                      reverse("event_help", args=[event.slug]), "See who needs help")
 
 
 def _who_goes_on():

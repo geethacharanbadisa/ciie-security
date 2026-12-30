@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from django.utils.text import get_text_list
 
 from access.models import EventJob
-from access.parts import PARTS, jobs_at, parts_of
+from access.parts import jobs_at, parts_of
 from details.fields import fields_of
 from details.models import FieldDefinition
 from spreadsheets.reading import plain
@@ -130,9 +130,9 @@ def _of_jobs(event):
                        ("email", "Email"), ("phone", "Phone"), ("rooms", "Rooms, for volunteers (like L502, L503)")):
         yield Target(key, label, key in ("name", "role"), headings.JOBS[key])
     for name, ways in headings.switches().items():
-        parts = {job: known[name] for job in PARTS if name in (known := parts_of(job, event))}
+        parts = {job: known[name] for job in JOB_WORDS.values() if name in (known := parts_of(job, event))}
         if parts:
-            who = " and ".join(f"{EventJob.Job(job).label.lower()}s" for job in parts)
+            who = get_text_list([f"{job.label.lower()}s" for job in parts], "and")
             yield Target(name, f"{next(iter(parts.values())).label} (Yes/No, for {who})", False, ways)
 
 

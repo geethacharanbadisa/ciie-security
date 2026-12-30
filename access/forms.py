@@ -50,7 +50,7 @@ class JobForm(forms.Form):
         shown = row.parts if parts is None else parts
         for name, part in self.parts.items():
             self.fields[name] = forms.BooleanField(label=part.label, help_text=part.help, initial=name in shown, required=False)
-        if self.parts or row.job == Job.JUDGE:
+        if row.job == Job.JUDGE or self.parts and row.job != Job.MENTOR:  # a mentor who stops is removed, and their teams get another one
             self.fields["is_active"] = forms.BooleanField(
                 label="Active", help_text="Off: they keep the job but can't do anything with it.", initial=row.is_active, required=False)
 
@@ -59,8 +59,8 @@ class JobForm(forms.Form):
         return {name: self.cleaned_data[name] for name in self.parts}
 
     def groups(self) -> list[tuple]:
-        """[(title, switches)]: an organiser's many switches by subject, a volunteer's few together."""
-        groups = [("What they can do", list(self.parts))] if self.row.job == Job.VOLUNTEER else GROUPS
+        """[(title, switches)]: an organiser's many switches by subject, the few of anyone else together."""
+        groups = GROUPS if self.row.job == Job.ORGANISER else [("What they can do", list(self.parts))]
         groups = [(title, [self[name] for name in names if name in self.parts]) for title, names in groups]
         return [(title, fields) for title, fields in groups if fields]
 

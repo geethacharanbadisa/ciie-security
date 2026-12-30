@@ -13,6 +13,7 @@ from django.utils.text import capfirst, get_text_list
 from access.models import EventJob
 from events.notify import when_and_where
 from events.selectors import everyone_to_tell
+from helpdesk.selectors import ANSWERS
 from judging.rubric import sheets_of
 from mailer.letters import Button, Facts
 from mailer.selectors import for_many_a_day
@@ -33,6 +34,7 @@ from .letter import Addressee, Letter, at, day, in_short, named, today
 Job = EventJob.Job
 EVENING = time(17)  # when a reminder goes out by itself
 PICK = "pick a problem statement"
+CALLS = ("Calls for help", "You see every team that calls for help, in any room. Say that you are coming, and go there.")  # for whoever was picked
 
 
 def _with_their_teams(places) -> list[Registration]:
@@ -101,6 +103,8 @@ def what_they_do(event) -> dict[Person, list[tuple[str, str]]]:
             details[job.person].append(("The teams you help", named(mentored[job.person_id])))
         elif job.job == Job.VOLUNTEER and event.has("rooms") and job.rooms.all():
             details[job.person].append(("Your rooms", ", ".join(room.name for room in job.rooms.all())))
+        if job.job != Job.ORGANISER and event.has("help") and job.allows(ANSWERS) and CALLS not in details[job.person]:
+            details[job.person].append(CALLS)
     return {person: [("You are", get_text_list(theirs, "and")), *details[person]] for person, theirs in names.items()}
 
 

@@ -27,6 +27,7 @@
 
 /* Something to switch on or off: ui/switch.html, in a <fieldset class="switches"> */
 .switches { margin-bottom: var(--s-300); }
+.switches.panel > .switch-row:first-child { padding: 0; border-top: 0; }
 .switches legend { margin-bottom: var(--s-50); font-size: 16px; line-height: 24px; font-weight: 600; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-200); padding: var(--s-100) 0; border-top: 1px solid var(--line); cursor: pointer; }
 .switch-name { display: block; font-weight: 500; }
@@ -312,6 +313,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .names details > :not(summary) { margin: var(--s-100) var(--s-200); }
 .names .table th { font-weight: 500; }
 .tick.has-box { grid-template-columns: 20px 32px minmax(0, 1fr) auto; gap: var(--s-100); cursor: pointer; }
+.tick.has-box.is-plain { grid-template-columns: 20px minmax(0, 1fr); }
 .tick.has-box .form-check-input { margin: 0; }
 .remark { font-size: 14px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
 .goes-on { display: flex; align-items: center; gap: var(--s-100); margin: 0; white-space: nowrap; }

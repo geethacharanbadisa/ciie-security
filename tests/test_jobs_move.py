@@ -27,7 +27,7 @@ OLD_TABLES = [
     "events_event_coordinators", "events_event_door_team",
 ]
 # What a supervisor could do who was just added: look around, and what their switches allowed from the start.
-SUPERVISOR = {"run_event", "see_marks", "edit_teams", "edit_allocations", "edit_rounds", "download", "see_floors", "see_progress",
+SUPERVISOR = {"answer_calls", "run_event", "see_marks", "edit_teams", "edit_allocations", "edit_rounds", "download", "see_floors", "see_progress",
               "take_attendance", "judge_attendance"}
 VOLUNTEER = {"take_attendance", "judge_attendance", "see_progress", "see_floors"}
 
@@ -138,7 +138,7 @@ def test_supervisors_and_coordinators_keep_their_rights(moved, db):
     was = moved["supervisors"]
     hack, talk = was.hack, was.talk
     assert may_do(was.plain, hack) == SUPERVISOR
-    assert may_do(was.picked, hack) == {"run_event", "take_attendance", "judge_attendance", "change_marks", "add_judges"}
+    assert may_do(was.picked, hack) == {"run_event", "answer_calls", "take_attendance", "judge_attendance", "change_marks", "add_judges"}
     assert may_do(was.switched_off, hack) == set()
     assert may_do(was.both, hack) == SUPERVISOR - {"see_marks"} | {"publish", "edit_event"}  # their own switches still count
     assert may_do(was.both_off, hack) == may_do(was.coordinator, hack) == SUPERVISOR | {"edit_event"}

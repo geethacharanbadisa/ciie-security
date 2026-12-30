@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}An admin ticks who sees every call for help, besides the organisers. helpers: selectors.helpers_of; mentors_too: whether each mentor gets
+the calls of their own teams.{% endcomment %}
+{% block title %}Who gets the calls · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'event_help' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Who needs help</a>
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Who gets the calls for help?</h1>
+    <p>The organisers and the admins see every call. Tick who else sees all of them, from every room. They find the page on My events.</p>
+  </div>
+</header>
+{% if helpers %}
+<form method="post" data-list data-none="Nobody on this list matches." data-one="1 person matches." data-many="people match.">{% csrf_token %}
+  {% if "mentors" in event.blocks %}
+  <fieldset class="switches panel">
+    <label class="switch-row" for="mentors">
+      <span><span class="switch-name">Each mentor sees the calls of their own teams</span><span class="switch-help">They get an email too. Off: only the organisers, the admins and whoever you tick here see a call.</span></span>
+      <input class="switch" type="checkbox" id="mentors" name="mentors" value="1"{% if mentors_too %} checked{% endif %}>
+    </label>
+  </fieldset>
+  {% endif %}
+  {% include "ui/find_box.html" with words="Find a name, a job or a room" %}
+  <div class="over-list"><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
+  <ul class="names">
+    {% for helper in helpers %}{% with person=helper.person %}
+    <li data-name="{{ person.display_name|lower }} {{ helper.does|lower }} {{ person.employee_id|default:""|lower }} {{ person.student_id|default:""|lower }}" data-testid="helper">
+      <label class="tick has-box is-plain" for="helper-{{ person.pk }}">
+        <input class="form-check-input" type="checkbox" id="helper-{{ person.pk }}" name="ids" value="{{ person.pk }}"{% if helper.picked %} checked{% endif %}>
+        <span class="tick-name">{{ person.display_name }}<small>{{ helper.does }}</small></span>
+      </label>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  <div class="ticked-bar"><strong data-ticked></strong><button class="btn btn-primary" type="submit">Save</button></div>
+</form>
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2>Nobody helps here yet</h2>
+  <p>Give people a job first, such as volunteer or mentor. Then you can tick them here.</p>
+  <a class="btn btn-primary" href="{% url 'event_people' event.slug %}">Who does what</a>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endblock %}

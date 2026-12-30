@@ -4,7 +4,7 @@ they lead it; locked: why it can't change any more, closed: why nobody can join 
 the forms for a new team and for one more teammate; work: what the team can still do about its problem and its idea; can_look: others can ask its leader to join, while it has places;
 never_in: for whoever leads it, those who have never signed in, and way_in: what opens WhatsApp with the way in for them;
 about_you: what the organisers noted about them; answer: judging.selectors.Answer; ending: results.selectors.Ending. What
-teams/_find.html, teams/_who_asks.html and helpdesk/_own.html need comes along.{% endcomment %}
+teams/_find.html, teams/_who_asks.html and helpdesk/_own.html need comes along. While the team waits for help, that comes first.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -18,6 +18,7 @@ teams/_find.html, teams/_who_asks.html and helpdesk/_own.html need comes along.{
     </div>
   </header>
 
+  {% if call %}{% include "helpdesk/_own.html" %}{% endif %}
   {% include "programme/_today.html" %}
   {% if ending %}
   <section class="next-step{% if not ending.won %} is-quiet{% endif %} mb-4" data-testid="ending">
@@ -39,7 +40,7 @@ teams/_find.html, teams/_who_asks.html and helpdesk/_own.html need comes along.{
   {% if team %}
   {% include "times/_own.html" with time=next_time %}
   {% include "teams/_who_asks.html" %}
-  {% include "helpdesk/_own.html" %}
+  {% if not call %}{% include "helpdesk/_own.html" %}{% endif %}
   {% include "teams/_to_do.html" %}
   {% if team.number or team.room or team.mentor_display or "rooms" in event.blocks %}
   <section class="panel mb-4" aria-labelledby="about">

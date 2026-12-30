@@ -12,10 +12,10 @@ from django.http import Http404
 from django.utils import timezone
 
 from access.models import EventJob
-from access.parts import FOLLOWS, GROUPS, ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_PARTS, parts_of
+from access.parts import ANYONE_PARTS, FOLLOWS, GROUPS, ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_PARTS, parts_of
 from access.rules import ACTIONS, Rights, can, must
 from access.selectors import Work, event_for, events_where
-from access.services import change_job, give_job, remove_job
+from access.services import change_job, give_job, pick_for, remove_job
 
 Job = EventJob.Job
 
@@ -41,7 +41,8 @@ def test_every_organiser_switch_is_on_the_page_once():
 def test_no_switch_shows_a_volunteer_any_marks():
     about_marks = {name for name in ORGANISER_PARTS if "marks" in name} | {"publish", "download"}
     assert not about_marks & set(VOLUNTEER_PARTS)
-    assert not set(FOLLOWS) & set(ORGANISER_PARTS) and set(FOLLOWS.values()) <= set(ORGANISER_PARTS)
+    assert not about_marks & set(ANYONE_PARTS)
+    assert not set(FOLLOWS) & set(ORGANISER_PARTS) and set(FOLLOWS.values()) <= {RUN_EVENT, *ORGANISER_PARTS}
 
 
 # --- Asking ---------------------------------------------------------------------------------------
@@ -86,7 +87,7 @@ def test_a_misspelt_action_is_an_error_not_a_no(admin_user, hack):
 def test_a_volunteer_never_sees_marks_whatever_is_stored(make_person, hack):
     person = make_person()
     row, _ = give_job(hack, person, Job.VOLUNTEER, switches={"see_marks": True, "change_marks": True})
-    assert set(row.parts) == set(VOLUNTEER_PARTS)
+    assert set(row.parts) == set(VOLUNTEER_PARTS) - set(ANYONE_PARTS)  # those are only for whoever an admin picks
     EventJob.objects.filter(pk=row.pk).update(parts=[*ORGANISER_PARTS, *VOLUNTEER_PARTS])  # as if typed in the SQL console
     rights = Rights(person, hack)
     assert rights.can("take_attendance") and rights.can("see_progress")
@@ -248,7 +249,24 @@ def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
     assert set(ORGANISER_PARTS) - set(parts_of(Job.ORGANISER, ideathon)) == {"see_floors"}  # it has no rooms
     for event in (talk, session, ideathon):
         assert list(parts_of(Job.VOLUNTEER, event)) == ["take_attendance"]
-    assert parts_of(Job.JUDGE, hack) == {}
+    assert "answer_calls" in parts_of(Job.VOLUNTEER, hack) and "answer_calls" not in parts_of(Job.ORGANISER, hack)  # every organiser may do that
+    for job in (Job.JUDGE, Job.MENTOR):
+        assert list(parts_of(job, hack)) == ["answer_calls"] and parts_of(job, ideathon) == {}
+
+
+def test_whoever_helps_can_be_picked_for_a_part(hack, make_event, make_person):
+    """An admin picks people for it, whatever they do at the event. Who isn't picked any more doesn't have it any more."""
+    judge, mentor, volunteer = (make_person(kind=kind) for kind in ("faculty", "faculty", "student"))
+    for person, job in ((judge, Job.JUDGE), (mentor, Job.MENTOR), (mentor, Job.JUDGE), (volunteer, Job.VOLUNTEER)):
+        give_job(hack, person, job)
+        assert not can(person, "answer_calls", hack) and hack not in events_where(person, "answer_calls")
+    pick_for("answer_calls", hack, [judge, mentor])
+    assert can(judge, "answer_calls", hack) and can(mentor, "answer_calls", hack) and not can(volunteer, "answer_calls", hack)
+    assert list(events_where(judge, "answer_calls")) == [hack] and not events_where(judge).exists()
+    assert not can(judge, "take_attendance", hack) and not can(judge, "answer_calls", make_event(kind="hackathon"))
+    pick_for("answer_calls", hack, [volunteer])
+    assert can(volunteer, "answer_calls", hack) and can(volunteer, "take_attendance", hack)
+    assert not can(judge, "answer_calls", hack) and not can(mentor, "answer_calls", hack)
 
 
 # --- Where it stands ------------------------------------------------------------------------------

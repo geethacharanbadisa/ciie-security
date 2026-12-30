@@ -62,6 +62,7 @@ NAMES = {
     "reports.Report": ("report", "reports", ("event",)),
     "programme.Point": ("line of the plan", "lines of the plan", ()),
     "programme.News": ("line of news", "lines of news", ()),
+    "helpdesk.HelpRules": ("rules for calls for help", "rules for calls for help", ("event",)),
     "notices.Notice": ("message", "messages", ()),
     "notices.EmailRules": ("rules for emails", "rules for emails", ("event",)),
     "events.Question": ("question at sign-up", "questions at sign-up", ()),

@@ -35,7 +35,7 @@ BLOCKS = {
     "rooms": Block("Every team gets a room", "Volunteers look after rooms, and take attendance room by room.", needs="teams"),
     "times": Block("Every team gets a time", "So nobody waits all day for their turn.", needs="teams"),
     "mentors": Block("Someone guides the teams", "Faculty members help their teams, and never judge them.", needs="teams"),
-    "help": Block("Teams can call for help", "One of them types what is wrong, and their mentor and the organisers see it.", needs="teams"),
+    "help": Block("Teams can call for help", "One of them types what is wrong. Their mentor, the organisers and whoever you pick see it.", needs="teams"),
     "judges": Block("Judges give marks", "Faculty members mark the teams that the organisers give them.", needs="teams"),
     "rounds": Block("More than one round", "The best teams of a round go on to the next one.", needs="judges"),
     "winners": Block("Show the winners", "On the event's page, once two people have checked them."),

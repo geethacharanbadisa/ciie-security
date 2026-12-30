@@ -90,7 +90,8 @@ class EventJob(models.Model):
 
     def allows(self, action: str) -> bool:
         if self.job == self.Job.ORGANISER:
-            return action == RUN_EVENT or FOLLOWS.get(action, action) in self.parts_on
+            action = FOLLOWS.get(action, action)
+            return action == RUN_EVENT or action in self.parts_on
         return action in self.parts_on
 
 

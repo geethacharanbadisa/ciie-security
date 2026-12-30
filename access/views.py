@@ -179,8 +179,8 @@ def job(request, slug, pk):
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
-                if "is_active" in form.fields:
-                    change_job(row, switches=form.switches, is_active=form.cleaned_data["is_active"])
+                if form.parts or "is_active" in form.fields:
+                    change_job(row, switches=form.switches, is_active=form.cleaned_data.get("is_active"))
                 if "rooms" in form.fields:
                     set_volunteer_rooms(row, form.cleaned_data["rooms"])
         except RoomsRefused as exc:

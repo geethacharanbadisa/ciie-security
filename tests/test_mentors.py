@@ -134,9 +134,9 @@ def test_only_faculty_members_mentor_and_only_at_a_hackathon(client, page, hack,
     assert not student.is_faculty and not hack.jobs.exists()
     page.add(kind="faculty", name="Dr. New", id_number="EMP601", job="mentor")
     assert mentors(hack) == {"Dr. New"} and "No teams yet" in page.html()
-    # There are no switches or rooms to choose: their page only says who they are.
+    # There are no rooms to choose: their page says who they are, and an admin can pick them for the calls for help.
     theirs = client.get(page.url("event_job", hack.jobs.mentors().get().pk))
-    assert not theirs.context["form"].fields and ("Employee ID", "EMP601") in theirs.context["details"]
+    assert list(theirs.context["form"].fields) == ["answer_calls"] and ("Employee ID", "EMP601") in theirs.context["details"]
     talk = Page(client, make_event(title="Talk"))
     assert "Mentor" not in talk.html(q="EMP201") and talk.give(asha, "mentor").status_code == 403
 

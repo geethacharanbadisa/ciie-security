@@ -21,6 +21,7 @@ from access.rules import Rights, must
 from access.selectors import event_for, volunteer_rooms
 from attendance.selectors import open_links
 from events.models import Event
+from helpdesk.selectors import ANSWERS
 from judging.models import Assignment
 from judging.selectors import chosen_round
 from people.navigation import next_page
@@ -64,6 +65,7 @@ def _on_the_page(request, event) -> dict:
         "without_a_room": without_a_room if theirs is None and chosen is None else [],
         "open_links": open_links(request.user, event), "is_organiser": rights.can(RUN_EVENT), "can_floors": rights.can("see_floors"),
         "can_note_judges": rights.can("judge_attendance"), "can_progress": rights.can("see_progress"),
+        "sees_every_call": event.has("help") and rights.can(ANSWERS),
     }
 
 

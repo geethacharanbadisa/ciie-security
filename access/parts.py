@@ -2,7 +2,8 @@
 
 An organiser runs one event. What else they may do there is in ORGANISER_PARTS, and an admin switches each part on or
 off for one person at one event. A volunteer helps on the day: VOLUNTEER_PARTS has nothing about marks, so no switch
-can ever show them any. Judges and mentors have no switches: a judge marks their own teams, a mentor sees theirs.
+can ever show them any. A judge marks their own teams and a mentor sees theirs, without a switch. What anyone who helps
+can be picked for is in ANYONE_PARTS.
 """
 
 from dataclasses import dataclass
@@ -43,20 +44,25 @@ ORGANISER_PARTS = {
     "manage_fields": Part("Manage fields and imports", "Define the student and faculty detail fields, and match Excel columns on import.", False, "teams"),
 }
 
+ANYONE_PARTS = {
+    "answer_calls": Part("Answer calls for help", "See every team that calls for help, in any room, and say that somebody is coming.", False, "help"),
+}
+
 VOLUNTEER_PARTS = {
     "take_attendance": Part("Take attendance", "Mark who came. With rooms: teams and their members, present or absent.", True, "names",
                             also="Team attendance"),
     "judge_attendance": Part("Faculty attendance", "Mark faculty present or absent in each round.", True, "rooms"),
     "see_progress": Part("See marking progress", "See which teams each faculty member has submitted marks for (never the marks).", True, "rooms"),
     "see_floors": Part("See floor lists", "Open the page Room by room, and print it or download it.", True, "rooms"),
+    **ANYONE_PARTS,
 }
 
-PARTS = {"organiser": ORGANISER_PARTS, "volunteer": VOLUNTEER_PARTS}
+PARTS = {"organiser": ORGANISER_PARTS, "volunteer": VOLUNTEER_PARTS, "judge": ANYONE_PARTS, "mentor": ANYONE_PARTS}
 
 JOB_NEEDS = {"volunteer": "names", "judge": "judges", "mentor": "mentors"}  # {job: the block without which an event has none}
 
-# What an organiser may do because they may do the other: the volunteers' finer switches.
-FOLLOWS = {"judge_attendance": "take_attendance", "see_progress": "see_floors"}
+# What an organiser may do because they may do the other: the finer switches of those who help.
+FOLLOWS = {"judge_attendance": "take_attendance", "see_progress": "see_floors", "answer_calls": RUN_EVENT}
 
 # How an organiser's switches are grouped on the page (each is in one group).
 GROUPS = [

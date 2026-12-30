@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}{% comment %}What happens in the rooms of an event, floor by floor, or for a volunteer in theirs. floors, without_a_room: from hackathon/by_floor.py;
-every_floor: [(its name, its block, its floor, whether only this one shows)]; open_links: where they can take attendance now.{% endcomment %}
+every_floor: [(its name, its block, its floor, whether only this one shows)]; open_links: where they can take attendance now; sees_every_call: whether this
+person gets the calls for help of all teams.{% endcomment %}
 {% block title %}{% if mine %}Your rooms{% else %}Room by room{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -12,10 +13,11 @@ every_floor: [(its name, its block, its floor, whether only this one shows)]; op
     <h1 class="heading-3">{% if mine %}Your rooms{% else %}Room by room{% endif %}</h1>
     <p>Who is in {% if mine %}the rooms that you look after{% else %}each room{% endif %}{% if can_progress %}, and whose marks are in. The marks themselves never show here{% endif %}.</p>
   </div>
-  {% if floors %}
+  {% if floors or mine and sees_every_call %}
   <div class="tool-actions">
-    <a class="btn btn-quiet" href="{% querystring print=1 %}" target="_blank">{% include "ui/icon.html" with name="printer" %}Print</a>
-    {% if can_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors_export' event.slug %}{% querystring %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+    {% if mine and sees_every_call %}<a class="btn btn-quiet" href="{% url 'event_help' event.slug %}">{% include "ui/icon.html" with name="lifebuoy" %}All calls for help</a>{% endif %}
+    {% if floors %}<a class="btn btn-quiet" href="{% querystring print=1 %}" target="_blank">{% include "ui/icon.html" with name="printer" %}Print</a>{% endif %}
+    {% if floors and can_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors_export' event.slug %}{% querystring %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
   </div>
   {% endif %}
 </header>

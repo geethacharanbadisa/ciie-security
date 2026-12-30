@@ -61,6 +61,15 @@ def change_job(row: EventJob, *, switches=None, is_active=None) -> EventJob:
     return row
 
 
+@transaction.atomic
+def pick_for(part: str, event, people) -> None:
+    """These people have this part, whatever they do at the event, and nobody else has it."""
+    picked = {person.pk for person in people}
+    for row in event.jobs.filter(job__in=[job for job, parts in PARTS.items() if part in parts]):
+        if (row.person_id in picked) != (part in row.parts):
+            change_job(row, switches={part: row.person_id in picked})
+
+
 def remove_job(row: EventJob) -> bool:
     """Take the job away: whether it is gone. A judge who still has mark sheets is switched off instead, so that these stay. The teams
     of a mentor must have another one first."""

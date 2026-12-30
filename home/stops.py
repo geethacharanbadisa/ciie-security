@@ -350,6 +350,8 @@ def _help(event, rights) -> Stop | None:
         return None
     stop = Stop("Teams that need help", "lifebuoy", "On the day, a team that is stuck calls for help on its page.", _to("event_help", event),
                 "See who needs help", on_the_day=3)
+    if rights.is_admin and not event.is_over:
+        stop.links = [("Who gets the calls", _to("event_help_people", event))]
     calls = open_calls(event)
     waiting = sum(not call.taken_by_id for call in calls)
     if calls:

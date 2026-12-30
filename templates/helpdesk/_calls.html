@@ -1,14 +1,14 @@
-{% comment %}Teams that need help, for their mentor or the organisers. calls: the open ones; answer: the name of the address that takes the answer; is_organiser:
-the names of the teams lead to their pages, and it says who mentors them.{% endcomment %}
+{% comment %}Teams that need help. calls: the open ones; answer: the name of the address that takes the answer; all_teams: they are from the whole event, so it
+says who mentors each one, and for whoever runs the event (can) the name leads to the page of the team.{% endcomment %}
 <ul class="reg-list">
   {% for call in calls %}{% with team=call.team %}
   <li class="reg-row" data-testid="call">
     <div class="person">
-      {% if is_organiser %}<a class="r-title" href="{% url 'event_team' event.slug team.pk %}">{{ team.name }}</a>{% else %}<span class="r-title">{{ team.name }}</span>{% endif %}
+      {% if can.run_event %}<a class="r-title" href="{% url 'event_team' event.slug team.pk %}">{{ team.name }}</a>{% else %}<span class="r-title">{{ team.name }}</span>{% endif %}
       {% if team.room %} <span class="tag tag-blue">{{ team.room.name }}</span>{% endif %}
       {% if call.taken_by %} <span class="tag tag-green">{% if call.taken_by == user %}You are{% else %}{{ call.taken_by.display_name }} is{% endif %} on the way</span>{% else %} <span class="tag tag-red">Nobody is on the way</span>{% endif %}
       <p class="mb-0 mt-1">“{{ call.words }}”</p>
-      <span class="caption-2 text-secondary">Called at {{ call.asked_at|date:"g:i A" }}, {{ call.how_long_ago }}{% if is_organiser and team.mentor_display %} · Mentor: {{ team.mentor_display }}{% endif %}</span>
+      <span class="caption-2 text-secondary">Called at {{ call.asked_at|date:"g:i A" }}, {{ call.how_long_ago }}{% if all_teams and team.mentor_display %} · Mentor: {{ team.mentor_display }}{% endif %}</span>
     </div>
     <form class="person-actions" method="post" action="{% url answer event.slug call.pk %}">{% csrf_token %}
       {% if not call.taken_by %}<button class="btn btn-primary btn-sm" type="submit" name="do" value="take">I'm coming</button>{% endif %}

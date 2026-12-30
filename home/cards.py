@@ -11,7 +11,7 @@ from access.rules import is_admin
 from access.selectors import events_where
 from attendance.selectors import as_it_stands, classrooms, open_links, where_to_tick
 from events.models import Event
-from helpdesk.selectors import open_calls_for
+from helpdesk.selectors import ANSWERS, in_short, nobody_is_coming, open_calls_for
 from judging.selectors import round_to_mark, rounds_to_judge
 from ops.words import counted
 from registrations.selectors import with_counts
@@ -49,8 +49,8 @@ class Card:
 
 def cards_for(person) -> list[Card]:
     """What waits for them now comes first, then the rest by the day of the event."""
-    cards = _say_yes(person) + _look_at_winners(person) + _run_events(person)
     jobs = person.jobs.current().exclude(event__status=Event.Status.CANCELLED).select_related("event").prefetch_related("rooms")
+    cards = _say_yes(person) + _look_at_winners(person) + _answer_calls(person, jobs) + _run_events(person)
     for job in jobs:
         if job.job == EventJob.Job.JUDGE:
             cards += _give_marks(job)
@@ -61,6 +61,27 @@ def cards_for(person) -> list[Card]:
         elif job.job == EventJob.Job.ORGANISER:
             cards += _write_report(job)
     return sorted(cards, key=lambda card: (not card.now, card.event.starts_at))
+
+
+# --- Teams that need help ---------------------------------------------------------------------------
+
+
+def _answer_calls(person, jobs) -> list[Card]:
+    """For whoever gets every call for help: a card while a team waits and nobody is on the way. Those who were picked for it, and don't
+    run the event, have the card all the time."""
+    waiting = nobody_is_coming(events_where(person, ANSWERS))
+    runs = {job.event_id for job in jobs if job.job == EventJob.Job.ORGANISER}
+    picked = {job.event for job in jobs if job.event_id not in runs and job.allows(ANSWERS) and job.event.has("help") and not job.event.is_over}
+    return [_calls_at(event, waiting.get(event, [])) for event in sorted({*waiting, *picked}, key=lambda event: event.starts_at)]
+
+
+def _calls_at(event, calls) -> Card:
+    card = Card("Answer calls for help", event, "lifebuoy", reverse("event_help", args=[event.slug]), "See the calls", moment(event.starts_at),
+                note="Nobody needs help right now." if event.is_on else "Teams that are stuck call for help on the day.")
+    if calls:
+        card.title, card.button, card.now = f"{counted(len(calls), 'team needs', 'teams need')} help", "See who needs help", True
+        card.state, card.note = f"Since {moment(calls[0].asked_at)}", in_short(calls)
+    return card
 
 
 # --- Judges -----------------------------------------------------------------------------------------
@@ -137,10 +158,9 @@ def _mentor_teams(job) -> list[Card]:
     note = ", ".join(teams) if len(teams) <= TEAMS_NAMED else f"{len(teams)} teams"
     card = Card("Mentor my teams", event, "users", reverse("mentor_teams", args=[event.slug]), "Open my teams",
                 moment(event.starts_at), note=note or NO_TEAMS, over=event.is_over)
-    if waiting := [call for call in open_calls_for(job) if not call.taken_by_id]:
+    if not job.allows(ANSWERS) and (waiting := [call for call in open_calls_for(job) if not call.taken_by_id]):  # or the card with every call says it
         card.title, card.icon, card.now = f"{counted(len(waiting), 'team needs', 'teams need')} you", "lifebuoy", True
-        card.state = f"Since {moment(waiting[0].asked_at)}"
-        card.note = " · ".join(f"{call.team.name}{f' in {call.team.room.name}' if call.team.room else ''}" for call in waiting[:TEAMS_NAMED])
+        card.state, card.note = f"Since {moment(waiting[0].asked_at)}", in_short(waiting)
     return [card]
 
 

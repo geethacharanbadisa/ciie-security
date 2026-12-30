@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% comment %}The teams that somebody mentors. calls: those of these teams that need help now; can_call: whether they can call, and their mentor gets it;
+sees_every_call: whether this mentor also gets the calls of all other teams.{% endcomment %}
 {% block title %}Teams you mentor · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -10,6 +12,7 @@
       <h1 class="heading-3">Teams you mentor</h1>
       <p>Who is in each team, where they sit and when the rounds are. You never judge these teams, and their marks aren't shown here.</p>
     </div>
+    {% if sees_every_call %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'event_help' event.slug %}">{% include "ui/icon.html" with name="lifebuoy" %}All calls for help</a></div>{% endif %}
   </header>
 
   {% include "programme/_today.html" %}

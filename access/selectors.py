@@ -10,7 +10,7 @@ from people.finder import listed_with, owners_of, taken_by
 from people.models import Person
 
 from .models import EventJob, FacultyRequest
-from .parts import FOLLOWS, RUN_EVENT, VOLUNTEER_PARTS
+from .parts import FOLLOWS, PARTS, RUN_EVENT
 from .rules import check_known, is_admin, may_start_events, must
 
 
@@ -21,11 +21,11 @@ def events_where(person, action: str = RUN_EVENT):
         return Event.objects.none()
     if is_admin(person):
         return Event.objects.all()
-    allowed = Q(job=EventJob.Job.ORGANISER)
-    if action != RUN_EVENT:
-        allowed &= Q(parts__contains=[FOLLOWS.get(action, action)])
-    if action in VOLUNTEER_PARTS:
-        allowed |= Q(job=EventJob.Job.VOLUNTEER, parts__contains=[action])
+    organisers, needed = Q(job=EventJob.Job.ORGANISER), FOLLOWS.get(action, action)
+    allowed = organisers if needed == RUN_EVENT else organisers & Q(parts__contains=[needed])
+    helpers = [job for job, parts in PARTS.items() if job != EventJob.Job.ORGANISER and action in parts]
+    if helpers:
+        allowed |= Q(job__in=helpers, parts__contains=[action])
     return Event.objects.filter(pk__in=person.jobs.current().filter(allowed).values("event"))
 
 

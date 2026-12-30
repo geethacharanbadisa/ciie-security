@@ -11,9 +11,9 @@ has switched on for them (access/parts.py). Whether someone is a student or a fa
 from django.core.exceptions import PermissionDenied
 
 from .models import EventJob, EventStarter
-from .parts import ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_PARTS
+from .parts import PARTS, RUN_EVENT
 
-ACTIONS = {RUN_EVENT, *ORGANISER_PARTS, *VOLUNTEER_PARTS}
+ACTIONS = {RUN_EVENT, *(name for parts in PARTS.values() for name in parts)}
 
 # What an organiser needs to give someone each job. Only an admin makes someone an organiser.
 GIVEN_WITH = {EventJob.Job.VOLUNTEER: "give_jobs", EventJob.Job.JUDGE: "add_judges", EventJob.Job.MENTOR: "add_judges"}
