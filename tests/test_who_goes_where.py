@@ -110,7 +110,7 @@ def test_the_teams_come_by_their_numbers(make_hackathon):
 def test_with_fewer_judges_than_rooms_they_stay_on_the_floor(make_hackathon):
     event = make_hackathon(teams=36, faculty=12)  # nine rooms are full, and there are only six pairs
     plan = make_plan(event, Wishes())
-    assert wrong(plan) == ["12 judges go from room to room during a round. There are 12 judges, and 9 rooms with 2 in each need 18."]
+    assert wrong(plan) == ["12 judges go from room to room in every round. There are 12 judges, and 9 rooms with 2 in each need 18."]
     assert all(len(floors) == 1 for floors in floors_of(plan).values())
     loads = [sum(judge in judges for judges in plan.judges[plan.rounds[0]].values()) for judge in event.jobs.judges()]
     assert loads == [6] * 12
@@ -361,6 +361,34 @@ def test_what_is_wrong_is_said_in_words(make_hackathon):
         "These judges can't come any more, and still have teams.": ["Prof. 02"],
         "1 person has no team.": ["Prof. 03 (mentor)"],
     }
+
+
+def test_who_goes_from_room_to_room_is_counted_for_each_round(make_hackathon):
+    """With other judges in the next round, others do it there. All of them together would sound like many more."""
+    event = make_hackathon(teams=3, faculty=4, rooms=["R101", "R102", "R103"], fit=1)
+    (first, second), teams, judges = event.rounds.all(), list(event.teams.order_by("pk")), list(event.jobs.judges().order_by("pk"))
+    for team, room in zip(teams, event.rooms.all()):
+        Team.objects.filter(pk=team.pk).update(room=room)
+
+    def walking() -> tuple[str, list[str]]:
+        return next((check.says, check.about) for check in Plan(event).checks() if "from room to room" in check.says)
+
+    why = " There are 4 judges, and 3 rooms with 2 in each need 6."
+    for round_, walkers, others in ((first, judges[:2], judges[2:]), (second, judges[2:], judges[:2])):
+        for judge in walkers:
+            give(judge, round_, *teams[:2])
+        for judge in others:
+            give(judge, round_, teams[2])
+    assert walking() == (f"2 judges go from room to room in every round.{why}", [
+        "Prof. 01 (Round 1: R101 and R102)", "Prof. 02 (Round 1: R101 and R102)", "Prof. 03 (Round 2: R101 and R102)", "Prof. 04 (Round 2: R101 and R102)"])
+    give(judges[0], second, teams[0], teams[1])
+    says, about = walking()
+    assert says == f"Up to 3 judges go from room to room in a round.{why}"
+    assert about[0] == "Prof. 01 (Round 1: R101 and R102; Round 2: R101, R102 and R103)" and len(about) == 4
+    first.assignments.all().delete()
+    give(judges[1], first, *teams)
+    give(judges[1], second, *teams[:2])
+    assert "Prof. 02 (R101, R102 and R103)" in walking()[1]  # the same rooms all the time
 
 
 def test_too_few_places_and_too_few_judges(make_hackathon):

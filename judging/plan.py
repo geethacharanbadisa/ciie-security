@@ -262,20 +262,30 @@ class Plan:
         return Check(f"Every judge has {''.join(set(each.values()))}{where if len(self.rounds) > 1 else ''}.")
 
     def _stay_in_a_room(self) -> Check:
-        walking, used = {}, {team.room for team in self.teams if team.room}
+        """How many judges have teams in more than one room. It counts each round for itself, because other judges may do it in the next one."""
+        walking, many, used = defaultdict(lambda: defaultdict(list)), [], {team.room for team in self.teams if team.room}
         for round_ in self.still_on:
             rooms = defaultdict(set)
             for team, judges in self.judges[round_].items():
                 for judge in judges if team.room else ():
                     rooms[judge].add(team.room)
-            when = f"{round_}: " if len(self.rounds) > 1 else ""
-            walking |= {judge: f"{judge} ({when}{get_text_list([str(room) for room in sorted(some, key=room_order)], 'and')})"
-                        for judge, some in rooms.items() if len(some) > 1 and judge not in walking}
+            some = {judge: sorted(theirs, key=room_order) for judge, theirs in rooms.items() if len(theirs) > 1}
+            many.append(len(some))
+            for judge, theirs in some.items():
+                walking[judge][get_text_list([str(room) for room in theirs], "and")].append(str(round_))
         if not walking:
             return Check("Every judge stays in one room during a round.")
         there, wanted = self.event.jobs.judges().active().count(), len(used) * self.per_team
         why = f" There {'is' if there == 1 else 'are'} {counted(there, 'judge')}, and {len(used)} rooms with {self.per_team} in each need {wanted}." if there < wanted else ""
-        return Check(f"{counted(len(walking), 'judge goes', 'judges go')} from room to room during a round.{why}", sorted(walking.values()))
+        most, alike = max(many), min(many) == max(many)
+        when = "during a round" if len(many) == 1 else "in every round" if alike else "in a round"
+        says = f"{counted(most, 'judge goes', 'judges go')} from room to room {when}.{why}"
+        return Check(says if alike else f"Up to {says}", sorted(f"{judge} ({'; '.join(self._in_rounds(rooms, rounds) for rooms, rounds in theirs.items())})"
+                                                                for judge, theirs in walking.items()))
+
+    def _in_rounds(self, rooms: str, rounds: list[str]) -> str:
+        """"R101 and R102" for whoever has these rooms in all the rounds, or else "Round 1 and Round 2: R101 and R102"."""
+        return rooms if len(rounds) == len(self.still_on) else f"{get_text_list(rounds, 'and')}: {rooms}"
 
     def _may_mark(self) -> Check:
         wrong = [f"{judge} and {team.name} ({why})" for round_ in self.still_on for team, judges in self.judges[round_].items()
