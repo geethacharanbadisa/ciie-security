@@ -241,6 +241,11 @@ class Event(models.Model):
         return self.entry == self.Entry.WALK_IN
 
     @property
+    def only_added(self) -> bool:
+        """Nobody signs up: the organisers put people on the list."""
+        return self.entry == self.Entry.ADDED
+
+    @property
     def entries(self) -> list[Entry]:
         """The ways in that this event can have. People can just come where there is a list of names to put them on, and nothing
         that needs them before the day, such as a team or a pass."""

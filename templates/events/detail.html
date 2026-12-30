@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ event.title }}{% endblock %}
-{% block meta_description %}{{ event.summary|default:event.title }} · {{ event.starts_at|date:"D j M Y" }}{% if event.venue %}, {{ event.venue }}{% endif %}. {% if event.is_walk_in %}Free, and nobody has to sign up.{% else %}Free to register on the {{ CLUB_NAME }} portal.{% endif %}{% endblock %}
+{% block meta_description %}{{ event.summary|default:event.title }} · {{ event.starts_at|date:"D j M Y" }}{% if event.venue %}, {{ event.venue }}{% endif %}. {% if event.is_walk_in %}Free, and nobody has to sign up.{% elif event.only_added %}The organisers add who takes part.{% else %}Free to register on the {{ CLUB_NAME }} portal.{% endif %}{% endblock %}
 {% block og_title %}{{ event.title }} · {{ CLUB_NAME }}{% endblock %}
-{% block og_description %}{% if event.summary %}{{ event.summary }}{% elif event.is_walk_in %}Free, and nobody has to sign up.{% else %}Free to register on the KL-CIIE portal.{% endif %}{% endblock %}
+{% block og_description %}{% if event.summary %}{{ event.summary }}{% elif event.is_walk_in %}Free, and nobody has to sign up.{% elif event.only_added %}The organisers add who takes part.{% else %}Free to register on the KL-CIIE portal.{% endif %}{% endblock %}
 {% block robots %}{% if event.status != 'published' or event.is_practice %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block body_attrs %} data-smooth{% endblock %}
 {% block content %}
@@ -39,7 +39,7 @@
       {% if event.venue %}<div class="fact">{% include "ui/icon.html" with name="pin" %}<div><div class="k">Where</div><div class="v">{{ event.venue }}</div></div></div>{% endif %}
       {% if team_rules and not event.seats %}<div class="fact">{% include "ui/icon.html" with name="users" %}<div><div class="k">Teams of</div><div class="v">{{ team_rules.size }} {{ team_rules.largest|pluralize:"person,people" }}</div></div></div>
       {% else %}<div class="fact">{% include "ui/icon.html" with name="users" %}<div><div class="k">Seats</div><div class="v">{% if event.seats %}{{ event.seats_left }} of {{ event.seats }} left{% else %}No limit{% endif %}</div></div></div>{% endif %}
-      <div class="fact">{% include "ui/icon.html" with name="student" %}<div><div class="k">Who can join</div><div class="v">{% if event.kl_only %}KL students only{% else %}Everyone{% endif %}</div></div></div>
+      <div class="fact">{% include "ui/icon.html" with name="student" %}<div><div class="k">Who can join</div><div class="v">{% if event.only_added %}Only people the organisers add{% elif event.kl_only %}KL students only{% else %}Everyone{% endif %}</div></div></div>
       {% if event.earns_points %}<div class="fact">{% include "ui/icon.html" with name="seal-check" %}<div><div class="k">Points</div><div class="v">Earns SIL points{% if event.points_note %}: {{ event.points_note }}{% endif %}</div></div></div>{% endif %}
     </div>
 
@@ -83,7 +83,7 @@
         {% else %}
           <div class="eyebrow mb-1">Entry</div>
           <div class="price">Free</div>
-          <p class="text-secondary mb-0 mt-1">{% if event.is_walk_in %}{% if event.kl_only %}Open for all KL students{% else %}Open for everyone{% endif %}{% elif event.seats %}{{ event.seats_left }} seat{{ event.seats_left|pluralize }} left{% else %}No seat limit{% endif %}{% if open_now %} · closes {{ event.registration_closes|date:"j M, g:i A" }}{% endif %}</p>
+          {% if event.seats or not event.only_added %}<p class="text-secondary mb-0 mt-1">{% if event.is_walk_in %}{% if event.kl_only %}Open for all KL students{% else %}Open for everyone{% endif %}{% elif event.seats %}{{ event.seats_left }} seat{{ event.seats_left|pluralize }} left{% else %}No seat limit{% endif %}{% if open_now %} · closes {{ event.registration_closes|date:"j M, g:i A" }}{% endif %}</p>{% endif %}
           {% if event.seats %}<div class="seat-bar mt-3{% if event.seats_left <= 10 %} is-tight{% endif %}" aria-hidden="true"><span style="--p: {% widthratio event.seats_taken event.seats 100 %}"></span></div>{% endif %}
         {% endif %}
       </div>

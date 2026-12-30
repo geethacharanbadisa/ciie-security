@@ -208,7 +208,7 @@ def _write_report(job) -> list[Card]:
 def _who_is_on_the_list(event) -> str:
     if event.is_walk_in:
         return f"{event.came} came" if event.came else "Open for students"
-    return f"{event.registered} signed up"
+    return f"{event.registered} {'on the list' if event.only_added else 'signed up'}"
 
 
 def _not_out_yet(event) -> str:

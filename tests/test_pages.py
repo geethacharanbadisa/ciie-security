@@ -23,6 +23,19 @@ def test_public_pages(client, event, make_event):
     assert client.get(reverse("event_detail", args=["secret"])).status_code == 404
 
 
+def test_where_the_organisers_add_everybody_no_page_asks_for_a_sign_up(client, make_event):
+    event = make_event(title="Winter Hackathon", registration_enabled=False)
+    address = reverse("event_detail", args=[event.slug])
+    page, listed = client.get(address).content.decode(), client.get(reverse("event_list")).content.decode()
+    assert "Only people the organisers add" in page and "Participants are added by the organisers." in page
+    for promise in ("Everyone", "No seat limit", "no seat limit", "Free to register", "Register for free"):
+        assert promise not in page + listed, promise
+    event.entry = event.Entry.SIGN_UP
+    event.save()
+    page = client.get(address).content.decode()
+    assert "No seat limit" in page and "Free to register" in page and "organisers add" not in page
+
+
 def test_register_needs_profile_then_works_and_queues_confirmation(client, event, make_person, django_capture_on_commit_callbacks):
     Question.objects.create(event=event, key="team", label="Team name", required=True)
     person = make_person(profile_completed_at=None)

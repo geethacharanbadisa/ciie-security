@@ -225,11 +225,12 @@ def test_organisers_and_admins_see_the_next_events_they_run(client, on, make_eve
         give_job(event, organiser, "organiser")
     register(event=going_on, person=make_person())
     Event.objects.filter(pk=in_days[2].pk).update(status=Event.Status.DRAFT)
+    Event.objects.filter(pk=in_days[1].pk).update(registration_enabled=False)
     assert said(organiser) == [("Run the event", "Going on", True), ("Write the report", "Done", False), ("Run the event", "In 2 days", False),
                                ("Run the event", "In 3 days", False)]
     first, _, draft, normal = cards_for(organiser)
     assert (first.url, first.note) == (reverse("event_home", args=[going_on.slug]), "1 signed up")
-    assert draft.note == "Draft, not on the website yet · 0 signed up"
+    assert draft.note == "Draft, not on the website yet · 0 signed up" and normal.note == "0 on the list"
     client.force_login(organiser)
     page = client.get(reverse("my_events")).content.decode()
     assert reverse("event_home", args=[normal.event.slug]) in page and "All the events you run" in page
