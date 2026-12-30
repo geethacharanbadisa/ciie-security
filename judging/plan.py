@@ -263,8 +263,9 @@ class Plan:
 
     def _stay_in_a_room(self) -> Check:
         """How many judges have teams in more than one room. It counts each round for itself, because other judges may do it in the next one."""
-        walking, many, used = defaultdict(lambda: defaultdict(list)), [], {team.room for team in self.teams if team.room}
+        walking, many, used = defaultdict(lambda: defaultdict(list)), [], 0
         for round_ in self.still_on:
+            used = max(used, len({team.room for team in self.teams if team.room and self.rules.is_in(team, round_)}))
             rooms = defaultdict(set)
             for team, judges in self.judges[round_].items():
                 for judge in judges if team.room else ():
@@ -275,8 +276,8 @@ class Plan:
                 walking[judge][get_text_list([str(room) for room in theirs], "and")].append(str(round_))
         if not walking:
             return Check("Every judge stays in one room during a round.")
-        there, wanted = self.event.jobs.judges().active().count(), len(used) * self.per_team
-        why = f" There {'is' if there == 1 else 'are'} {counted(there, 'judge')}, and {len(used)} rooms with {self.per_team} in each need {wanted}." if there < wanted else ""
+        there, wanted = self.event.jobs.judges().active().count(), used * self.per_team
+        why = f" There {'is' if there == 1 else 'are'} {counted(there, 'judge')}, and {used} rooms with {self.per_team} in each need {wanted}." if there < wanted else ""
         most, alike = max(many), min(many) == max(many)
         when = "during a round" if len(many) == 1 else "in every round" if alike else "in a round"
         says = f"{counted(most, 'judge goes', 'judges go')} from room to room {when}.{why}"

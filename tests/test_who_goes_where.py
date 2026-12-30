@@ -366,6 +366,7 @@ def test_what_is_wrong_is_said_in_words(make_hackathon):
 def test_who_goes_from_room_to_room_is_counted_for_each_round(make_hackathon):
     """With other judges in the next round, others do it there. All of them together would sound like many more."""
     event = make_hackathon(teams=3, faculty=4, rooms=["R101", "R102", "R103"], fit=1)
+    RubricSettings.objects.create(event=event, eliminate_teams=True)
     (first, second), teams, judges = event.rounds.all(), list(event.teams.order_by("pk")), list(event.jobs.judges().order_by("pk"))
     for team, room in zip(teams, event.rooms.all()):
         Team.objects.filter(pk=team.pk).update(room=room)
@@ -389,6 +390,14 @@ def test_who_goes_from_room_to_room_is_counted_for_each_round(make_hackathon):
     give(judges[1], first, *teams)
     give(judges[1], second, *teams[:2])
     assert "Prof. 02 (R101, R102 and R103)" in walking()[1]  # the same rooms all the time
+
+    first.opens_at, first.closes_at = (timezone.now() + timedelta(hours=hours) for hours in (-2, 1))
+    first.save()
+    give_marks(first.assignments.first())
+    first.closes_at = timezone.now()
+    first.save()
+    decide(first, teams, teams[:2], by=judges[0].person)
+    assert walking()[0] == "4 judges go from room to room during a round."  # two rooms are left, and there are judges enough for those
 
 
 def test_too_few_places_and_too_few_judges(make_hackathon):
