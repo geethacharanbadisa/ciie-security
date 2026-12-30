@@ -324,9 +324,14 @@ def _line(kind: Kind, row, was) -> Line:
 def _in_words(f, was, now) -> tuple[str, str]:
     """What stood in a field before, and what stands there now. Of a list, only what is new and what is gone."""
     if isinstance(was, list) and isinstance(now, list):
-        new, gone = ([WORDS.get(one, str(one)) for one in one_list if one not in other] for one_list, other in ((now, was), (was, now)))
+        new, gone = ([_one_of_a_list(one) for one in one_list if one and one not in other] for one_list, other in ((now, was), (was, now)))
         return "", ", ".join([*(f"with {word}" for word in new), *(f"without {word}" for word in gone)]) or "another order"
     return _said(f, was), _said(f, now)
+
+
+def _one_of_a_list(one) -> str:
+    """Such as a switch, a category, or a link with what it is."""
+    return ": ".join(map(str, one)) if isinstance(one, list) else WORDS.get(one, str(one))
 
 
 def _said(f, value) -> str:

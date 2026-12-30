@@ -67,6 +67,18 @@ def test_a_change_on_a_page_says_who_what_before_and_after(page_of, admin_user, 
     assert asha.password not in page and "pbkdf2" not in page
 
 
+def test_what_came_into_a_list_and_what_went(page_of, admin_user, event):
+    """Such as the links that a team gives: each has a name and an address."""
+    team = new_team(event, "Rockets")
+    site, photos = ["Website", "https://example.com/one"], ["Photos", "https://example.com/two"]
+    for links in ([site], [photos, site], [site, photos], [photos]):
+        team.more_links = links
+        team.save()
+    page = words(page_of(admin_user, "admin_changes_of", "teams.team", team.pk))
+    said = ["without Website: https://example.com/one", "another order", "with Photos: https://example.com/two", "with Website: https://example.com/one"]
+    assert [page.index(one) for one in said] == sorted(page.index(one) for one in said)  # the newest first
+
+
 def test_a_password_that_an_admin_makes_leaves_a_trace_but_never_shows(page_of, admin_user, make_person):
     asha = make_person(full_name="Asha Rao", email="asha@example.com", login_id="AB12CD")
     password = words(re.search(r'one-password">(.*?)<', page_of(admin_user, "admin_person_do", asha.pk, send={"do": "show"}))[1])
