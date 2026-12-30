@@ -1,7 +1,7 @@
 """Sharing things out evenly. There are only numbers and lists here: what they stand for, such as teams and rooms, is known where
 this is used."""
 
-from itertools import islice
+from functools import cache
 from math import inf
 
 
@@ -47,25 +47,67 @@ def joined(lists: list[list], most: int) -> list[list]:
     return lists
 
 
-def in_parts(lists: list[list], many: int) -> list[list]:
-    """What is in these lists, in so many parts that are about as long as each other. There are never more parts than things.
+def stretches(places: list[int], many: int, groups: int, apart: int = 2) -> list[tuple[int, int, int, int]]:
+    """Where so many groups work who share so many things. The places for these things, such as rooms, stand in a row, and each number
+    says how many fit there. The answer: [(the first place, the one after the last, how many groups work there, how many things they share)].
 
-    A part is a list, or a piece of one where there are more parts than lists. Where there are fewer, each part gets as many whole
-    lists as the others, and what is in the lists that are left over is cut into a piece for each.
+    All groups have about as many things: the most and the fewest are never further apart than this. As few groups as possible need more
+    than one place, and then it is one next to the other. There are never more groups than things.
     """
+    groups = min(groups, many)
+    if not groups:
+        return []
+    few, more = many // groups, -(-many // groups)
+    best, extra = [], len(places)  # extra: how many places the groups have, all together, besides one for each
+    for width in range(more - few, max(apart, more - few) + 1):
+        for low in range(max(more - width, 1), few + 1):
+            if extra and (found := _with_fewer(extra, places, many, groups, low, low + width)):
+                best, extra = found
+    shares = spread(many, [some for _, _, some, _ in best], most=[most for *_, most in best])
+    return [(first, end, some, share) for (first, end, some, _), share in zip(best, shares)]
+
+
+def _with_fewer(extra, places, many, groups, low, high) -> tuple[list, int] | None:
+    """The same with fewer extra places than this, if each group has from low to high things. The last number says how many fit then."""
+
+    def ways(first, left, spare):
+        """[(the end of a stretch that begins here, how many groups work there, how many things they can have)], the simplest first."""
+        fit = 0
+        for end in range(first + 1, min(first + 1 + spare, len(places)) + 1):
+            before, fit = fit, fit + places[end - 1]
+            for some in range(before // high + 1, min(fit // low, left) + 1):  # with fewer groups nobody would need the last place
+                yield end, some, min(fit, some * high)
+
+    @cache
+    def most(first, left, spare) -> float:
+        """How many things fit from this place on, for the groups that are left."""
+        if not left or first == len(places):
+            return -inf if left else 0
+        used = (fit + most(end, left - some, spare - (end - first - 1)) for end, some, fit in ways(first, left, spare))
+        return max(most(first + 1, left, spare), max(used, default=-inf))
+
+    spare = next((spare for spare in range(extra) if most(0, groups, spare) >= many), None)
+    if spare is None:
+        return None
+    found, first, extra = [], 0, spare
+    while groups:
+        for end, some, fit in ways(first, groups, spare):
+            if fit + most(end, groups - some, spare - (end - first - 1)) >= many:
+                found.append((first, end, some, fit))
+                first, groups, spare, many = end, groups - some, spare - (end - first - 1), many - fit
+                break
+        else:
+            first += 1  # nobody needs this place
+    return found, extra
+
+
+def in_parts(lists: list[list], many: int, apart: int = 2) -> list[list]:
+    """What is in these lists, in so many parts that are about as long as each other: no further apart than this. As many of them as
+    possible are a whole list or a piece of one, and the others are from lists next to each other. There are never more parts than things."""
     lists = [one for one in lists if one]
     lengths = [len(one) for one in lists]
-    if many >= len(lists):
-        return [piece for one, pieces in zip(lists, spread(many, lengths, most=lengths)) for piece in cut(one, pieces)]
-    each, over = divmod(len(lists), many)
-    left_over = set(sorted(range(len(lists)), key=lambda n: lengths[n])[:over])  # the shortest ones
-    whole = [one for n, one in enumerate(lists) if n not in left_over]
-    parts = [[thing for one in whole[n * each:(n + 1) * each] for thing in one] for n in range(many)]
-    rest, longer = [thing for n in sorted(left_over) for thing in lists[n]], [0] * many
-    for _ in rest:
-        longer[min(range(many), key=lambda n: len(parts[n]) + longer[n])] += 1
-    pieces = iter(rest)
-    return [part + list(islice(pieces, more)) for part, more in zip(parts, longer)]
+    return [part for first, end, some, _ in stretches(lengths, sum(lengths), many, apart)
+            for part in cut([thing for one in lists[first:end] for thing in one], some)]
 
 
 def cheapest(costs: list[list[int]]) -> list[int]:

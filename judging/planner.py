@@ -16,8 +16,8 @@ from math import ceil
 from access.models import EventJob
 from teams.models import Team, room_order
 
-from .plan import JUDGES, MENTORS, ROOMS, Plan
-from .sharing import cheapest, cut, in_parts, joined, linked, spread
+from .plan import ABOUT_AS_MANY, JUDGES, MENTORS, ROOMS, Plan
+from .sharing import cheapest, in_parts, joined, linked, spread, stretches
 
 # What it costs to give judges a team that they never mark, or one that they mark in another round too when each round has other judges.
 NEVER, AGAIN = 10 ** 6, 10 ** 3
@@ -96,30 +96,48 @@ class _Planner:
 
     # --- Rooms --------------------------------------------------------------------------------------
 
+    def _places(self, *rooms) -> int:
+        """How many teams fit there."""
+        return sum(len(self.plan.teams) if room.capacity is None else room.capacity for room in rooms)
+
     def _deal_rooms(self) -> None:
-        """All the teams by their number, in as many rooms as there are groups of judges, so that each group can have one of its own."""
+        """All the teams by their number, on as few floors as they fit on. Every group of judges finds its share of the teams there, in a
+        room of its own if there are enough rooms for that many teams. If there aren't, big rooms are for more than one group."""
         teams, floors = self.plan.teams, _by_floor(self.plan.rooms, lambda room: room)
+        groups = len(self.judges) // self.wishes.per_team or len(self.plan.rooms)
 
-        def places(rooms) -> int:
-            return sum(len(teams) if room.capacity is None else room.capacity for room in rooms)
+        def shares(rooms) -> int:
+            """For how many groups the teams fit here."""
+            return self._places(*rooms) * groups // max(len(teams), 1)
 
-        def fits(rooms) -> int:
-            """How many groups can work here, each with its share of the teams."""
-            return min(len(rooms), places(rooms) * groups // max(len(teams), 1))
+        def alone(rooms) -> int:
+            """How many groups can have a room of their own here."""
+            enough = ceil(len(teams) / groups) - ABOUT_AS_MANY
+            return min(sum(self._places(room) >= enough for room in rooms), shares(rooms))
 
-        groups, chosen = len(self.judges) // self.wishes.per_team or len(self.plan.rooms), []
+        fits, chosen = alone if sum(map(alone, floors)) >= groups else shares, []
         for floor in sorted(floors, key=fits, reverse=True):
-            if sum(map(fits, chosen)) < groups or sum(map(places, chosen)) < len(teams):
+            if sum(map(fits, chosen)) < groups or sum(self._places(*rooms) for rooms in chosen) < len(teams):
                 chosen.append(floor)
         chosen.sort(key=floors.index)
-        works = [max(many, 1) for many in spread(groups, [max(fits(floor), 1) for floor in chosen])]
-        goes_to = spread(len(teams), works, most=[places(floor) for floor in chosen])
-        for rooms, groups_here, some in zip(chosen, works, self._share_teams(goes_to, [places(floor) for floor in chosen])):
-            many = min(groups_here, len(rooms))
-            while places(rooms[:many]) < len(some):
-                many += 1
-            groups_in = spread(max(groups_here, many), [1] * many)  # a room for two groups gets more teams
-            _put(some, rooms[:many], spread(len(some), groups_in, most=[room.capacity for room in rooms[:many]]))
+        works, most = [max(many, 1) for many in spread(groups, [max(fits(floor), 1) for floor in chosen])], [self._places(*floor) for floor in chosen]
+        for rooms, many, some in zip(chosen, works, self._share_teams(spread(len(teams), works, most=most), most)):
+            _put(some, rooms, self._fill(rooms, len(some), many))
+
+    def _fill(self, rooms, teams, groups) -> list[int]:
+        """How many teams go to each room of a floor. With judges, their groups need as few rooms as possible. Without, the rooms are as
+        full as each other."""
+        sizes = {room: self._places(room) for room in rooms}
+        if not self.judges:
+            return spread(teams, [*sizes.values()], most=[*sizes.values()])
+        orders = [rooms, sorted(rooms, key=sizes.get, reverse=True)]  # small rooms can be anywhere on the floor
+        ways = [(order, stretches([sizes[room] for room in order], teams, groups, ABOUT_AS_MANY)) for order in orders]
+        order, found = min(ways, key=lambda way: sum(end - first - 1 for first, end, *_ in way[1]))
+        filled = {}
+        for first, end, _, share in found:
+            there = order[first:end]
+            filled |= dict(zip(there, spread(share, [1] * len(there), most=[sizes[room] for room in there])))
+        return [filled.get(room, 0) for room in rooms]
 
     def _share_teams(self, sizes, most) -> list[list[Team]]:
         """The teams for each floor: about so many on each, and never more than fit. Those with the same mentor stay together where
@@ -151,7 +169,7 @@ class _Planner:
         for team in self.plan.teams:
             if team.mentor_id:
                 by_person[team.mentor_id].append(team)
-        free = {room: len(self.plan.teams) if room.capacity is None else room.capacity for room in self.plan.rooms}
+        free = {room: self._places(room) for room in self.plan.rooms}
         with_people = {team for teams in by_person.values() for team in teams}
         in_one_room = {team: group for group in linked(self.plan.teams, by_round.values()) for team in group}
         floors, used = _by_floor(self.plan.rooms, lambda room: room), set()
@@ -178,7 +196,8 @@ class _Planner:
                     free[room] -= size
 
     def _add_rooms(self) -> None:
-        """A room for each team that has none, if any is free: on the floor of its mentor, on one with other teams, and with them."""
+        """A room for each team that has none, if any is free: on the floor of its mentor, on one with other teams, and with them, where
+        most is still free."""
         teams_in, floors = Counter(team.room for team in self.plan.teams if team.room), defaultdict(set)
         for team in self.plan.teams:
             if team.room:
@@ -187,7 +206,8 @@ class _Planner:
 
         def order(room) -> tuple:
             theirs = floors[team.mentor_id] if team.mentor_id else ()
-            return bool(theirs) and room.on_floor not in theirs, room.on_floor not in in_use, not teams_in[room], teams_in[room]
+            full = teams_in[room] / room.capacity if room.capacity else 0
+            return bool(theirs) and room.on_floor not in theirs, room.on_floor not in in_use, not teams_in[room], full, teams_in[room]
 
         for team in self.plan.teams:
             free = [room for room in self.plan.rooms if room.capacity is None or teams_in[room] < room.capacity]
@@ -234,10 +254,8 @@ class _Planner:
         for teams, mentors in self._over_the_floors(free, waiting):
             if not mentors:
                 continue
-            in_order = sorted(teams, key=lambda team: group_of.get(team, 0))
-            parts = in_parts(_one_after_another(in_order, lambda team: group_of.get(team, team.room)), len(mentors))
-            if max(map(len, parts)) > MANY * len(teams) / len(mentors):
-                parts = cut(in_order, len(mentors))
+            in_order, average = sorted(teams, key=lambda team: group_of.get(team, 0)), len(teams) / len(mentors)
+            parts = in_parts(_one_after_another(in_order, lambda team: group_of.get(team, team.room)), len(mentors), int((MANY - 1) * average))
             costs = [[sum(NEVER for team in part if not self._may_mentor(job, team)) for job in mentors] for part in parts]
             for part, n in zip(parts, cheapest(costs)):
                 for team in part[:most]:
@@ -278,8 +296,11 @@ class _Planner:
         return {(judge.pk, team) for other, teams in self.plan.judges.items() if other != round_ for team, judges in teams.items() for judge in judges}
 
     def _parts(self, teams, judges) -> list[list[Team]]:
-        """The teams of a floor, cut into a part for each group of its judges: a room or more, or a piece of one."""
-        return in_parts(_one_after_another(teams, lambda team: team.room), max(len(judges) // self.wishes.per_team, 1))
+        """The teams of a floor, cut into a part for each group of its judges, so that as few groups as possible go from room to room."""
+        rooms, many = _one_after_another(teams, lambda team: team.room), max(len(judges) // self.wishes.per_team, 1)
+        by_size = sorted(rooms, key=lambda some: (room_order(some[0].room)[:3], -len(some)))  # small rooms can be anywhere on the floor
+        ways = [in_parts(lists, many, ABOUT_AS_MANY) for lists in (rooms, by_size)]
+        return min(ways, key=lambda parts: sum(len({team.room for team in part}) for part in parts))
 
     def _deal_judges(self, round_, at_work) -> None:
         """On each floor the judges work in groups of as many as look at a team, and each group has a room or a part of one. Who is in

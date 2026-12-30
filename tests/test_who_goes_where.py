@@ -33,13 +33,14 @@ NINE_ROOMS = [f"R{floor}0{number}" for floor in (1, 2, 3) for number in (1, 2, 3
 
 @pytest.fixture
 def make_hackathon(make_event, make_person):
-    """A hackathon with rooms on a few floors, where nothing is given out yet. Its faculty members judge, and they mentor too."""
+    """A hackathon with rooms on a few floors, where nothing is given out yet. Its faculty members judge, and they mentor too. rooms: their
+    names, for "fit" teams each, or {a name: how many teams fit there}."""
 
     def make(teams=24, faculty=12, rooms=NINE_ROOMS, fit=4, rounds=("Round 1", "Round 2"), **details):
         event = make_event(kind="hackathon", title="Autumn Hackathon", **details)
         Team.objects.bulk_create(Team(event=event, name=f"Team {n}", number=str(n)) for n in range(1, teams + 1))
         for name in rooms:
-            Room.objects.create(event=event, name=name, capacity=fit)
+            Room.objects.create(event=event, name=name, capacity=rooms[name] if isinstance(rooms, dict) else fit)
         for n in range(1, faculty + 1):
             person = make_person(full_name=f"Prof. {n:02}")
             give_job(event, person, Job.JUDGE)
@@ -122,6 +123,48 @@ def test_rooms_without_a_number_of_their_own(make_hackathon):
     assert sorted(len(room.teams) for _, rooms in plan.floors() for room in rooms) == [6, 7, 7]
     plan.carry_out(by=None)
     assert set(event.rooms.values_list("capacity", flat=True)) == {7}
+
+
+def teams_in(plan) -> dict:
+    """{the name of a room: how many teams the plan puts there}"""
+    return {row.room.name: len(row.teams) for _, rooms in plan.floors() for row in rooms}
+
+
+def test_classrooms_of_different_sizes(make_hackathon):
+    sizes = {"R101": 4, "R102": 10, "R103": 6, "R104": 8, "R105": 4, "R201": 12, "R202": 5, "R203": 7, "R204": 4, "R205": 6}
+    plan = make_plan(make_hackathon(teams=48, faculty=20, rooms=sizes, fit=None), Wishes())
+    assert wrong(plan) == [] and all(len(floors) == 1 for floors in floors_of(plan).values())
+    assert sum(teams_in(plan).values()) == 48 and all(many <= sizes[name] for name, many in teams_in(plan).items())
+    assert plan.loads(plan.rounds[0])[-1] - plan.loads(plan.rounds[0])[0] <= 2
+
+
+def test_a_hall_is_for_more_than_one_group_of_judges(make_hackathon):
+    sizes = {"C001": 30, "R101": 4, "R102": 4, "R103": 4, "R201": 4, "R202": 4, "R203": 4}
+    plan = make_plan(make_hackathon(teams=30, faculty=12, rooms=sizes), Wishes())
+    assert teams_in(plan) == {"C001": 30} and wrong(plan) == []  # six pairs with five teams each, all of them in the hall
+    assert plan.loads(plan.rounds[0]) == [5] * 12
+
+
+def test_small_rooms_next_to_each_other_are_for_one_group(make_hackathon):
+    sizes = {name: 3 for name in ("R101", "R102", "R103", "R104", "R105", "R106")}
+    plan = make_plan(make_hackathon(teams=18, faculty=6, rooms=sizes, rounds=("Round 1",)), Wishes())
+    round_ = plan.rounds[0]
+    rooms = {tuple(sorted({team.room.name for team in plan.teams if judge in plan.judges[round_][team]})) for judge in plan.event.jobs.judges()}
+    assert rooms == {("R101", "R102"), ("R103", "R104"), ("R105", "R106")} and plan.loads(round_) == [6] * 6
+
+
+def test_a_late_team_goes_where_most_is_still_free(make_hackathon):
+    event = make_hackathon(teams=9, faculty=0, rooms={"R101": 5, "R102": 12}, rounds=())
+    for team, name in zip(event.teams.all(), ["R101"] * 3 + ["R102"] * 6):
+        team.room = event.rooms.get(name=name)
+        team.save()
+    Team.objects.create(event=event, name="Late", number="10")
+    assert teams_in(make_plan(event, Wishes())) == {"R101": 3, "R102": 7}  # half of the big one is still free
+
+
+def test_without_judges_the_rooms_are_as_full_as_each_other(make_hackathon):
+    plan = make_plan(make_hackathon(teams=30, faculty=0, rooms={"R101": 20, "R102": 10, "R103": 10}, rounds=()), Wishes())
+    assert teams_in(plan) == {"R101": 15, "R102": 8, "R103": 7}
 
 
 def test_only_rooms_while_there_are_no_judges_and_mentors(make_hackathon):
