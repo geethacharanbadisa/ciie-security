@@ -1,14 +1,15 @@
-"""Excel files about the judging: which judge marks which team, and all the marks."""
+"""Excel files about the judging: which judge marks which team, all the marks, and who goes on from a round."""
 
 from collections import Counter
 from decimal import Decimal
 
-from django.utils.text import get_text_list
+from django.utils.text import get_text_list, slugify
 
 from details.fields import added_columns
-from events.exports import only_if_filled
+from events.exports import about_this_file, file_name, only_if_filled
 from ops.words import counted
-from teams.exports import idea_headings, kl_ids, problem_of
+from spreadsheets.writing import Book
+from teams.exports import Before, add_people, add_teams, idea_headings, kl_ids, problem_of
 from teams.models import team_number_order
 
 from . import rubric
@@ -154,6 +155,31 @@ def _round(event, round_, sheets, book) -> None:
         rows.append(cells)
     book.add(f"R{round_.position} {round_.name}", headings, rows, text_columns=["Team no", "Employee ID"], if_filled=only_if_filled(event),
              note=_so_far(sheets))
+
+
+def going_on_file(choice, going_on, by, *, only=None) -> tuple[str, bytes]:
+    """(what the file is called, what is in it): the teams of a round, the best first, each with its marks and all that is known about it,
+    and everyone who is in them. choice: going_on.choice_of. going_on: the ids of the teams that are ticked. only: the ids of the teams
+    to put in, or nothing for all of them."""
+    round_, book = choice.round, Book()
+    rows = {row.team.pk: row for row in choice.rows if not only or row.team.pk in only}
+    is_saved = choice.decided and going_on == choice.ticked
+
+    def marks(team) -> list:
+        row = rows[team.pk]
+        gave = [f"{sheet.faculty}: {sheet.total().normalize():f}" for sheet in row.sheets if sheet.submitted_at]
+        return [*place(team), _number(row.score["total"]) if row.score else None, ", ".join(gave), ", ".join(row.missing), row.group]
+
+    def place(team) -> list:
+        return ["Yes" if team.pk in going_on else "No", rows[team.pk].place or None]
+
+    out_of, teams = f"Marks (out of {round_.out_of.normalize():f})", [row.team for row in rows.values()]
+    how = {"filters": True, "note": "" if is_saved else "Who goes on is not saved on the website yet."}
+    before = Before(("Goes on", "Place", out_of, "Marks of each judge", "Still missing", "Group of judges"), marks)
+    add_teams(round_.event, teams, book, before=before, **how)
+    add_people(round_.event, teams, book, before=Before(("Goes on", "Place"), place), **how)
+    about_this_file(book, round_.event, f"Who goes on from {round_.name}", by)
+    return file_name(round_.event, f"who-goes-on-{slugify(round_.name) or round_.position}"), book.content()
 
 
 def _to_go_on(round_) -> str:

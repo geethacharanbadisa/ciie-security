@@ -116,7 +116,7 @@ def test_as_many_from_each_group_can_go_on(client, ideathon, two_groups, marked,
     client.force_login(admin_user)
     page = client.get(reverse("event_who_goes_on", args=[ideathon.slug, two_groups.pk]))
     said, html = main_words(page), page.content.decode()
-    assert "The judges worked in 2 groups, and no team was marked by more than one of them." in said and "As many from each group" in said
+    assert "The judges worked in 2 groups, and no team was marked by more than one of them." in said and "As many from each group of judges" in said
     assert "Alpha Group 1 9 out of 10" in said and "Sigma Group 2 6 out of 10" in said
     assert html.count('data-group="Group 1"') == html.count('data-group="Group 2"') == 3
     marked(two_groups, {"Prof. Zoya": {"Alpha": 4}})

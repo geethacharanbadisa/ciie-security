@@ -2,9 +2,8 @@
 
 from django.conf import settings
 from django.urls import reverse
-from django.utils import timezone
 
-from events.exports import about_this_file
+from events.exports import about_this_file, file_name
 from spreadsheets.writing import Book
 
 
@@ -18,4 +17,4 @@ def logins_file(event, title, issued, by) -> tuple[str, bytes]:
         text_columns=["Login ID", "Temporary password"],
     )
     about_this_file(book, event, f"Logins, {title} (keep this private: it has passwords in it)", by)
-    return f"{event.slug}-logins-{timezone.localtime():%Y-%m-%d-%H%M}.xlsx", book.content()
+    return file_name(event, "logins"), book.content()

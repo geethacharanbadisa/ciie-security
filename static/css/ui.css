@@ -314,8 +314,11 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .tick.has-box { grid-template-columns: 20px 32px minmax(0, 1fr) auto; gap: var(--s-100); cursor: pointer; }
 .tick.has-box .form-check-input { margin: 0; }
 .remark { font-size: 14px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
-.goes-on { display: flex; align-items: center; gap: var(--s-100); white-space: nowrap; }
+.goes-on { display: flex; align-items: center; gap: var(--s-100); margin: 0; white-space: nowrap; }
 .goes-on .form-control { width: 88px; }
+.spread { display: flex; flex-wrap: wrap; gap: var(--s-50); margin: var(--s-200) 0 0; }
+.spread .tag { font-size: 14px; line-height: 20px; font-weight: 500; }
+.spread [hidden], .spread[hidden] { display: none; }
 
 /* The lines of a mark sheet while it is made: judging/round.html */
 .sheet-line { margin: 0 0 var(--s-100); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); }

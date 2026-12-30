@@ -8,6 +8,7 @@ urlpatterns = [
     path("manage/<slug:slug>/rounds/<int:pk>/", manage_views.round_page, name="event_round"),
     path("manage/<slug:slug>/rounds/<int:pk>/delete/", manage_views.round_delete, name="event_round_delete"),
     path("manage/<slug:slug>/rounds/<int:pk>/who-goes-on/", manage_views.who_goes_on, name="event_who_goes_on"),
+    path("manage/<slug:slug>/rounds/<int:pk>/who-goes-on/excel/", manage_views.who_goes_on_file, name="event_who_goes_on_file"),
     path("manage/<slug:slug>/rounds/<int:pk>/<slug:action>/", manage_views.round_do, name="event_round_do"),
     path("manage/<slug:slug>/mark-sheets/", manage_views.mark_sheets, name="event_mark_sheets"),
     path("manage/<slug:slug>/rubric/", rubric_views.settings, name="rubric_settings"),

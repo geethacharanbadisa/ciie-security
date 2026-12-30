@@ -6,13 +6,12 @@ from dataclasses import dataclass
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.urls import reverse
-from django.utils import timezone
 
 from access.rules import must
 from access.selectors import event_for
 from attendance.exports import attendance_workbook, class_teachers_workbook, handoff_workbook
 from attendance.selectors import anyone_came
-from events.exports import about_this_file
+from events.exports import about_this_file, file_name
 from judging.exports import allocations_workbook, marks_workbook
 from registrations.exports import registrations_workbook
 from results.exports import results_workbook
@@ -62,8 +61,7 @@ def build_export(event, name: str, user) -> tuple[str, bytes]:
     book = Book()
     FILES[name].fill(event, book)
     about_this_file(book, event, FILES[name].label, user)
-    practice = "-PRACTICE" if event.is_practice else ""
-    return f"{event.slug}{practice}-{name}-{timezone.localtime():%Y-%m-%d-%H%M}.xlsx", book.content()
+    return file_name(event, name), book.content()
 
 
 @login_required

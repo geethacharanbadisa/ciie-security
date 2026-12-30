@@ -60,12 +60,12 @@ class Book:
         self._book = Workbook()
         self._book.remove(self._book.active)
 
-    def add(self, title, headings, rows, *, text_columns=(), links=(), if_filled=(), note="", wide_enough_for=()) -> None:
+    def add(self, title, headings, rows, *, text_columns=(), links=(), if_filled=(), note="", wide_enough_for=(), filters=False) -> None:
         """A sheet of rows with a heading over each column.
 
         text_columns: the ones that stay text, such as a KL ID. links: the ones with web addresses, to open with a click.
         if_filled: the ones that are left out while they are empty in every row. note: a line above the headings.
-        wide_enough_for: rows like the ones that somebody will type in here.
+        wide_enough_for: rows like the ones that somebody will type in here. filters: with a button on each heading that shows only some rows.
         """
         rows = [list(row) for row in rows]
         empty = {i for i, heading in enumerate(headings) if heading in if_filled and not any(any(row[i:i + 1]) for row in rows)}
@@ -91,6 +91,8 @@ class Book:
             if column in text:
                 look.number_format = TEXT  # also for what is typed in later
         sheet.freeze_panes = f"A{top + 1}"
+        if filters and rows:
+            sheet.auto_filter.ref = f"A{top}:{get_column_letter(len(headings))}{top + len(rows)}"
         self._fit_on_paper(sheet, top)
 
     def add_words(self, title, lines) -> None:

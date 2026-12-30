@@ -25,12 +25,15 @@ from access.selectors import event_for
 from access.services import remove_job
 from ops.confirm import typed_the_phrase
 from ops.words import counted
+from spreadsheets.writing import download
 from teams.models import room_order, team_number_order, walking_order
 from times.selectors import judges_with_two_at_once, queues
 
 from . import allocation, rubric, services
+from .exports import going_on_file
 from .fairness import compare_judges, groups_apart
 from .forms import AwayForm, ChangeMarksForm, RoundForm, SetUpForm, ShareOutForm, SheetsForm, mark_sheet, plain_number
+from .going_on import Choice, choice_of
 from .models import Assignment, Round, RoundOutcome
 from .prizes import say_who_is_best
 from .ready_made import lines_to_start_with, usual_lines, usual_rounds
@@ -486,32 +489,45 @@ def change_marks(request, slug, pk):
     })
 
 
-@never_cache
-@login_required
-def who_goes_on(request, slug, pk):
-    """Tick the teams of a round that go on to the next one. The teams see it on their own page as soon as it is saved."""
+def _to_choose_from(request, slug, pk) -> Choice:
+    """The teams of a round, for an admin. There is nothing to choose after the last round, nor where every team is in every round."""
     event = event_for(request.user, slug, block="rounds")
     if not Rights(request.user, event).is_admin:
         raise PermissionDenied
     round_ = get_object_or_404(event.rounds, pk=pk)
-    rows, following = standings(round_), rubric.next_round(round_)
-    if following is None or not rubric.eliminating(event):
+    if rubric.next_round(round_) is None or not rubric.eliminating(event):
         raise Http404
-    decided = dict(round_.outcomes.values_list("team", "advanced"))
+    return choice_of(round_)
+
+
+def _ids(texts) -> set[int]:
+    """The numbers among these texts."""
+    return {int(text) for text in texts if text.isdecimal()}
+
+
+@never_cache
+@login_required
+def who_goes_on(request, slug, pk):
+    """Tick the teams of a round that go on to the next one. The teams see it on their own page as soon as it is saved."""
+    choice = _to_choose_from(request, slug, pk)
+    round_, rows, following = choice.round, choice.rows, rubric.next_round(choice.round)
     if request.method == "POST":
-        teams = [row.team for row in rows if str(row.team.pk) in request.POST.getlist("advance")]
+        ticked = _ids(request.POST.getlist("advance"))
+        teams = [row.team for row in rows if row.team.pk in ticked]
         if teams:
             rubric.decide(round_, [row.team for row in rows], teams, by=request.user)
             messages.success(request, f"{len(teams)} of {len(rows)} teams go on to {following.name}. The teams see it on their own page.")
-            return redirect("event_who_goes_where", slug) if event.has("rooms") else redirect(_judges_in(following))  # who marks them there?
+            return redirect("event_who_goes_where", slug) if round_.event.has("rooms") else redirect(_judges_in(following))  # who marks them there?
         messages.error(request, "Tick the teams that go on first.")
-    has_rule, apart = round_.min_total is not None or round_.key_criterion_id, groups_apart(round_, rows)
-    group_of = {team: group.name for group in apart for team in group.teams}
-    for row in rows:
-        fits, row.why = rubric.meets_rule(round_, row.score)
-        row.ticked = decided.get(row.team.pk, bool(has_rule and fits))
-        row.group = group_of.get(row.team.pk, "")
     return render(request, "judging/who_goes_on.html", {
-        "event": event, "round": round_, "next_round": following, "rows": rows, "decided": decided,
-        "missing": what_is_missing([round_]), "ticked": sum(row.ticked for row in rows), "apart": apart,
-    })
+        "event": round_.event, "round": round_, "next_round": following, "choice": choice, "rows": rows, "missing": what_is_missing([round_])})
+
+
+@never_cache
+@login_required
+def who_goes_on_file(request, slug, pk):
+    """The same teams as an Excel file. The page sends along which teams are ticked and which ones it shows, and nothing of that is
+    saved. Without these the file has all the teams, as it was decided."""
+    choice = _to_choose_from(request, slug, pk)
+    ticked, only = (_ids(request.POST[name].split(",")) if name in request.POST else None for name in ("ticked", "only"))
+    return download(*going_on_file(choice, choice.ticked if ticked is None else ticked, request.user, only=only))

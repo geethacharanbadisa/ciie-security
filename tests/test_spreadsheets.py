@@ -77,6 +77,14 @@ def test_columns_that_are_empty_can_stay_out():
     assert rows_of(book.content()) == [("Team", "Mentor"), ("Rockets", "Dr. A"), ("Comets", None)]
 
 
+def test_a_sheet_can_have_a_button_on_each_heading_that_shows_only_some_rows():
+    book = Book()
+    book.add("Teams", ["Team", "Room", "Place"], [["Rockets", "", 1], ["Comets", "", 2]], if_filled=["Room"], note="Not saved yet", filters=True)
+    assert opened(book).auto_filter.ref == "A2:B4"
+    book.add("None", ["Team"], [], filters=True)
+    assert opened(book, "None").auto_filter.ref is None
+
+
 def test_a_sheet_to_fill_in_keeps_ids_as_text_and_has_room_for_them():
     book = Book()
     book.add("Fill this in", ["KL ID"], [], text_columns=["KL ID"], wide_enough_for=[["2300031011@kluniversity.in"]])

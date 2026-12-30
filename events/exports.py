@@ -29,6 +29,12 @@ def only_if_filled(event) -> set[str]:
     }
 
 
+def file_name(event, what) -> str:
+    """What such a file is called on somebody's computer."""
+    practice = "-PRACTICE" if event.is_practice else ""
+    return f"{event.slug}{practice}-{what}-{timezone.localtime():%Y-%m-%d-%H%M}.xlsx"
+
+
 def about_this_file(book, event, kind, user) -> None:
     book.add_words("About this file", [
         ("This file is a copy, not the record.", ""),

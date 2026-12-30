@@ -344,6 +344,7 @@ hr { border-color: var(--line); opacity: 1; }
   border: 1px solid var(--line-strong); border-radius: var(--r-xl);
   transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
+.form-select { padding-right: 40px; text-overflow: ellipsis; }  /* long words end before the arrow */
 .form-control::placeholder { color: var(--muted); opacity: .8; }
 .form-control:hover, .form-select:hover { border-color: var(--muted); }
 .form-control:focus, .form-select:focus { border-color: var(--blue); background-color: var(--surface); color: var(--text); }

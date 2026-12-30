@@ -16,7 +16,7 @@ from teams import ideas
 from teams.forms import ProblemsForm
 from teams.models import Room
 from teams.selectors import find_problem
-from teams.services import set_rules
+from teams.services import join, set_rules
 from tests.excel import rows_of, xlsx
 from times.models import TeamTime
 from uploads.models import ImportUpload
@@ -239,6 +239,18 @@ def test_the_category_of_a_problem_comes_before_the_one_in_a_sheet(ideathon, bri
         ["Rockets", "Clinics", "Farming", "Asha Rao", "asha@example.com"], ["Comets", "Clinics", "health", "Neha Joshi", "neha@example.com"]])
     assert checked.context["notes"] == ['Row 2: the category "Farming" is left out, because their problem statement is in Health.']
     assert {team.category for team in ideathon.teams.all()} == {"Health"}
+
+
+def test_the_leader_comes_first_and_can_be_called(ideathon, team_of, place_of, admin_user):
+    team, zoya = team_of(ideathon, "Zoya Rao", "Rockets")
+    zoya.person.phone = "9876543210"
+    zoya.person.save()
+    join(place_of(ideathon, "Asha Rao"), team)
+    content = build_export(ideathon, "teams", admin_user)[1]
+    headings, *rows = rows_of(content, "Students")
+    assert [(row[headings.index("Name")], row[headings.index("Leads the team")]) for row in rows] == [("Zoya Rao", "Yes"), ("Asha Rao", None)]
+    headings, row = rows_of(content, "Teams")
+    assert (row[headings.index("Leader's phone")], row[headings.index("Member 1 name (leader)")]) == ("9876543210", "Zoya Rao")
 
 
 def test_the_files_of_a_hackathon_keep_their_columns(make_event, team_of, admin_user):

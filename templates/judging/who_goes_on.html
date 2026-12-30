@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
-{% comment %}The teams of a round to tick, the best first: the ticked ones go on to next_round. decided: they were ticked before. apart: the groups
-of judges that have no team in common.{% endcomment %}
+{% comment %}The teams of a round to tick, the best first: the ticked ones go on to next_round. choice: going_on.choice_of, with the ways to sort the
+teams. static/js/goes_on.js shows the boxes above the list.{% endcomment %}
 {% block title %}Who goes on · {{ round.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -13,29 +13,58 @@ of judges that have no team in common.{% endcomment %}
     <h1 class="heading-3">Who goes on to {{ next_round.name }}?</h1>
     <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first. Every team sees the answer on its own page as soon as you save it. You can still change it afterwards.</p>
   </div>
+  <form class="tool-actions" method="post" action="{% url 'event_who_goes_on_file' event.slug round.pk %}" data-no-busy data-goes-on-file>{% csrf_token %}
+    <input type="hidden" name="ticked" disabled><input type="hidden" name="only" disabled>
+    <button class="btn btn-quiet" type="submit">{% include "ui/icon.html" with name="download" %}<span data-file-words>Excel file</span></button>
+  </form>
 </header>
 {% if missing %}<div class="alert alert-warning" data-testid="missing">{{ missing }}</div>{% endif %}
-{% if apart %}{% include "judging/_apart.html" %}{% endif %}
+{% if choice.apart %}{% include "judging/_apart.html" with apart=choice.apart %}{% endif %}
 <form method="post" class="form-card" data-goes-on data-next="{{ next_round.name }}">{% csrf_token %}
-  <div data-by-number hidden>
-    <label class="form-label" for="how-many">How many teams go on?</label>
-    <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" max="{{ rows|length }}" value="{{ ticked }}" inputmode="numeric" data-how-many> <span>of {{ rows|length }}</span></p>
-    <p class="find-says is-wrong mb-2" role="status" data-same></p>
+  <div class="mb-3" data-by-number hidden>
+    <div class="row g-3">
+      {% for way in choice.ways %}{% if way.can_be_shown %}
+      <div class="col-sm-6">
+        <label class="form-label" for="show-{{ way.key }}">{{ way.word|capfirst }}</label>
+        <select class="form-select" id="show-{{ way.key }}" data-show="{{ way.key }}">
+          <option value="">All</option>
+          {% for part in way.parts %}<option data-part="{{ part }}">{{ part }}</option>
+          {% endfor %}{% if way.some_in_none %}<option data-part="">No {{ way.word }}</option>{% endif %}
+        </select>
+      </div>
+      {% endif %}{% endfor %}
+      <div class="col-sm-6">
+        <label class="form-label" for="how-many">How many go on?</label>
+        <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" inputmode="numeric" data-how-many> <span>of <span data-of></span></span></p>
+      </div>
+      {% if choice.ways %}
+      <div class="col-sm-6">
+        <label class="form-label" for="from-each">Which ones?</label>
+        <select class="form-select" id="from-each" data-from-each>
+          <option value="">The best ones</option>
+          {% for way in choice.ways %}<option value="{{ way.key }}">As many from each {{ way.word }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+    </div>
+    {% for way in choice.ways %}<p class="spread" data-spread="{{ way.key }}" hidden>{% for part in way.parts %}<span class="tag" data-part="{{ part }}">{{ part|truncatechars:48 }}:&nbsp;<span data-count></span></span>{% endfor %}</p>
+    {% endfor %}
+    <p class="find-says is-wrong" role="status" data-same></p>
   </div>
-  {% if apart %}<label class="switch-row mb-3" for="from-each" hidden><span><span class="switch-name">As many from each {% if apart.0.who %}group{% else %}judge{% endif %}</span><span class="switch-help">Fairer when the teams were shared out by chance.</span></span><input class="switch" type="checkbox" id="from-each" data-from-each></label>{% endif %}
   <ol class="names mb-3">
     {% for row in rows %}
     <li>
       <label class="tick has-box" for="team-{{ row.team.pk }}">
-        <input class="form-check-input" type="checkbox" id="team-{{ row.team.pk }}" name="advance" value="{{ row.team.pk }}" data-marks="{{ row.score.total|default_if_none:'' }}" data-name="{{ row.team.name }}" data-group="{{ row.group }}"{% if row.ticked %} checked{% endif %}>
+        <input class="form-check-input" type="checkbox" id="team-{{ row.team.pk }}" name="advance" value="{{ row.team.pk }}" data-marks="{{ row.score.total|default_if_none:'' }}" data-name="{{ row.team.name }}" data-category="{{ row.category }}" data-problem="{{ row.problem }}" data-group="{{ row.group }}"{% if row.ticked %} checked{% endif %}>
         <span class="place-mark">{{ row.place|default:"–" }}</span>
-        <span class="tick-name">{{ row.team.name }}{% if row.group %}<small>{{ row.group }}</small>{% endif %}{% if row.missing %}<small>Still missing: {{ row.missing|join:", " }}</small>{% elif row.score and row.why %}<small>{{ row.why|join:", " }}</small>{% endif %}{% if row.score.override %}<small>A judge says: let them go on</small>{% endif %}</span>
+        <span class="tick-name">{{ row.team.name }}{% if row.category or row.problem %}<small>{{ row.category }}{% if row.category and row.problem %} · {% endif %}{{ row.problem|truncatechars:70 }}</small>{% endif %}{% if row.group %}<small>{{ row.group }}</small>{% endif %}{% if row.missing %}<small>Still missing: {{ row.missing|join:", " }}</small>{% elif row.score and row.why %}<small>{{ row.why|join:", " }}</small>{% endif %}{% if row.score.override %}<small>A judge says: let them go on</small>{% endif %}</span>
         <span class="tick-when">{% if row.score %}<strong>{{ row.score.total.normalize }}</strong> <small>out of {{ round.out_of.normalize }}</small>{% else %}<small>No marks yet</small>{% endif %}</span>
       </label>
     </li>
     {% endfor %}
   </ol>
-  <div class="ticked-bar"><strong><span data-ticked>{{ ticked }}</span> of {{ rows|length }} go on</strong><button class="btn btn-primary" type="submit">Save</button></div>
+  <div class="ticked-bar"><strong><span data-ticked>{{ choice.ticked|length }}</span> of {{ rows|length }} go on</strong><button class="btn btn-primary" type="submit">Save</button></div>
 </form>
 </div>
 {% endblock %}
