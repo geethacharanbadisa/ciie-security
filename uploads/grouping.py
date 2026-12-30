@@ -6,7 +6,9 @@ from dataclasses import dataclass, field
 from ops.words import counted
 from people.finder import clean_id, find
 from people.models import normalise_email
+from teams.ideas import MORE_LINK
 from teams.models import Team, TeamMember, clean_team_name, clean_team_number
+from teams.selectors import rules_of
 
 from .kinds import STUDENTS, kind_of
 
@@ -16,7 +18,7 @@ MODES = {
     BY_NUMBER: "Team number",
     NAMED_NUMBERS: "Team number, named from the team-name column where one is given",
 }
-SAID_ABOUT_A_TEAM = {"problem": "problem", "project_title": "project title", "project_description": "project description",
+SAID_ABOUT_A_TEAM = {"problem": "problem statement", "project_title": "project title", "project_description": "project description",
                      "category": "category", "link": "link", "code_link": "link to the code", "video_link": "link to the video"}
 
 
@@ -72,6 +74,7 @@ def plan_teams(sheet) -> Plan:
         return plan
     groups, names, people = {}, defaultdict(dict), defaultdict(set)  # by the name or the number of a team
     said = defaultdict(lambda: defaultdict(dict))  # and what its rows say about its work: {column: {cell: the first row with it}}
+    can_be_said = SAID_ABOUT_A_TEAM | {f"{MORE_LINK}{name}": f"link ({name})" for name in rules_of(sheet.event).more_links}
     for row, data, _ in sheet.rows():
         name = clean_team_name(data.get("team")) if mode != BY_NUMBER else ""
         number = clean_team_number(data.get("team_number")) if mode != BY_NAME else ""
@@ -84,7 +87,7 @@ def plan_teams(sheet) -> Plan:
         people[key] |= {word.lower() for word in (" ".join((data.get("name") or "").split()), clean_id(data.get("student_id"))) if word}
         if mode == NAMED_NUMBERS and name:
             names[key].setdefault(name.lower(), (name, row))
-        for column in SAID_ABOUT_A_TEAM:
+        for column in can_be_said:
             cell = data.get(column) or ""
             cell = cell.strip() if column == "project_description" else " ".join(cell.split())
             if cell:
@@ -95,10 +98,10 @@ def plan_teams(sheet) -> Plan:
         if mode == BY_NAME and group.name.lower() in people[key]:
             plan.warnings.append(f"Row {group.rows[0]}: the team name \"{group.name}\" is a student's own name or KL ID. Check the team column.")
         _name_from_the_rows(plan, group, names[key].values(), people[key])
-        for column, word in SAID_ABOUT_A_TEAM.items():
+        for column, word in can_be_said.items():
             rows = list(said[key][column].values())
             if len(rows) > 1:
-                plan.warnings.append(f"The rows of {group} (rows {', '.join(map(str, rows))}) give different {word}s; the one in row {rows[0]} is used.")
+                plan.warnings.append(f"The rows of {group} (rows {', '.join(map(str, rows))}) don't give the same {word}; the one in row {rows[0]} is used.")
     return plan
 
 

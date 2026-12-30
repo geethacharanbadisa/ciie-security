@@ -48,10 +48,10 @@ put in it; work: what the teams of this event work on; rounds: [(a round, when t
       <h2 class="panel-title mb-0" id="work">{% include "ui/icon.html" with name="lightbulb" %}What they work on</h2>
       {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'event_team_work' event.slug team.pk %}">Change</a>{% endif %}
     </div>
-    {% if team.problem or team.has_idea or team.project_description or team.category %}
+    {% if team.problem and "problems" in event.blocks or team.has_idea or team.project_description or team.category %}
     <dl class="detail-list mb-0">{% include "teams/_idea.html" %}</dl>
     {% if team.idea_by and team.has_idea %}<p class="form-text mb-0">Last changed by {{ team.idea_by.display_name }} on {{ team.idea_at|date:"D j M, g:i A" }}.</p>{% endif %}
-    {% else %}<p class="text-secondary mb-0">Nothing yet.{% if work.is_asked and not work.closed and not event.is_over %} They can {% if work.has_problems %}pick a problem{% endif %}{% if work.has_problems and work.has_ideas %} and {% endif %}{% if work.has_ideas %}send in their idea{% endif %} until {{ work.until|date:"D j M, g:i A" }}.{% endif %}</p>{% endif %}
+    {% else %}<p class="text-secondary mb-0">Nothing yet.{% if work.is_asked and not work.closed and not event.is_over %} They can {% if work.has_problems %}pick a problem statement{% endif %}{% if work.has_problems and work.has_ideas %} and {% endif %}{% if work.has_ideas %}send in their idea{% endif %} until {{ work.until|date:"D j M, g:i A" }}.{% endif %}</p>{% endif %}
   </section>
 
   <section class="panel mb-3" aria-labelledby="details">

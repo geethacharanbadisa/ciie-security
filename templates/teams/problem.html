@@ -1,8 +1,8 @@
 {% extends "layouts/boxes.html" %}
-{% comment %}One problem to add or to change. picked: how many teams have picked it.{% endcomment %}
+{% comment %}One problem statement to add or to change. picked: how many teams have picked it.{% endcomment %}
 {% block lead %}{% if picked %}<p>{{ picked }} {{ picked|pluralize:"team has,teams have" }} picked this one.</p>{% endif %}{% endblock %}
 {% block below %}
 {% if problem.pk %}
-<form class="mt-3" method="post" action="{% url 'event_problem_delete' problem.event.slug problem.pk %}" onsubmit="return confirm('Delete this problem?{% if picked %} {{ picked }} {{ picked|pluralize:"team has,teams have" }} picked it, and need another one then.{% endif %}');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this problem</button></form>
+<form class="mt-3" method="post" action="{% url 'event_problem_delete' problem.event.slug problem.pk %}" onsubmit="return confirm('Delete this problem statement?{% if picked %} {{ picked }} {{ picked|pluralize:"team has,teams have" }} picked it, and need another one then.{% endif %}');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this problem statement</button></form>
 {% endif %}
 {% endblock %}

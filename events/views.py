@@ -19,7 +19,7 @@ from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay, with_counts
 from results.selectors import prizes
-from teams.selectors import problems_are_out, problems_of, rules_of
+from teams.selectors import problems_are_out, problems_of, rules_of, sorted_into
 
 from .models import Event
 from .selectors import places
@@ -98,7 +98,7 @@ def event_detail(request, slug):
             "plan": None if event.is_behind else plan_of(event),
             "prizes": prizes(event, only_shown=True),
             "team_rules": rules_of(event) if event.has("teams") else None,
-            "problems": problems_of(event) if event.has("problems") and problems_are_out(event) else [],
+            "problems": sorted_into(event, problems_of(event)) if event.has("problems") and problems_are_out(event) else {},
             **_after_it(request.user, event, registration),
         },
     )

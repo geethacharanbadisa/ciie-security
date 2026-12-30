@@ -101,7 +101,7 @@ def test_columns_are_matched_and_the_default_is_number_named_from_the_name_colum
     assert ("3 teams by Team No: 2 named from Name of the Team, 1 will be called Team &lt;number&gt;. "
             "2 people have no team number and will be listed under Not in a team yet.") in page
     # Team 3's rows give different project titles: a warning, not an error.
-    assert "The rows of team number 3 (rows 7, 8) give different project titles; the one in row 7 is used." in page
+    assert "The rows of team number 3 (rows 7, 8) don&#x27;t give the same project title; the one in row 7 is used." in page
 
 
 def test_form_by_number_named_from_the_team_name_column(client, hack, admin_user):

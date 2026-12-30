@@ -26,7 +26,7 @@ BLOCKS = {
     "questions": Block("Extra questions at sign-up", "Such as a T-shirt size, or what someone hopes to learn.", needs="signup"),
     "yes": Block("The admin says yes first", "Nobody sees the event until an admin has looked at it."),
     "teams": Block("People come in teams", "Each team has a name and its members."),
-    "problems": Block("Teams pick a problem to solve", "From a list that the organisers make.", needs="teams"),
+    "problems": Block("Teams pick a problem statement", "From a list that the organisers make.", needs="teams"),
     "ideas": Block("Teams send in their idea or slides", "Before a date that the organisers choose.", needs="teams"),
     "plan": Block("A plan of the day", "On the day, the event's page says what is on now and what comes next."),
     "news": Block("News on the event's page", "One line for everyone, at once and without any emails."),

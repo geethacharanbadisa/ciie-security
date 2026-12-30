@@ -45,7 +45,7 @@ NAMES = {
     "teams.TeamMember": ("person in a team", "people in teams", ("registration__person", "team")),
     "teams.TeamRules": ("rules for teams", "rules for teams", ()),
     "teams.Room": ("room", "rooms", ()),
-    "teams.Problem": ("problem", "problems", ()),
+    "teams.Problem": ("problem statement", "problem statements", ()),
     "times.TeamTime": ("time of a team", "times of teams", ("team",)),
     "attendance.AttendanceList": ("list of who came", "lists of who came", ("room",)),
     "attendance.Presence": ("name on a list of who came", "names on lists of who came", ("registration__person", "list__room")),

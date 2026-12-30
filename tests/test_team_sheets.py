@@ -16,6 +16,7 @@ from teams import ideas
 from teams.forms import ProblemsForm
 from teams.models import Room
 from teams.selectors import find_problem
+from teams.services import set_rules
 from tests.excel import rows_of, xlsx
 from times.models import TeamTime
 from uploads.models import ImportUpload
@@ -62,7 +63,7 @@ def test_a_problem_is_meant_by_its_title_or_its_number(ideathon, text, title):
 
 
 def test_a_long_problem_is_known_by_the_whole_of_it(ideathon):
-    form = ProblemsForm({"lines": LONG})
+    form = ProblemsForm({"lines": LONG}, event=ideathon)
     assert form.is_valid()
     ideas.add_problems(ideathon, form.cleaned_data["lines"])
     shown = ideathon.problems.last().title
@@ -84,7 +85,7 @@ def test_a_sheet_of_people_says_what_their_teams_work_on(ideathon, bring, admin_
         ["Ravi Kumar", "ravi@example.com", "Rockets", "", "", "", ""],
         ["Neha Joshi", "neha@example.com", "Comets", "Flying cars", "", "", "slides.pptx"],
     ])
-    left_out = ['Row 4: "Flying cars" is left out, because it isn\'t on the list of problems.',
+    left_out = ['Row 4: "Flying cars" is left out, because it isn\'t on the list of problem statements.',
                 'Row 4: "slides.pptx" is left out, because it isn\'t a web address.']
     assert checked.context["skipped"] == [] and checked.context["notes"] == left_out == result["warnings"]
     assert "Look at this before you import:" in checked.content.decode()
@@ -106,7 +107,7 @@ def test_a_sheet_of_teams_says_it_too(ideathon, bring):
         ["Rockets", "1", "Smart bins", "Cleaner", "https://example.com/slides", "Asha Rao", "asha@example.com"],
         ["Comets", "7", "", "", "", "Neha Joshi", "neha@example.com"],
     ])
-    assert checked.context["notes"] == ['Row 3: "7" is left out, because it isn\'t on the list of problems.']
+    assert checked.context["notes"] == ['Row 3: "7" is left out, because it isn\'t on the list of problem statements.']
     rockets = ideathon.teams.get(name="Rockets")
     assert work(rockets) == ("Waste bins", "Smart bins", "", "https://example.com/slides") and rockets.category == "Cleaner"
     assert work(ideathon.teams.get(name="Comets")) == (None, "", "", "")
@@ -160,10 +161,10 @@ def test_the_samples_have_a_column_for_what_is_asked(make_event, ideathon, clien
 
     for kind in ("students", "teams"):
         example, explained = sample(ideathon, kind)
-        assert example["Problem"] == "Waste bins" and example["Link to the slides"].startswith("https://") and example["Idea"]
-        assert explained["Problem"].startswith("Its title or its number on the list.")
+        assert example["Problem statement"] == "Waste bins" and example["Link to the slides"].startswith("https://") and example["Idea"]
+        assert explained["Problem statement"].startswith("Its title or its number on the list.")
         example, explained = sample(make_event(kind="hackathon", teams=(1, 3)), kind)
-        assert not {"Problem", "Link to the slides", "Link to the code", "Idea"} & set(example)
+        assert not {"Problem statement", "Link to the slides", "Link to the code", "Idea"} & set(example)
         assert explained["Link to the code"].startswith("A web address")  # its teams give the links on the day, but a sheet may have them
 
 
@@ -176,11 +177,11 @@ def test_a_download_can_be_uploaded_again(ideathon, make_event, team_of, bring, 
     team_of(ideathon, "Neha Joshi", "Comets")
     content = build_export(ideathon, "teams", admin_user)[1]
     headings, *rows = rows_of(content, "Teams")
-    assert headings[:6] == ("Team", "Problem", "Idea", "About the idea", "Link", "Size")
+    assert headings[:6] == ("Team", "Problem statement", "Idea", "About the idea", "Link", "Size")
     assert [row[:5] for row in rows] == [("Comets", None, None, None, None), ("Rockets", "Waste bins", "Smart bins", "They call.", "https://example.com/slides")]
     link = load_workbook(BytesIO(content))["Teams"]["E3"]
     assert link.hyperlink.target == "https://example.com/slides"
-    assert rows_of(content, "Students")[0][:3] == ("Team", "Problem", "Idea")
+    assert rows_of(content, "Students")[0][:3] == ("Team", "Problem statement", "Idea")
 
     second = make_event(kind="ideathon", kl_only=False, teams=(1, 3))
     ideas.add_problems(second, [("Waste bins", "")])
@@ -211,6 +212,35 @@ def test_the_links_of_a_hackathon_go_out_and_come_back(make_event, team_of, brin
     assert copy.links == {"Code": "https://github.com/rockets/bins", "Video": given["video_link"]}
 
 
+def test_other_links_go_out_and_come_back_too(ideathon, make_event, team_of, bring, admin_user):
+    second = make_event(kind="ideathon", kl_only=False, teams=(1, 3))
+    for event in (ideathon, second):
+        set_rules(event, more_links=["Website", "Photos"], by_category=True, categories=["Health", "Farming"])
+    team, asha = team_of(ideathon, "Asha Rao", "Rockets")
+    ideas.change_work(team, admin_user, problem=None, category="Farming", title="Bins", words="", links={}, more_links={"Website": "https://bins.example.com"})
+    team_of(ideathon, "Neha Joshi", "Comets")
+    headings, *rows = rows_of(build_export(ideathon, "teams", admin_user)[1], "Teams")
+    assert headings[1:5] == ("Idea", "Category", "Website", "Size") and [row[3] for row in rows] == [None, "https://bins.example.com"]
+    checked, _ = bring(second, "teams", [headings, *rows])
+    assert checked.context["skipped"] == checked.context["notes"] == []
+    assert second.teams.get(name="Rockets").links == {"Website": "https://bins.example.com"}
+
+    checked, _ = bring(second, "students", [["Name", "Email", "Link to photos", "Website link"], ["Asha Rao", asha.person.email, "photos.example.com/1", "ours"]])
+    assert checked.context["notes"] == ['Row 2: "ours" is left out, because it isn\'t a web address.']
+    assert second.teams.get(name="Rockets").links == {"Website": "https://bins.example.com", "Photos": "https://photos.example.com/1"}
+
+
+def test_the_category_of_a_problem_comes_before_the_one_in_a_sheet(ideathon, bring):
+    set_rules(ideathon, by_category=True, categories=["Health", "Farming"])
+    ideas.add_problems(ideathon, [("Clinics", "")], "Health")
+    ideathon.refresh_from_db()
+    checked, _ = bring(ideathon, "teams", [
+        ["Team name", "Problem statement", "Category", "Member 1 name", "Member 1 email"],
+        ["Rockets", "Clinics", "Farming", "Asha Rao", "asha@example.com"], ["Comets", "Clinics", "health", "Neha Joshi", "neha@example.com"]])
+    assert checked.context["notes"] == ['Row 2: the category "Farming" is left out, because their problem statement is in Health.']
+    assert {team.category for team in ideathon.teams.all()} == {"Health"}
+
+
 def test_the_files_of_a_hackathon_keep_their_columns(make_event, team_of, admin_user):
     event = make_event(kind="hackathon", teams=(1, 2))
     team, _ = team_of(event, "Asha Rao", "Rockets")
@@ -218,7 +248,7 @@ def test_the_files_of_a_hackathon_keep_their_columns(make_event, team_of, admin_
     assert headings[:8] == ("Team no", "Team", "Project title", "Project description", "Category", "Room", "Mentor", "Size")
     ideas.add_problems(event, [("Waste bins", "")])
     ideas.change_work(team, admin_user, problem=event.problems.get(), category="", title="", words="", links={})
-    assert rows_of(build_export(event, "teams", admin_user)[1], "Teams")[0][:4] == ("Team no", "Team", "Problem", "Project title")
+    assert rows_of(build_export(event, "teams", admin_user)[1], "Teams")[0][:4] == ("Team no", "Team", "Problem statement", "Project title")
     assert rows_of(build_export(event, "marks", admin_user)[1], "Final")[1][:3] == (None, "Rockets", "Waste bins")
 
 

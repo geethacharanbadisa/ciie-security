@@ -31,7 +31,7 @@ from programme.selectors import news_of, plan_of
 from registrations.answers import unanswered
 from reports.selectors import report_of, what_is_left
 from results.selectors import prizes
-from teams.selectors import problems_are_out, rules_of, work_of
+from teams.selectors import category_names, problems_are_out, rules_of, work_of
 from times.selectors import round_to_plan, times_in, without_a_time
 
 from .words import moment
@@ -162,16 +162,16 @@ def _teams(event, rights) -> Stop | None:
 def _problems(event, rights) -> Stop | None:
     if not event.has("problems"):
         return None
-    n, teams = event.problems.count(), event.teams.count()
+    n, teams, categories = event.problems.count(), event.teams.count(), category_names(event)
     if not n:
-        return Stop("Problems", "lightbulb", "No problems yet. Each team picks one from your list.", _to("event_problems", event),
-                    "Make the list" if rights.can("edit_teams") else "See the problems", missing=not event.is_over and not event.is_hackathon)
-    says = f"{counted(n, 'problem')}."
+        return Stop("Problem statements", "lightbulb", "None yet. Each team picks one from your list.", _to("event_problems", event),
+                    "Make the list" if rights.can("edit_teams") else "See the list", missing=not event.is_over and not event.is_hackathon)
+    says = counted(n, "problem statement") + (f" in {counted(len(categories), 'category', 'categories')}." if categories else ".")
     if not problems_are_out(event):
         says += f" Teams see them from {moment(rules_of(event).problems_from)}."
     elif teams:
         says += f" {event.teams.exclude(problem=None).count()} of {counted(teams, 'team')} have picked one."
-    return Stop("Problems", "lightbulb", says, _to("event_problems", event), "See the problems")
+    return Stop("Problem statements", "lightbulb", says, _to("event_problems", event), "See the list")
 
 
 def _ideas(event, rights) -> Stop | None:

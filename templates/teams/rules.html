@@ -1,0 +1,25 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}How teams work at an event, in three parts. problems: how many problem statements are on the list.{% endcomment %}
+{% block boxes %}
+<h2 class="heading-5">The teams</h2>
+<div class="two-boxes">{% include "ui/box.html" with field=form.smallest %}{% include "ui/box.html" with field=form.largest %}</div>
+{% if form.people_make_teams %}{% include "ui/box.html" with field=form.people_make_teams %}{% endif %}
+{% include "ui/box.html" with field=form.people_can_ask %}
+
+<h2 class="heading-5 form-part">What they work on</h2>
+{% include "ui/box.html" with field=form.has_problems %}
+<div class="with-problems">
+  <p>{% if problems %}{{ problems }} {{ problems|pluralize:"problem statement is,problem statements are" }} on the list. {% if "problems" in event.blocks %}<a href="{% url 'event_problems' event.slug %}">See the list</a>{% endif %}{% else %}The list is still empty.{% endif %}</p>
+  {% include "ui/box.html" with field=form.problems_from %}
+</div>
+{% include "ui/box.html" with field=form.by_category %}
+<div class="with-categories">{% include "ui/box.html" with field=form.categories %}</div>
+<div class="from-one-file" data-testid="from-a-file">
+  <p><strong>One file fills both.</strong> Each category holds its problem statements, and a team that picks one of them is in that category. There is a sample to download, and words for an AI.</p>
+  <button class="btn btn-ink" type="submit" name="then" value="file">{% include "ui/icon.html" with name="file-text" %}Bring them in from a file</button>
+</div>
+
+<h2 class="heading-5 form-part">What they send in</h2>
+{% include "ui/box.html" with field=form.ideas_until %}
+{% if form.more_links %}{% include "ui/box.html" with field=form.asks_for_code %}{% include "ui/box.html" with field=form.asks_for_video %}{% include "ui/box.html" with field=form.more_links %}{% endif %}
+{% endblock %}

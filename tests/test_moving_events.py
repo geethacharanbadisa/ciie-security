@@ -1,4 +1,4 @@
-"""When an event gets another day or time, what is planned for it moves along: sign-up, the times for problems and ideas, the
+"""When an event gets another day or time, what is planned for it moves along: sign-up, the times for problem statements and ideas, the
 rounds, the times of the teams and the lists of who came. And everyone who has a place or helps hears about it."""
 
 from datetime import timedelta
@@ -101,7 +101,7 @@ def test_sign_up_and_the_last_moments_move_but_not_what_is_past(make_event):
     now = timezone.now()
     event = make_event(kind="ideathon", title="Idea Day", registration_opens_at=now - DAY, registration_closes_at=now + DAY)
     set_rules(event, problems_from=now - HOUR, ideas_until=now + 2 * DAY)
-    assert move(event, start=7 * DAY) == ["the sign-up times", "the times for problems and ideas"]
+    assert move(event, start=7 * DAY) == ["the sign-up times", "the times for problem statements and ideas"]
     event = type(event).objects.get()
     assert (event.registration_opens_at, event.registration_closes_at) == (now - DAY, now + 8 * DAY)
     assert (rules_of(event).problems_from, rules_of(event).ideas_until) == (now - HOUR, now + 9 * DAY)

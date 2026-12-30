@@ -96,6 +96,7 @@ def test_a_part_goes_by_other_names_too():
 def test_a_list_with_its_names_in_front():
     assert by_name({"Health": [1], "Campus": {"marks": 5}}, WORDS, "name", "holds") == [{"name": "Health", "holds": [1]}, {"name": "Campus", "marks": 5}]
     assert by_name({"question": "Is it new?"}, WORDS, "name", "holds") == {"question": "Is it new?"}  # one part, and no list
+    assert by_name({"Health": {"Water": 5}}, WORDS, "name", "holds") == [{"name": "Health", "holds": {"Water": 5}}]  # a list with names in a list
 
 
 def test_everything_that_is_wrong_is_told_at_once():

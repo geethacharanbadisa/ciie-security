@@ -289,7 +289,7 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     # An admin locks teams: no more changes, and the page says so.
     client.force_login(admin_user)
     assert rules_of(hack).people_make_teams  # on by default
-    client.post(reverse("team_rules", args=[hack.slug]), {"smallest": "2", "largest": "3"})
+    client.post(reverse("team_rules", args=[hack.slug]), {"smallest": "2", "largest": "3", "has_problems": "True", "by_category": "False"})
     hack.refresh_from_db()
     assert not rules_of(hack).people_make_teams
     client.force_login(lead.person)

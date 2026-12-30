@@ -17,7 +17,7 @@ from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order, walking_order
+from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, own_number, team_number_order, walking_order
 
 
 # --- The rules of an event ----------------------------------------------------------------------
@@ -32,6 +32,18 @@ def usual_rules(event) -> dict:
 def rules_of(event) -> TeamRules:
     """The event's own rules for its teams, or the usual ones."""
     return getattr(event, "team_rules", None) or TeamRules(event=event, **usual_rules(event))
+
+
+def category_names(event) -> list[str]:
+    """The categories that the teams of an event can be in; none where the organisers said no to them."""
+    rules = rules_of(event)
+    return rules.categories if rules.by_category else []
+
+
+def category_by(event, problem) -> str:
+    """The category that a team is in because it picked this problem, or "" where that isn't said there."""
+    theirs = plain(problem.category) if problem else ""
+    return next((name for name in category_names(event) if theirs and plain(name) == theirs), "")
 
 
 def size_limits(event) -> tuple[int, int]:
@@ -81,7 +93,7 @@ def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:
     smallest, work = rules_of(event).smallest, work_of(event)
     lacks = {"too_small": ("Too small", lambda team: len(team.members.all()) < smallest)}
     if work.has_problems:
-        lacks["no_problem"] = ("No problem yet", lambda team: team.problem_id is None)
+        lacks["no_problem"] = ("No problem statement", lambda team: team.problem_id is None)
     if work.has_ideas:
         lacks["no_idea"] = (f"No {event.idea_word} yet", lambda team: not team.has_idea)
     if categories_of(event):
@@ -147,19 +159,37 @@ def problems_of(event) -> list[Problem]:
     return list(event.problems.annotate(picked=Count("teams")).prefetch_related("teams").order_by("position", "pk"))
 
 
+def sorted_into(event, problems) -> dict[str, list[Problem]]:
+    """{a category: those of these problems that are in it}, and under "" the ones that are in none. Categories without any are left out."""
+    names, parts = {plain(name): name for name in category_names(event)}, defaultdict(list)
+    for problem in problems:
+        parts[names.get(plain(problem.category), "")].append(problem)
+    return {name: parts[name] for name in (*names.values(), "") if name in parts}
+
+
 BY_NUMBER = re.compile(r"(?:(?:ps|problem)(?: statement)?(?: no| number| id)? ?)?0*(\d+)")
 
 
 def find_problem(problems, text) -> Problem | None:
-    """The one of these that somebody means: by its title, by its number on the list, or by both ("2. Clean water"). They may
-    write out a long title of which the list shows only the beginning."""
+    """The one of these that somebody means: by its title, by its number, or by both ("2. Clean water"). They may write out a long title
+    of which the list shows only the beginning."""
     words = plain(text)
     if not words:
         return None
-    titles, number = {plain(problem.title): problem for problem in problems}, BY_NUMBER.fullmatch(words)
-    return (titles.get(words) or titles.get(re.sub(r"^\d+ ", "", words))
-            or next((problem for problem in problems if number and str(problem.position) == number[1]), None)
+    titles = {plain(problem.title): problem for problem in problems}
+    return (titles.get(words) or titles.get(re.sub(r"^\d+ ", "", words)) or _numbered(problems, text, BY_NUMBER.fullmatch(words))
             or next((problem for problem in problems if problem.title.endswith("…") and words.startswith(plain(problem.title))), None))
+
+
+def _numbered(problems, text, number) -> Problem | None:
+    """The one with this number. Where problems have numbers of their own, such as PS-07, those count, and not their places on the list."""
+    own = {theirs: problem for problem in problems if (theirs := own_number(problem.title))}
+    if found := own.get(own_number(text.strip().upper())):
+        return found
+    if number and own:
+        same = [problem for theirs, problem in own.items() if re.sub(r"\D", "", theirs) == number[1]]
+        return same[0] if len(same) == 1 else None
+    return next((problem for problem in problems if number and str(problem.position) == number[1]), None)
 
 
 def what_teams_sent(event) -> list[Team]:
@@ -202,6 +232,7 @@ class Work:
     ideas_from: datetime | None  # when they can send something in, while they can't yet
     has_categories: bool  # they pick one with their idea
     links: list[str]  # which web addresses they give, as teams.models.LINKS calls the fields
+    more_links: list[str]  # and what else they can give one of, such as their website
     closed: str  # why a team can't change either of them, if it could before; not said after the event
 
     @property
@@ -250,8 +281,8 @@ def work_of(event) -> Work:
         has_problems=has_problems, has_ideas=has_ideas,
         can_pick=has_problems and are_out and not closed, can_send=has_ideas and not closed and not too_early, until=until,
         problems_from=None if are_out or closed or not has_problems else rules_of(event).problems_from,
-        ideas_from=event.starts_at if too_early else None, has_categories=has_ideas and bool(rules_of(event).categories),
-        links=links_asked(event) if has_ideas else [],
+        ideas_from=event.starts_at if too_early else None, has_categories=has_ideas and bool(category_names(event)),
+        links=links_asked(event) if has_ideas else [], more_links=rules_of(event).more_links if has_ideas else [],
         closed=closed if (has_problems or has_ideas) and not event.is_over else "",
     )
 
@@ -262,7 +293,7 @@ def work_of(event) -> Work:
 def categories_of(event) -> dict[str, list[Team]]:
     """{a category: its teams}: first those that the teams pick from, then any other that an organiser or a sheet gave a team. One that
     was typed in several ways ("health", "Health ") is there once, called as the rules say it or else as most of its teams have it."""
-    named, typed, teams = {plain(name): name for name in rules_of(event).categories}, defaultdict(Counter), defaultdict(list)
+    named, typed, teams = {plain(name): name for name in category_names(event)}, defaultdict(Counter), defaultdict(list)
     for team in event.teams.exclude(category="").order_by("name"):
         if key := plain(team.category):
             typed[key][team.category] += 1

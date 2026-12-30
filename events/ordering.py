@@ -9,13 +9,14 @@ def number(rows) -> None:
             type(row).objects.filter(pk=row.pk).update(position=position)
 
 
-def move(row, rows, *, up: bool) -> None:
-    """Swap one of these rows with the one before or after it."""
+def move(row, rows, *, up: bool, among=None) -> None:
+    """Swap one of these rows with the one before or after it. among: the ones of them that stand below each other, if not all."""
     order = list(rows)
-    here = order.index(row)
-    there = here - 1 if up else here + 1
-    if 0 <= there < len(order):
-        order[here], order[there] = order[there], order[here]
+    shown = order if among is None else list(among)
+    there = shown.index(row) + (-1 if up else 1)
+    if 0 <= there < len(shown):
+        one, other = order.index(row), order.index(shown[there])
+        order[one], order[other] = order[other], order[one]
     number(order)
 
 

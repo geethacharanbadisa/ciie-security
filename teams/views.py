@@ -21,7 +21,7 @@ from times.selectors import next_time, times_of, times_of_each
 
 from . import ideas, looking, services
 from .forms import IdeaForm, NewTeamForm, TeammateForm
-from .selectors import closed_reason, locked_reason, membership_of, own_place, problems_of, size_limits, teams_to_mentor, work_of
+from .selectors import closed_reason, locked_reason, membership_of, own_place, problems_of, size_limits, sorted_into, teams_to_mentor, work_of
 from .services import TeamError
 from .signup import bring_teammate, create_team
 
@@ -141,7 +141,7 @@ def _with_a_team(request, slug, block):
 @never_cache
 @login_required
 def own_problem(request, slug):
-    """The list of problems, for somebody who picks one for their team."""
+    """The list of problem statements, for somebody who picks one for their team: all of them, or those of one category."""
     place, team = _with_a_team(request, slug, "problems")
     work = work_of(place.event)
     if team is None or not work.can_pick:
@@ -153,10 +153,14 @@ def own_problem(request, slug):
         except TeamError as exc:
             messages.error(request, str(exc))
             return redirect("own_problem", slug)
-        messages.success(request, f"Your problem is “{problem.title}”.")
+        messages.success(request, f"Your problem statement is “{problem.title}”.")
         return redirect(place.get_home_url())
+    everything, show = problems_of(place.event), request.GET.get("show", "")
+    parts = {name: some for name, some in sorted_into(place.event, everything).items() if name}
     return render(request, "teams/own_problem.html", {
-        "event": place.event, "place": place, "team": team, "work": work, "problems": problems_of(place.event)})
+        "event": place.event, "place": place, "team": team, "work": work, "problems": parts.get(show, everything), "show": show if show in parts else "",
+        "lists": [("", "All", len(everything)), *((name, name, len(some)) for name, some in parts.items())] if parts else [],
+    })
 
 
 @never_cache
@@ -177,7 +181,7 @@ def own_idea(request, slug):
             messages.success(request, f"Saved. Everyone in {team.name} can change it until the last moment.")
             return redirect(place.get_home_url())
     return render(request, "teams/own_idea.html", {
-        "form": form, "team": team, "until": work.until, "heading": f"Your {place.event.idea_word}",
+        "form": form, "event": place.event, "team": team, "until": work.until, "heading": f"Your {place.event.idea_word}",
         "title": place.event.title, "button": "Save" if team.idea_at else "Send it in", "back_url": place.get_home_url(), "back_name": team.name,
     })
 

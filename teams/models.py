@@ -79,11 +79,18 @@ class TeamRules(models.Model):
     ideas_until = models.DateTimeField(
         "teams can pick a problem and send in their idea until", null=True, blank=True, help_text="Empty: until the event is over."
     )
+    by_category = models.BooleanField(
+        "every team is in a category", default=False, db_default=False, help_text="Off: the names below are kept, but nobody sees them."
+    )
     categories = models.JSONField(
-        default=list, blank=True, db_default=[], help_text="Teams pick one of these with their idea. Empty: only an organiser or a sheet sorts them."
+        default=list, blank=True, db_default=[],
+        help_text="The names of the categories. A team gets the one of the problem that it picks, or picks one with its idea.",
     )
     asks_for_code = models.BooleanField("teams give a link to their code", default=False, db_default=False)
     asks_for_video = models.BooleanField("teams give a link to a short video", default=False, db_default=False)
+    more_links = models.JSONField(
+        default=list, blank=True, db_default=[], help_text="What else teams can give a link to, such as their website or their photos."
+    )
     people_can_ask = models.BooleanField(
         "people can ask to join a team", default=True, db_default=True,
         help_text="Whoever has no team sees the ones that have room and asks to join. The leader of the team says yes or no.",
@@ -104,9 +111,28 @@ class TeamRules(models.Model):
         return f"{self.smallest}" if self.smallest == self.largest else f"{self.smallest} to {self.largest}"
 
 
+OWN_NUMBER = re.compile(r"(?:([A-Z]{1,8})[-_]?|([A-Z]{2,8}) )0*(\d+)\b|0*(\d{4,})\b")
+
+
+def own_number(title) -> str:
+    """The number that a problem has of its own, where its title begins with one: "PS7" for "PS-07 Clean water", or else ""."""
+    found = OWN_NUMBER.match(title)
+    return "".join(filter(None, found.groups())) if found else ""
+
+
+IN_FRONT = re.compile(r"^(?:\d{1,3}[.)]|[-•*])\s+")  # the number or the dot that a line of a list starts with
+
+
+def title_and_more(words) -> tuple[str, str]:
+    """A problem in one line as the list keeps it: (its title, the whole of it where that is too long for a title)."""
+    words = " ".join(IN_FRONT.sub("", words).split())
+    title = shorter(words, Problem._meta.get_field("title").max_length)
+    return title, "" if title == words else words
+
+
 @pghistory.track()
 class Problem(models.Model):
-    """Something to solve. The organisers of an event make the list, and each team picks one from it.
+    """Something to solve, or a problem statement, as the pages say. The organisers of an event make the list, and each team picks one from it.
 
     selectors.problems_of fetches how many teams have picked each one, as .picked.
     """
@@ -115,13 +141,16 @@ class Problem(models.Model):
     position = models.PositiveSmallIntegerField("number", default=0)
     title = models.CharField(max_length=200)
     details = models.TextField(blank=True)
+    category = models.CharField(
+        max_length=150, blank=True, db_default="", help_text="One of the categories of the event. The teams that pick this problem are in it too."
+    )
     most_teams = models.PositiveSmallIntegerField("how many teams can pick it", null=True, blank=True, help_text="Empty: as many as like.")
 
     class Meta:
         ordering = ["event", "position", "id"]
 
     def __str__(self):
-        return f"{self.position}. {self.title}"
+        return self.title if own_number(self.title) else f"{self.position}. {self.title}"
 
     @property
     def left(self) -> int | None:
@@ -181,7 +210,7 @@ LINKS = {"link": "Slides", "code_link": "Code", "video_link": "Video"}  # what a
 
 class TeamQuerySet(models.QuerySet):
     def with_an_idea(self):
-        return self.exclude(project_title="", **dict.fromkeys(LINKS, ""))
+        return self.exclude(project_title="", more_links=[], **dict.fromkeys(LINKS, ""))
 
     def with_everything(self, needed):
         """The ones of them that have filled in all these boxes too: teams.selectors.Work.needed."""
@@ -204,6 +233,9 @@ class Team(models.Model):
     link = models.URLField("link to its slides", max_length=500, blank=True, db_default="")
     code_link = models.URLField("link to its code", max_length=500, blank=True, db_default="")
     video_link = models.URLField("link to its video", max_length=500, blank=True, db_default="")
+    more_links = models.JSONField(
+        default=list, blank=True, db_default=[], help_text="Those that only this event asks for: [[what it is, the web address]]."
+    )
     idea_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="+",
         help_text="Who in the team sent the idea in, or changed it last.",
@@ -265,7 +297,7 @@ class Team(models.Model):
     @property
     def links(self) -> dict[str, str]:
         """The web addresses that it gave: {"Slides": "https://…"}."""
-        return {what: address for field, what in LINKS.items() if (address := getattr(self, field))}
+        return {what: address for field, what in LINKS.items() if (address := getattr(self, field))} | dict(self.more_links)
 
     @property
     def mentor_display(self) -> str:

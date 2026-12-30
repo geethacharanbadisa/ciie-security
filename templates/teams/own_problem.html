@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% load static %}{% comment %}The list of problems, for somebody who picks one for their team. problems: each with .picked and .left; work: what the team can still do.{% endcomment %}
-{% block title %}Pick a problem · {{ event.title }}{% endblock %}
+{% load static %}{% comment %}The list of problem statements, for somebody who picks one for their team. problems: those that are shown, each with
+.picked and .left; lists: [(a category, its words, how many are in it)]; show: the one that is shown, or "" for all; work: what the team can still
+do.{% endcomment %}
+{% block title %}Pick a problem statement · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
@@ -8,17 +10,18 @@
   <header class="tool-head">
     <div>
       <span class="eyebrow">{{ event.title }}</span>
-      <h1 class="heading-3">{% if team.problem %}Pick another problem{% else %}Pick a problem{% endif %}</h1>
-      <p>One tap picks it for your whole team. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p>
+      <h1 class="heading-3">{% if team.problem %}Pick another problem statement{% else %}Pick a problem statement{% endif %}</h1>
+      <p>One tap picks it for your whole team{% if lists %}, and its category with it{% endif %}. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p>
     </div>
   </header>
-  {% include "ui/find_box.html" with words="Find a word in the problems" %}
-  <form method="post" data-list data-none="No problem matches." data-one="1 problem matches." data-many="problems match.">{% csrf_token %}
+  {% include "ui/list_tabs.html" with what="Which category" %}
+  {% include "ui/find_box.html" with words="Find a word in them" %}
+  <form method="post" data-list data-none="No problem statement matches." data-one="1 problem statement matches." data-many="problem statements match.">{% csrf_token %}
     <div class="over-list"><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
     <ul class="job-cards list-unstyled">
       {% for problem in problems %}
-      <li class="job-card{% if problem.pk == team.problem_id %} is-now{% endif %}" data-name="{{ problem.position }} {{ problem.title|lower }} {{ problem.details|lower }}" data-testid="problem">
-        <div class="job-title"><h2 class="heading-6 mb-0">{{ problem }}</h2>{% if problem.pk != team.problem_id and problem.left == 0 %}<span class="tag tag-amber">Full</span>{% endif %}</div>
+      <li class="job-card{% if problem.pk == team.problem_id %} is-now{% endif %}" data-name="{{ problem.position }} {{ problem.title|lower }} {{ problem.details|lower }} {{ problem.category|lower }}" data-testid="problem">
+        <div class="job-title"><h2 class="heading-6 mb-0">{{ problem }}</h2>{% if problem.pk != team.problem_id and problem.left == 0 %}<span class="tag tag-amber">Full</span>{% elif lists and not show and problem.category %}<span class="tag">{{ problem.category }}</span>{% endif %}</div>
         {% if problem.details %}<p>{{ problem.details|linebreaksbr }}</p>{% endif %}
         {% if problem.pk == team.problem_id %}<p class="job-note"><strong>This is yours now.</strong></p>
         {% elif problem.left != 0 %}

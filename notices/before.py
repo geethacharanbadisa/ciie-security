@@ -32,6 +32,7 @@ from .letter import Addressee, Letter, at, day, in_short, named, today
 
 Job = EventJob.Job
 EVENING = time(17)  # when a reminder goes out by itself
+PICK = "pick a problem statement"
 
 
 def _with_their_teams(places) -> list[Registration]:
@@ -185,7 +186,7 @@ class Ideas(Letter):
 
     def left_for(self, team, whose="its") -> list[str]:
         """What this team still has to do, and can do now."""
-        left = ["pick a problem"] if self.work.can_pick and not team.problem_id else []
+        left = [PICK] if self.work.can_pick and not team.problem_id else []
         if self.work.can_send and not team.has_idea:
             left.append(f"send in {self.event.an_idea}")
         elif self.work.can_send and (missing := self.work.missing_from(team, whose)):
@@ -205,7 +206,7 @@ class Ideas(Letter):
         return f"{counted(n, 'team still has', 'teams still have')} to {' or '.join(words)}."
 
     def subject(self, to):
-        what = "to pick a problem" if self.left_for(to.about) == ["pick a problem"] else f"your {self.event.idea_word}"
+        what = f"to {PICK}" if self.left_for(to.about) == [PICK] else f"your {self.event.idea_word}"
         return f"Don't forget {what}: {self.event.title}"
 
     def parts(self, to):

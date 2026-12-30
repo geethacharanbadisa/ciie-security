@@ -14,7 +14,7 @@ from notices import services as notices
 from ops.words import counted
 from programme import services as programme
 from teams import services as teams
-from teams.selectors import rules_of
+from teams.selectors import category_names, rules_of
 from uploads import services as uploads
 
 from .moving import how_far
@@ -35,7 +35,7 @@ def set_up_at(event) -> list[str]:
         (event.rooms.count(), "room", ""),
         (event.rounds.count() if event.has("judges") else 0, "round with its mark sheet", "rounds with their mark sheets"),
         (event.plan.count() if event.has("plan") else 0, "line in the plan of the day", "lines in the plan of the day"),
-        (len(rules_of(event).categories) if event.has("ideas") else 0, "category", "categories"),
+        (len(category_names(event)) if event.has("teams") else 0, "category", "categories"),
         (event.questions.filter(is_hidden=False).count(), "question at sign-up", "questions at sign-up"),
         (event.detail_fields.filter(builtin="").count(), "more thing to note about people", "more things to note about people"),
         (event.signers.count() if event.has("certificates") else 0, "name under the certificates", "names under the certificates"),

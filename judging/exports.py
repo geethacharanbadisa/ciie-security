@@ -114,7 +114,7 @@ def _final(event, rounds, sheets, ranked, book) -> None:
         )
     book.add(
         "Final",
-        ["Team no", "Team", "Problem", idea_headings(event)[0], "Category", "Members", "Members' KL IDs", "Room"]
+        ["Team no", "Team", "Problem statement", idea_headings(event)[0], "Category", "Members", "Members' KL IDs", "Room"]
         + [f"{round_.name} (out of 100)" for round_ in rounds]
         + (["Weighted total (out of 100)"] if all_count else [])
         + ["Rank", "Furthest round reached", "Self-score gap (faculty % minus self-score %)", "Recommendation", "Red flags"],

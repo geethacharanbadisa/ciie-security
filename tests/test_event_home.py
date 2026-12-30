@@ -59,11 +59,11 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
     first = ["The event's page", "Who does what", "People"]
     assert list(stops(run("session"), organiser)) == [*first, "Who came", "Certificates", "How was it?", "Report"]
     after = ["Judges and marks", "Who came", "Winners", "Certificates", "Report"]
-    assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
+    assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problem statements", "Ideas", *after]
     timed, at_the_end = ["Judges and marks", "Times"], ["Who came", "Winners", "Certificates", "Report"]
-    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed, *at_the_end]
+    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problem statements", "Ideas", *timed, *at_the_end]
     assert list(stops(run("hackathon"), organiser)) == [
-        *first, "Questions at sign-up", "Teams", "Problems", "Projects", "Who goes where", *timed, "Plan of the day", "News",
+        *first, "Questions at sign-up", "Teams", "Problem statements", "Projects", "Who goes where", *timed, "Plan of the day", "News",
         "Teams that need help", *at_the_end]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
@@ -224,7 +224,7 @@ def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
     now = timezone.now()
     assert next_up(run("session")) == []
     ideathon = run("ideathon")
-    assert next_up(ideathon) == ["Problems"]
+    assert next_up(ideathon) == ["Problem statements"]
     ideathon.problems.create(title="Food waste")
     assert next_up(ideathon) == ["Judges and marks"]
     assert next_up(run("hackathon")) == ["Who goes where"]

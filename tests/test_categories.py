@@ -9,9 +9,9 @@ from home.exports import build_export
 from judging import rubric
 from judging.prizes import best_in_each, parts_of, suggestions
 from judging.selectors import ranking, standings
-from teams.ideas import pick, sort_into
+from teams.ideas import add_problems, pick, sort_into
 from teams.models import Problem
-from teams.selectors import categories_of, rules_of, what_teams_lack, work_of
+from teams.selectors import categories_of, category_names, rules_of, what_teams_lack, work_of
 from teams.services import set_rules, set_up_like
 from tests.excel import rows_of
 from tests.marking import give, give_marks, make_round
@@ -25,7 +25,7 @@ IDEA = {"project_title": "Smart Bins", "project_description": "They say when the
 def ideathon(make_event, organiser):
     event = make_event(kind="ideathon", title="Idea Sprint", kl_only=False, teams=(1, 3))
     give_job(event, organiser, "organiser", switches={"see_marks": True})
-    set_rules(event, categories=NAMES)
+    set_rules(event, by_category=True, categories=NAMES)
     return event
 
 
@@ -65,21 +65,34 @@ def sorted_into(event) -> dict[str, list[str]]:
 def test_organisers_name_the_categories(ideathon, organiser, page_of, team_of):
     page = page_of(organiser, "team_rules", ideathon.slug)
     assert "Health\nFarming</textarea>" in page
-    send = {"smallest": 1, "largest": 3, "categories": " Clean   water\r\nHEALTH\r\n---\r\nHealth\r\n\r\nclean water!"}
+    send = {"smallest": 1, "largest": 3, "has_problems": "False", "by_category": "True",
+            "categories": " Clean   water\r\nHEALTH\r\n---\r\nHealth\r\n\r\nclean water!"}
     page_of(organiser, "team_rules", ideathon.slug, send=send)
     assert named(ideathon) == ["Clean water", "HEALTH"]  # each once, as it was typed first
     team_of(ideathon, "Asha", "Rocket")
-    assert "Each team picks a category: Clean water, HEALTH." in words(page_of(organiser, "event_teams", ideathon.slug))
+    assert "Each team is in a category: Clean water, HEALTH." in words(page_of(organiser, "event_teams", ideathon.slug))
     page = words(page_of(organiser, "team_rules", ideathon.slug, send=send | {"categories": "x" * 151}))
     assert "is too long: 150 letters are the most." in page and named(ideathon) == ["Clean water", "HEALTH"]
     page_of(organiser, "team_rules", ideathon.slug, send=send | {"categories": ""})
     assert named(ideathon) == [] and "a category:" not in page_of(organiser, "event_teams", ideathon.slug)
 
 
-def test_an_event_where_nobody_sends_in_an_idea_has_none(ideathon, organiser, page_of):
+def test_a_no_keeps_the_names_and_shows_them_to_nobody(ideathon, organiser, page_of, team_of):
+    team, place = team_of(ideathon, "Asha", "Rocket")
+    form = {"smallest": 1, "largest": 3, "has_problems": "False", "by_category": "False", "categories": "\n".join(NAMES)}
+    page_of(organiser, "team_rules", ideathon.slug, send=form)
+    ideathon.refresh_from_db()
+    assert named(ideathon) == NAMES and category_names(ideathon) == [] and not work_of(ideathon).has_categories
+    assert "Category" not in words(page_of(place.person, "own_idea", ideathon.slug)) and "Health" not in page_of(organiser, "event_teams", ideathon.slug)
+    page_of(organiser, "team_rules", ideathon.slug, send=form | {"by_category": "True"})
+    assert "Category Choose one Health Farming" in words(page_of(place.person, "own_idea", ideathon.slug))
+
+
+def test_nobody_is_asked_where_no_ideas_are_sent_in(ideathon, organiser, page_of):
+    """The categories are there for the problem statements then, or for whoever sorts the teams."""
     ideathon.blocks = [block for block in ideathon.blocks if block != "ideas"]
     ideathon.save()
-    assert 'name="categories"' not in page_of(organiser, "team_rules", ideathon.slug) and not work_of(ideathon).has_categories
+    assert 'name="categories"' in page_of(organiser, "team_rules", ideathon.slug) and not work_of(ideathon).has_categories
 
 
 def test_a_team_picks_one_with_its_idea(ideathon, team_of, page_of):
@@ -136,6 +149,71 @@ def test_one_category_can_be_typed_in_many_ways(ideathon, team_of):
     assert [team.name for team in teams if what_teams_lack(ideathon)["no_category"][1](team)] == ["Elk"]
 
 
+# --- Problem statements in categories -----------------------------------------------------------------
+
+
+@pytest.fixture
+def problems(ideathon):
+    """Water is in Farming, Clinics in Health, and Your own in none."""
+    for title, category in (("Water", "Farming"), ("Clinics", "HEALTH"), ("Your own", "")):
+        add_problems(ideathon, [(title, "")], category)
+    return {problem.title: problem for problem in ideathon.problems.all()}
+
+
+def test_what_a_team_picks_says_its_category(ideathon, problems, team_of, page_of):
+    team, place = team_of(ideathon, "Asha", "Rocket")
+    page = words(page_of(place.person, "own_problem", ideathon.slug))
+    assert "One tap picks it for your whole team, and its category with it." in page and "All 3 Health 1 Farming 1" in page
+    page = words(page_of(place.person, "own_problem", ideathon.slug, query="?show=Farming"))
+    assert "1. Water Pick this one" in page and "Clinics" not in page
+    page = words(page_of(place.person, "own_problem", ideathon.slug, send={"problem": problems["Clinics"].pk}))
+    team.refresh_from_db()
+    assert team.category == "Health" and "Your problem statement is “Clinics”." in page
+    page = words(page_of(place.person, "own_idea", ideathon.slug))  # nobody is asked for it again
+    assert "For the problem statement “Clinics”, in Health." in page and "Choose one" not in page
+    page_of(place.person, "own_idea", ideathon.slug, send=IDEA | {"category": "Farming"})
+    team.refresh_from_db()
+    assert team.has_idea and team.category == "Health"
+    page_of(place.person, "own_problem", ideathon.slug, send={"problem": problems["Your own"].pk})
+    assert "Category Choose one Health Farming" in words(page_of(place.person, "own_idea", ideathon.slug))
+    team.refresh_from_db()
+    assert team.category == "Health"  # until they pick another one
+
+
+def test_a_team_goes_where_its_problem_goes(ideathon, problems, organiser, team_of, page_of):
+    (rocket, place), (comet, _) = team_of(ideathon, "Asha", "Rocket"), team_of(ideathon, "Ravi", "Comet")
+    pick(place, problems["Water"])
+    send = {"do": "category", "ids": [rocket.pk, comet.pk], "sure": "1", "category": "Health"}
+    page = words(page_of(organiser, "event_teams_ticked", ideathon.slug, send=send))
+    assert "Comet is in Health now." in page and "Rocket stays in Farming, because the problem statement that it picked is in it." in page
+    page_of(organiser, "event_team_work", ideathon.slug, rocket.pk, send={"problem": problems["Water"].pk, "category": "Health"})
+    assert sorted_into(ideathon) == {"Health": ["Comet"], "Farming": ["Rocket"]}
+    page_of(organiser, "event_problem", ideathon.slug, problems["Water"].pk, send={"title": "Water", "category": "Health"})
+    assert sorted_into(ideathon) == {"Health": ["Comet", "Rocket"], "Farming": []}
+
+
+def test_the_list_is_sorted_by_category(ideathon, problems, organiser, page_of, client):
+    page = words(page_of(organiser, "event_problems", ideathon.slug))
+    assert page.index("Health (1)") < page.index("2. Clinics") < page.index("Farming (1)") < page.index("1. Water") < page.index("In no category (1)")
+    page_of(organiser, "event_problems_add", ideathon.slug, send={"lines": "Sick crops\nRain", "category": "Farming"})
+    page_of(organiser, "event_problems", ideathon.slug, send={"problem": ideathon.problems.get(title="Rain").pk, "move": "up"})  # past Sick crops only
+    page_of(organiser, "event_problems", ideathon.slug, send={"problem": ideathon.problems.get(title="Rain").pk, "move": "up"})
+    assert [problem.title for problem in ideathon.problems.filter(category="Farming")] == ["Rain", "Water", "Sick crops"]
+    set_rules(ideathon, by_category=True, categories=[*NAMES, "Space"])
+    assert "None yet in Space." in page_of(organiser, "event_problems", ideathon.slug)
+    client.logout()
+    page = words(client.get(reverse("event_detail", args=[ideathon.slug])).content.decode())
+    assert "Problem statements to pick from Health 2. Clinics Farming" in page and "More 3. Your own" in page
+
+
+def test_a_category_with_problem_statements_stays(ideathon, problems, organiser, page_of):
+    send = {"smallest": 1, "largest": 3, "has_problems": "True", "by_category": "True", "categories": "Health"}
+    page = words(page_of(organiser, "team_rules", ideathon.slug, send=send))
+    assert "“Farming” has to stay, because 1 problem statement is in it." in page and named(ideathon) == NAMES
+    page_of(organiser, "team_rules", ideathon.slug, send=send | {"categories": "Health\nfarming\nSpace"})  # in other letters it is the same one
+    assert named(ideathon) == ["Health", "farming", "Space"]
+
+
 # --- Organisers sort the teams ------------------------------------------------------------------------
 
 
@@ -172,7 +250,7 @@ def test_the_next_event_has_the_same_categories(ideathon, make_event):
     assert "2 categories" in set_up_at(ideathon)
     event = make_event(kind="ideathon")
     set_up_like(event, ideathon, lambda at: event.starts_at - ideathon.starts_at)
-    assert rules_of(event).categories == NAMES
+    assert category_names(event) == NAMES
 
 
 # --- Who is best in each ------------------------------------------------------------------------------

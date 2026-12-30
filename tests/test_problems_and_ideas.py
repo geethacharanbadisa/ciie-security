@@ -1,4 +1,4 @@
-"""What teams work on: the organisers make a list of problems, each team picks one, and sends in its idea before the last moment."""
+"""What teams work on: the organisers make a list of problem statements, each team picks one, and sends in its idea before the last moment."""
 
 from datetime import timedelta
 
@@ -28,7 +28,7 @@ def titles(event):
     return [f"{problem.position} {problem.title}" for problem in event.problems.all()]
 
 
-# --- The list of problems -----------------------------------------------------------------------
+# --- The list of problem statements -------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("typed", "problems"), [
@@ -38,14 +38,14 @@ def titles(event):
     ("1\tWaste bins\tThey are full by noon\n2\tTraffic\t", [("Waste bins", "They are full by noon"), ("Traffic", "")]),
     ('Waste bins\t"Full by noon.\nNobody empties them."\nTraffic\tAt 9', [("Waste bins", "Full by noon.\nNobody empties them."), ("Traffic", "At 9")]),
 ])
-def test_a_list_is_typed_or_copied(typed, problems):
-    form = ProblemsForm({"lines": typed})
+def test_a_list_is_typed_or_copied(ideathon, typed, problems):
+    form = ProblemsForm({"lines": typed}, event=ideathon)
     assert form.is_valid() and form.cleaned_data["lines"] == problems
 
 
-def test_a_long_problem_gets_a_shorter_title():
+def test_a_long_problem_gets_a_shorter_title(ideathon):
     long = "How can we " + "help everyone " * 20
-    form = ProblemsForm({"lines": f"{long}\tMore words"})
+    form = ProblemsForm({"lines": f"{long}\tMore words"}, event=ideathon)
     assert form.is_valid()
     [(title, details)] = form.cleaned_data["lines"]
     assert len(title) <= 200 and title.endswith("help…") and details == f"{long.strip()}\nMore words"
@@ -53,11 +53,11 @@ def test_a_long_problem_gets_a_shorter_title():
 
 def test_organisers_make_the_list(ideathon, organiser, team_of, page_of):
     slug = ideathon.slug
-    assert "No problems yet" in page_of(organiser, "event_problems", slug)
+    assert "No problem statements yet" in page_of(organiser, "event_problems", slug)
     page = page_of(organiser, "event_problems_add", slug, send={"lines": "Waste bins\nTraffic\nWater"})
-    assert "3 problems are on the list now." in page and "No team yet" in page
+    assert "3 problem statements are on the list now." in page and "No team yet" in page
     page = page_of(organiser, "event_problems_add", slug, send={"lines": "traffic\nLight"})
-    assert "1 problem is on the list now." in page and "1 was on it already." in page
+    assert "1 problem statement is on the list now." in page and "1 was on it already." in page
     page_of(organiser, "event_problem_add", slug, send={"title": "Food", "details": "In the canteen", "most_teams": "2"})
     assert titles(ideathon) == ["1 Waste bins", "2 Traffic", "3 Water", "4 Light", "5 Food"]
     food = ideathon.problems.get(title="Food")
@@ -83,7 +83,7 @@ def test_who_may_change_the_list(ideathon, organiser, make_event, make_person, p
     assert page_of(helper, "event_problems", slug) == page_of(helper, "event_ideas", slug) == 403
     change_job(ideathon.jobs.get(person=organiser), switches={"edit_teams": False})
     page = page_of(organiser, "event_problems", slug)
-    assert "Waste bins" in page and "Add a problem" not in page and "Change" not in page
+    assert "Waste bins" in page and "Add one" not in page and "From a file" not in page and "Change" not in page
     for name, *args in (("event_problems",), ("event_problem_add",), ("event_problems_add",), ("event_problem", problem.pk), ("event_problem_delete", problem.pk)):
         assert page_of(organiser, name, slug, *args, send={"problem": problem.pk, "move": "up"}) == 403
     assert page_of(organiser, "team_rules", slug) == 403
@@ -106,7 +106,7 @@ def test_a_team_picks_a_problem(ideathon, team_of, place_of, page_of, make_event
     page = page_of(ravi.person, "own_problem", slug)  # not only the leader
     assert "1. Waste bins" in page and "They are full by noon." in page
     page = page_of(ravi.person, "own_problem", slug, send={"problem": waste.pk})
-    assert "Your problem is “Waste bins”." in page and "Pick another problem" in page and 'data-testid="pick-a-problem"' not in page
+    assert "Your problem statement is “Waste bins”." in page and "Pick another problem" in page and 'data-testid="pick-a-problem"' not in page
     assert "This is yours now." in page_of(asha.person, "own_problem", slug)
     page_of(asha.person, "own_problem", slug, send={"problem": traffic.pk})
     team.refresh_from_db()
@@ -137,16 +137,16 @@ def test_the_problems_come_later(client, ideathon, organiser, team_of, page_of):
     ideas.add_problems(ideathon, [("Waste bins", "")])
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
     public = reverse("event_detail", args=[ideathon.slug])
-    assert "Problems to pick from" in client.get(public).content.decode()
+    assert "Problem statements to pick from" in client.get(public).content.decode()
     set_rules(ideathon, problems_from=timezone.now() + timedelta(days=1))
     client.logout()
     assert "Waste bins" not in client.get(public).content.decode()
     page = page_of(asha.person, "own_team", ideathon.slug)
-    assert "The problems come on" in page and "See the problems" not in page
+    assert "The problem statements come on" in page and "See the list" not in page
     assert "Waste bins" not in page_of(asha.person, "own_problem", ideathon.slug)
     with pytest.raises(TeamError, match="aren't out yet"):
         ideas.pick(asha, ideathon.problems.get())
-    assert "Teams see the problems from" in page_of(organiser, "event_problems", ideathon.slug)
+    assert "Teams see them from" in page_of(organiser, "event_problems", ideathon.slug)
 
 
 # --- A team sends in its idea ----------------------------------------------------------------------
@@ -222,7 +222,7 @@ def test_a_hackathon_takes_projects_from_its_start_on(hackathon, organiser, team
     with pytest.raises(TeamError, match="You can send this in from "):
         ideas.send_idea(asha, title="Bins that call", words="", links={})
     ideas.add_problems(hackathon, [("Waste bins", "")])
-    assert "See the problems" in page_of(asha.person, "own_team", slug)  # they can choose before the day
+    assert "See the list" in page_of(asha.person, "own_team", slug)  # they can choose before the day
 
     begin(hackathon)
     assert "Send in your project" in page_of(asha.person, "own_team", slug)
@@ -248,14 +248,14 @@ def test_a_hackathon_can_ask_for_projects_before_its_start(hackathon, team_of, p
 def test_every_event_says_which_links_it_wants(ideathon, organiser, team_of, judge_at, page_of):
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
     slug, idea = ideathon.slug, {"project_title": "Bins that call", "code_link": "example.com/code", "video_link": "https://example.com/video"}
-    form = {"smallest": 1, "largest": 3, "people_make_teams": "on", "people_can_ask": "on", "problems_from": "", "ideas_until": ""}
+    form = {"smallest": 1, "largest": 3, "people_make_teams": "on", "people_can_ask": "on", "has_problems": "True", "by_category": "False"}
     page = page_of(asha.person, "own_idea", slug)
     assert "Link to your slides" in page and "Link to your code" not in page and "Link to a short video" not in page
     page_of(asha.person, "own_idea", slug, send=idea)
     team.refresh_from_db()
     assert team.links == {}
 
-    assert "They give a link to their code" in page_of(organiser, "team_rules", slug)
+    assert "A link to their code" in page_of(organiser, "team_rules", slug)
     page_of(organiser, "team_rules", slug, send={**form, "asks_for_code": "on"})
     page = page_of(asha.person, "own_idea", slug)
     assert "Link to your code" in page and "Link to a short video" not in page
@@ -274,13 +274,40 @@ def test_every_event_says_which_links_it_wants(ideathon, organiser, team_of, jud
     assert team.project_title == "Bins that sing" and team.links == {"Code": "https://example.com/code"}
 
 
+def test_an_event_can_ask_for_other_links(ideathon, organiser, team_of, judge_at, page_of):
+    team, asha = team_of(ideathon, "Asha Rao", "Rockets")
+    slug, idea = ideathon.slug, {"project_title": "Bins that call", "more_website": "bins.example.com", "more_photos_of_it": ""}
+    form = {"smallest": 1, "largest": 3, "people_make_teams": "on", "people_can_ask": "on", "has_problems": "True", "by_category": "False"}
+    for typed, why in (("video", "There is a box for “video” already."), ("\n".join(map(str, range(11))), "10 are the most.")):
+        assert why in words(page_of(organiser, "team_rules", slug, send={**form, "more_links": typed}))
+    page_of(organiser, "team_rules", slug, send={**form, "more_links": " Website \nPhotos of it\n\nwebsite"})
+    ideathon.refresh_from_db()
+    assert rules_of(ideathon).more_links == ["Website", "Photos of it"]
+
+    assert "You can also add: Website, Photos of it." in page_of(asha.person, "own_team", slug)
+    assert "Website (optional)" in words(page_of(asha.person, "own_idea", slug))
+    assert "Enter a valid URL." in page_of(asha.person, "own_idea", slug, send={**idea, "more_website": "ours"})
+    page = page_of(asha.person, "own_idea", slug, send=idea)
+    team.refresh_from_db()
+    assert team.links == {"Website": "https://bins.example.com"} and 'href="https://bins.example.com"' in page and "Photos of it" not in page
+    [sheet] = give(judge_at(ideathon), make_round(ideathon, "First look", opens_at=timezone.now() - timedelta(hours=1)), team)
+    assert 'href="https://bins.example.com"' in page_of(sheet.faculty.person, "judge_sheet", sheet.pk)
+
+    page_of(organiser, "team_rules", slug, send=form)  # not asked for any more: what a team gave stays, and it can still change that
+    page = page_of(asha.person, "own_idea", slug)
+    assert 'name="more_website"' in page and "more_photos_of_it" not in page
+    page_of(organiser, "event_team_work", slug, team.pk, send={"project_title": "Bins", "more_website": ""})
+    team.refresh_from_db()
+    assert team.links == {} and team.project_title == "Bins"
+
+
 # --- How teams work here ---------------------------------------------------------------------------
 
 
 def test_the_rules_for_teams(ideathon, organiser, admin_user, make_event, page_of):
-    slug, form = ideathon.slug, {"smallest": 2, "largest": 4, "people_make_teams": "on", "problems_from": "", "ideas_until": ""}
+    slug, form = ideathon.slug, {"smallest": 2, "largest": 4, "people_make_teams": "on", "has_problems": "True", "by_category": "False"}
     page = page_of(organiser, "team_rules", slug, query="?next=/manage/x/problems/")
-    assert "People make their own teams" in page and "Teams can pick a problem and send in their idea until" in page
+    assert "People make their own teams" in page and "The last moment for the teams" in page
     late = f"{timezone.localtime(ideathon.ends_at + timedelta(hours=1)):%Y-%m-%dT%H:%M}"
     assert "Teams need some time to pick one" in page_of(organiser, "team_rules", slug, send={**form, "problems_from": late})
     soon = f"{timezone.localtime(ideathon.starts_at):%Y-%m-%dT%H:%M}"
@@ -301,11 +328,11 @@ def test_the_rules_for_teams(ideathon, organiser, admin_user, make_event, page_o
 def test_where_it_stands_on_the_event_page(ideathon, organiser, team_of, page_of):
     slug = ideathon.slug
     page = page_of(organiser, "event_home", slug)
-    assert "No problems yet. Each team picks one from your list." in page and "Make the list" in page
+    assert "None yet. Each team picks one from your list." in page and "Make the list" in page
     ideas.add_problems(ideathon, [("Waste bins", ""), ("Traffic", "")])
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
     team_of(ideathon, "Ravi Kumar", "Comets")
     ideas.pick(asha, ideathon.problems.first())
     ideas.send_idea(asha, title="Bins that call", words="", links={})
     page = page_of(organiser, "event_home", slug)
-    assert "2 problems. 1 of 2 teams have picked one." in page and "1 of 2 teams have sent in their idea. They can until" in page
+    assert "2 problem statements. 1 of 2 teams have picked one." in page and "1 of 2 teams have sent in their idea. They can until" in page

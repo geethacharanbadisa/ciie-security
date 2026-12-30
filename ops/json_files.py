@@ -141,10 +141,12 @@ def has(row, words: dict, ours: str) -> bool:
 def by_name(value, words: dict, name: str, holds: str):
     """Some write a list with a name before each of its parts: {"Health": [...]} becomes [{name: "Health", holds: [...]}] here. words: what
     such a part can have, so that a part itself isn't taken for a list."""
-    if not isinstance(value, dict) or any(has(value, words, ours) for ours in words):
+    def is_a_part(something) -> bool:
+        return isinstance(something, dict) and any(has(something, words, ours) for ours in words)
+
+    if not isinstance(value, dict) or is_a_part(value):
         return value
-    return [{name: key, **(inside if isinstance(inside, dict) else {holds: inside})}
-            for key, inside in value.items() if not plain(key).startswith(NOT_READ)]
+    return [{name: key, **(inside if is_a_part(inside) else {holds: inside})} for key, inside in value.items() if not plain(key).startswith(NOT_READ)]
 
 
 class Reader:
@@ -158,9 +160,9 @@ class Reader:
     def wrong(self, where: str, what: str) -> None:
         self.problems.append(f"{where}: {what}" if where else capfirst(what))
 
-    def parts(self, row, words: dict, where: str) -> dict:
+    def parts(self, row, words: dict, where: str, rest: dict | None = None) -> dict:
         """What this part of the file has, by our own names. words: {our name: the other names that it may have}. What isn't there is left
-        out, and what is there but empty is None."""
+        out, and what is there but empty is None. rest: here goes what has a name that nobody knows, for whoever can use it all the same."""
         if not isinstance(row, dict):
             self.wrong(where, 'it should be a part of its own between { and }, with a name before each colon.')
             return {}
@@ -170,7 +172,11 @@ class Reader:
             if name is not None:
                 value = there.pop(name)[1]
                 found[ours] = None if value in ("", [], {}) else value
-        self.unknown += [name for spelled, (name, _) in there.items() if not spelled.startswith(NOT_READ) and name not in self.unknown]
+        others = {name: value for spelled, (name, value) in there.items() if not spelled.startswith(NOT_READ)}
+        if rest is None:
+            self.unknown += [name for name in others if name not in self.unknown]
+        else:
+            rest.update(others)
         return found
 
     def rows(self, value, where: str, most: int) -> list:

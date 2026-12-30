@@ -214,8 +214,13 @@ def teams_ticked(request, slug):
                                     f"Take the judges off {'it' if len(stay) == 1 else 'them'} first.")
         return redirect("event_teams", slug)
     if sure and do == "category" and form.is_valid():
-        sort_into(ticked, form.chosen)
-        messages.success(request, f"{_called(ticked)} in {form.chosen or 'no category'} now.")
+        stay = sort_into(ticked, form.chosen)
+        if moved := [team for team in ticked if team not in stay]:
+            messages.success(request, f"{_called(moved)} in {form.chosen or 'no category'} now.")
+        if len(stay) == 1:
+            messages.error(request, f"{stay[0].name} stays in {stay[0].category}, because the problem statement that it picked is in it.")
+        elif stay:
+            messages.error(request, f"{_names(stay)} stay where they are, because the problem statements that they picked say their category.")
         return redirect("event_teams", slug)
     if sure and do == "room" and form.is_valid():
         room = form.room_chosen

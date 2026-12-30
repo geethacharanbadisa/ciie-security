@@ -50,8 +50,8 @@ def set_up_like(event, old, how_far) -> None:
     if old.has("teams"):
         rules = rules_of(old)
         moments = {name: min(at + how_far(at), event.ends_at) for name in ("problems_from", "ideas_until") if (at := getattr(rules, name))}
-        same = {name: getattr(rules, name) for name in ("smallest", "largest", "categories", "asks_for_code", "asks_for_video", "people_can_ask")}
-        set_rules(event, **same, **moments)
+        same = ("smallest", "largest", "by_category", "categories", "asks_for_code", "asks_for_video", "more_links", "people_can_ask")
+        set_rules(event, **{name: getattr(rules, name) for name in same}, **moments)
 
 
 def move_moments(event, by) -> bool:

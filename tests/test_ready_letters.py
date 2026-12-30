@@ -194,13 +194,13 @@ def test_which_teams_still_have_something_to_send_in(pitching, team_of, place_of
     join(place_of(pitching, "Kiran Das"), rocket)
     assert waiting(pitching, "ideas") == ["Asha Rao", "Ravi Kumar"] and says(pitching, "ideas") == "2 teams still have to send in an idea."
     water = Problem.objects.create(event=pitching, title="Water", position=1)
-    assert says(pitching, "ideas") == "2 teams still have to pick a problem or send in an idea."
+    assert says(pitching, "ideas") == "2 teams still have to pick a problem statement or send in an idea."
     ideas.pick(asha, water)
     ideas.send_idea(ravi, title="Clean water", words="A filter", links={})
     set_rules(pitching, ideas_until=pitching.starts_at - timedelta(days=1))
     assert send(pitching, "ideas") == 2
     assert "Don't forget your idea: Pitch Night\n" in read_by(asha.person) and "Rocket still has to send in an idea for Pitch Night." in read_by(asha.person)
-    assert "Don't forget to pick a problem: Pitch Night\n" in read_by(ravi.person) and "Lotus still has to pick a problem for" in read_by(ravi.person)
+    assert "Don't forget to pick a problem statement: Pitch Night\n" in read_by(ravi.person) and "Lotus still has to pick a problem statement for" in read_by(ravi.person)
     assert "You get this for your whole team. Please tell the others." in read_by(ravi.person)
     assert {email.no_use_after for email in OutboxEmail.objects.all()} == {pitching.starts_at - timedelta(days=1)}
     set_rules(pitching, ideas_until=timezone.now() - timedelta(minutes=1))

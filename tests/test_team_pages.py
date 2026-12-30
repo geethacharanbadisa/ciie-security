@@ -68,10 +68,10 @@ def test_every_team_with_what_it_still_lacks(ideathon, organiser, team_of, page_
     ideas.pick(asha, ideathon.problems.get())
     ideas.send_idea(asha, title="Sensors", words="", links={})
     page = page_of(organiser, "event_teams", ideathon.slug)
-    assert "Teams (3)" in page and tabs(page) == ["All 3", "Too small 2", "No problem yet 2", "No idea yet 2"]
-    assert rows(page, "team") == ["7. Left behind Nobody is in it Too small No problem yet No idea yet",
-                                  "Owls Ravi Kumar Too small No problem yet No idea yet", "Rockets Asha Rao, Neha Joshi"]
-    assert rows(page_of(organiser, "event_teams", ideathon.slug, query="?show=no_idea"), "team")[1:] == ["Owls Ravi Kumar Too small No problem yet No idea yet"]
+    assert "Teams (3)" in page and tabs(page) == ["All 3", "Too small 2", "No problem statement 2", "No idea yet 2"]
+    assert rows(page, "team") == ["7. Left behind Nobody is in it Too small No problem statement No idea yet",
+                                  "Owls Ravi Kumar Too small No problem statement No idea yet", "Rockets Asha Rao, Neha Joshi"]
+    assert rows(page_of(organiser, "event_teams", ideathon.slug, query="?show=no_idea"), "team")[1:] == ["Owls Ravi Kumar Too small No problem statement No idea yet"]
     assert "No room" not in page and "Move to a room" not in page and "not in a team" not in page
     leave(ravi)
     assert "1 person is not in a team" in page_of(organiser, "event_teams", ideathon.slug)
@@ -83,7 +83,7 @@ def test_how_teams_work_is_on_the_same_page(ideathon, organiser, admin_user, tea
     judge_of(Round.objects.create(event=ideathon, name="Round 1"), team_of(ideathon, "Asha Rao", "Rockets")[0])
     assert says() == ("A team has 2 to 3 people. The judges know which teams they mark, so nobody can start or leave one any more. "
                       "Whoever has no team can still ask one that has a free place, until the first round begins.")
-    page = page_of(admin_user, "team_rules", ideathon.slug, send={"smallest": "1", "largest": "1"})
+    page = page_of(admin_user, "team_rules", ideathon.slug, send={"smallest": "1", "largest": "1", "has_problems": "True", "by_category": "False"})
     assert "Teams (1)" in page and says() == "A team has 1 person. Only the organisers make and change teams."
 
 
@@ -133,7 +133,7 @@ def test_an_organiser_writes_down_what_a_team_works_on(ideathon, organiser, team
     waste = ideas.save_problem(Problem(event=ideathon, title="Waste bins", most_teams=1))
     ideas.pick(ravi, waste)
     at = "event_team_work", ideathon.slug, rockets.pk
-    assert "Nothing yet. They can pick a problem and send in their idea until" in page_of(organiser, "event_team", ideathon.slug, rockets.pk)
+    assert "Nothing yet. They can pick a problem statement and send in their idea until" in page_of(organiser, "event_team", ideathon.slug, rockets.pk)
     assert "1. Waste bins" in page_of(organiser, *at)
     page = page_of(organiser, *at, send={"problem": waste.pk, "project_title": "Sensors", "project_description": "In each bin", "link": "", "category": "Cleaner"})
     assert "Waste bins" in page and "Sensors" in page and "Cleaner" in page and "Last changed by Organiser One" in page  # a full one, too

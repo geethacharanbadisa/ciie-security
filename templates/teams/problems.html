@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% comment %}The list of problems, for the organisers. problems: each with .picked and .left; picked: how many of the teams have one; are_out:
-whether the teams see them; until: the last moment to pick one.{% endcomment %}
-{% block title %}Problems · {{ event.title }}{% endblock %}
+{% comment %}The list of problem statements, for the organisers. problems: each with .picked and .left; parts: {a category: those of them that are in it},
+with "" for none; empty: the categories that none is in; picked: how many of the teams have one; are_out: whether the teams see them; until: the
+last moment to pick one.{% endcomment %}
+{% block title %}Problem statements · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
@@ -9,21 +10,24 @@ whether the teams see them; until: the last moment to pick one.{% endcomment %}
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ event.title }}</span>
-    <h1 class="heading-3">Problems</h1>
+    <h1 class="heading-3">Problem statements</h1>
     <p>Each team picks one from this list and solves it.</p>
   </div>
   {% if can.edit_teams and problems %}
   <div class="tool-actions">
-    <a class="btn btn-quiet" href="{% url 'event_problems_add' event.slug %}">Add several at once</a>
-    <a class="btn btn-ink" href="{% url 'event_problem_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a problem</a>
+    <a class="btn btn-quiet" href="{% url 'event_problems_file' event.slug %}">{% include "ui/icon.html" with name="file-text" %}From a file</a>
+    <a class="btn btn-quiet" href="{% url 'event_problems_add' event.slug %}">Add several</a>
+    <a class="btn btn-ink" href="{% url 'event_problem_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add one</a>
   </div>
   {% endif %}
 </header>
 
 {% if problems %}
-{% if teams %}{% include "ui/progress.html" with done=picked total=teams counted="teams have picked one" %}{% endif %}
+{% if teams %}<div class="mb-4">{% include "ui/progress.html" with done=picked total=teams counted="teams have picked one" %}</div>{% endif %}
+{% for category, some in parts.items %}
+{% if category or parts|length > 1 %}<h2 class="heading-6 mb-2">{{ category|default:"In no category" }} <span class="text-secondary">({{ some|length }})</span></h2>{% endif %}
 <ol class="reg-list mb-4">
-  {% for problem in problems %}
+  {% for problem in some %}
   <li class="reg-row" data-testid="problem">
     <div class="person">
       <div><span class="r-title">{{ problem }}</span>{% if problem.left == 0 %} <span class="tag tag-amber">Full</span>{% endif %}</div>
@@ -42,12 +46,14 @@ whether the teams see them; until: the last moment to pick one.{% endcomment %}
   </li>
   {% endfor %}
 </ol>
+{% endfor %}
+{% if empty %}<p class="text-secondary mb-4" data-testid="empty-categories">None yet in {{ empty|join:", " }}.</p>{% endif %}
 {% else %}
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="lightbulb" %}</div>
-  <h2>No problems yet</h2>
-  <p>Write down what the teams can solve, one line for each. You can also copy a list from Excel or WhatsApp.</p>
-  {% if can.edit_teams %}<div class="d-flex flex-wrap justify-content-center gap-2"><a class="btn btn-primary" href="{% url 'event_problems_add' event.slug %}">Add several at once</a><a class="btn btn-quiet" href="{% url 'event_problem_add' event.slug %}">Add one</a></div>{% endif %}
+  <h2>No problem statements yet</h2>
+  <p>Bring them in from a file, all at once and together with their categories. Or type them, or copy them from Excel or WhatsApp.</p>
+  {% if can.edit_teams %}<div class="d-flex flex-wrap justify-content-center gap-2"><a class="btn btn-primary" href="{% url 'event_problems_file' event.slug %}">Bring them in from a file</a><a class="btn btn-quiet" href="{% url 'event_problems_add' event.slug %}">Type them</a></div>{% endif %}
 </div>
 {% endif %}
 
@@ -56,7 +62,7 @@ whether the teams see them; until: the last moment to pick one.{% endcomment %}
     <h2 class="panel-title mb-0" id="when">{% include "ui/icon.html" with name="clock" %}When</h2>
     {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'team_rules' event.slug %}?next={{ request.path }}">Change</a>{% endif %}
   </div>
-  <p class="mb-0" data-testid="when">{% if not are_out %}Teams see the problems from {{ rules.problems_from|date:"D j M, g:i A" }}.{% elif event.is_draft %}Teams see the problems as soon as the event is on the website.{% else %}Everyone can see the problems, on the event's page too.{% endif %} Teams can pick one until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.</p>
+  <p class="mb-0" data-testid="when">{% if not are_out %}Teams see them from {{ rules.problems_from|date:"D j M, g:i A" }}.{% elif event.is_draft %}Teams see them as soon as the event is on the website.{% else %}Everyone can see them, on the event's page too.{% endif %} Teams can pick one until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.</p>
 </section>
 </div>
 {% endblock %}

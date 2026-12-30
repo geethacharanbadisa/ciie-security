@@ -9,5 +9,5 @@
   <li><span class="answer-mark">{% include "ui/icon.html" with name="check-circle" %}</span><div><p>The page of the event, and who can come</p></div></li>
   {% for one in comes_along %}<li><span class="answer-mark">{% include "ui/icon.html" with name="check-circle" %}</span><div><p>{{ one|capfirst }}</p></div></li>{% endfor %}
 </ul>
-<p class="form-text mb-4">Nobody who took part or helped comes along, and no teams, marks or problems.</p>
+<p class="form-text mb-4">Nobody who took part or helped comes along, and no teams, marks or problem statements.</p>
 {% endblock %}

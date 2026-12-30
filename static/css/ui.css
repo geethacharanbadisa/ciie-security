@@ -23,6 +23,7 @@
 .two-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-100); }
 .two-boxes .field { margin-bottom: 0; }
 .two-boxes + .form-text { margin: var(--s-50) 0 var(--s-300); }
+.two-boxes:has(+ .switches) { margin-bottom: var(--s-200); }
 
 /* Something to switch on or off: ui/switch.html, in a <fieldset class="switches"> */
 .switches { margin-bottom: var(--s-300); }
@@ -331,6 +332,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100); margin-bottom: var(--s-300); }
 .form-more { margin-bottom: var(--s-300); }
 .form-more > summary { margin-bottom: var(--s-200); font-weight: 600; }
+.form-part { margin-top: var(--s-400); padding-top: var(--s-400); border-top: 1px solid var(--line); }
 
 /* What is on a mark sheet: judging/rounds.html */
 .sheet-list { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
@@ -413,7 +415,8 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .share-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-100); align-items: end; }
 
 /* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, a new team, how much
-   each round counts, the event whose rounds are used again, whether judges stay in groups, and what only students or only faculty have */
+   each round counts, the event whose rounds are used again, whether judges stay in groups, what only students or only faculty have, and
+   the problem statements and categories that teams pick */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
 form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
@@ -424,6 +427,9 @@ form:has([name="looks_at"]:is([value="same"], [value="file"]):checked) .field:ha
 form:has([name="per_team"]):not(:has([name="per_team"][data-groups]:checked)) .field:has([name="in_groups"]) { display: none; }
 form:has([name="kind"][value="faculty"]:checked) .field:has([name="student_id"], [name="institution"], [name="year_of_study"]) { display: none; }
 form:has([name="kind"][value="student"]:checked) .field:has([name="employee_id"], [name="designation"]) { display: none; }
+form:has([name="has_problems"][value="False"]:checked) .with-problems { display: none; }
+form:has([name="by_category"][value="False"]:checked) .with-categories { display: none; }
+form:has([name="has_problems"][value="False"]:checked):has([name="by_category"][value="False"]:checked) .from-one-file { display: none; }
 
 /* One to five stars to tap: ui/stars.html */
 .star-pick { display: inline-grid; }

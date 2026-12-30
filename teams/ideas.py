@@ -3,6 +3,8 @@ that it sends in. Every change to them comes here, whether an organiser makes it
 
 Everybody in a team may pick for it and send in its idea, not only its leader: until the last moment (selectors.last_moment)
 they can change both as often as they like. The organisers can always change them.
+
+Where an event has categories, a problem can be in one, and then every team that picks it is in that category too.
 """
 
 from django import forms
@@ -11,14 +13,38 @@ from django.db import transaction
 from django.utils import timezone
 
 from events.ordering import last, move, number
+from events.services import set_blocks
 from ops.moments import in_words
+from spreadsheets.reading import plain
 
 from .models import LINKS, Problem, Team, shorter
-from .selectors import find_problem, ideas_closed, membership_of, problems_are_out, work_of
-from .services import TeamError
+from .selectors import category_by, find_problem, ideas_closed, membership_of, problems_are_out, rules_of, sorted_into, work_of
+from .services import TeamError, set_rules
 
 LONGEST = {name: Team._meta.get_field(name).max_length for name in ("project_title", "category", *LINKS)}
 SHOWN = 60  # as much of a cell as a message repeats
+MORE_LINK = "link:"  # in front of the name of a link that only this event asks for, where a row of a sheet has it
+
+
+# --- What the teams of an event are asked for ---------------------------------------------------
+
+
+@transaction.atomic
+def ask_for(event, *, problems: bool, **rules) -> None:
+    """Whether the teams pick a problem, and any of the values of TeamRules. The list of problems stays when they don't, and shows again
+    once they do."""
+    if problems != event.has("problems"):
+        names = {*event.blocks, "problems"} if problems else {*event.blocks} - {"problems"}
+        event.blocks = set_blocks(event, names, kind=event.kind, kl_only=event.kl_only).blocks
+    set_rules(event, **rules)
+    follow_problems(event)
+
+
+def follow_problems(event) -> None:
+    """Every team is in the category of the problem that it picked."""
+    for team in event.teams.exclude(problem=None).select_related("problem"):
+        if category := category_by(event, team.problem):
+            _put_into(team, category)
 
 
 # --- The list of problems -----------------------------------------------------------------------
@@ -30,25 +56,30 @@ def save_problem(problem) -> Problem:
     if not problem.pk:
         problem.position = last(problem.event.problems.all()) + 1
     problem.save()
+    follow_problems(problem.event)
     return problem
 
 
 @transaction.atomic
-def add_problems(event, problems) -> int:
-    """Put several at the end of the list, each a (title, more words). One that is on it already is left out. Returns how many
-    are new."""
-    here, new = {problem.title.lower() for problem in event.problems.all()}, 0
+def add_problems(event, problems, category="") -> int:
+    """Put several at the end of the list, each a (title, more words), and all of them in this category. One that is on it already is left
+    out. Returns how many are new."""
+    here = list(event.problems.all())
+    titles, position = {problem.title.lower() for problem in here}, last(here)
     for title, details in problems:
-        if title.lower() not in here:
-            here.add(title.lower())
-            save_problem(Problem(event=event, title=title, details=details))
-            new += 1
-    return new
+        if title.lower() not in titles:
+            titles.add(title.lower())
+            position += 1
+            Problem.objects.create(event=event, position=position, title=title, details=details, category=category)
+    return len(titles) - len(here)
 
 
 @transaction.atomic
 def move_problem(problem, *, up: bool) -> None:
-    move(problem, problem.event.problems.all(), up=up)
+    """Up or down in its category."""
+    everything = problem.event.problems.all()
+    [together] = [some for some in sorted_into(problem.event, everything).values() if problem in some]
+    move(problem, everything, up=up, among=together)
 
 
 @transaction.atomic
@@ -76,49 +107,62 @@ def pick(place, problem) -> Team:
     """Somebody picks this problem for their team, instead of the one it had."""
     team = _own_team(place)
     if not problems_are_out(place.event):
-        raise TeamError("The problems aren't out yet.")
+        raise TeamError("The problem statements aren't out yet.")
     problem = Problem.objects.select_for_update().get(pk=problem.pk)  # one team after another, so that no more get it than can
     if team.problem_id == problem.pk:
         return team
     if problem.most_teams is not None and problem.teams.count() >= problem.most_teams:
         raise TeamError(f"Another team was faster: “{problem.title}” is full now. Pick another one.")
-    team.problem = problem
-    team.save(update_fields=["problem"])
+    team.problem, team.category = problem, category_by(place.event, problem) or team.category
+    team.save(update_fields=["problem", "category"])
     return team
 
 
 @transaction.atomic
-def send_idea(place, *, title, words, links, category=None) -> Team:
-    """Somebody sends in the idea of their team, or changes it. links: {a field of teams.models.LINKS: the web address}. category: None
-    where nobody is asked for one."""
+def send_idea(place, *, title, words, links, more_links=None, category=None) -> Team:
+    """Somebody sends in the idea of their team, or changes it. links: {a field of teams.models.LINKS: the web address}, and more_links:
+    {the name of one that this event asks for: the web address}. category: None where nobody is asked for one."""
     if (begins := work_of(place.event).ideas_from):
         raise TeamError(f"You can send this in from {in_words(begins)}.")
     team = _own_team(place)
     if category is not None:
         sort_into([team], category)
-    return _change_idea(team, place.person, title=title, words=words, links=links)
+    return _change_idea(team, place.person, title=title, words=words, links=links, more_links=more_links)
 
 
-def sort_into(teams, category) -> None:
-    """These teams belong to this category now, or to none when it is empty."""
+def sort_into(teams, category) -> list[Team]:
+    """These teams belong to this category now, or to none when it is empty. Returned are those that stay where they are, because the
+    problem that they picked is in another one."""
+    stay = []
     for team in teams:
-        if team.category != category:
-            team.category = category
-            team.save(update_fields=["category"])
+        theirs = category_by(team.event, team.problem)
+        if theirs and theirs != category:
+            stay.append(team)
+        _put_into(team, theirs or category)
+    return stay
+
+
+def _put_into(team, category) -> None:
+    if team.category != category:
+        team.category = category
+        team.save(update_fields=["category"])
 
 
 @transaction.atomic
 def change_work(team, by, *, problem, category, **idea) -> Team:
     """An organiser writes down what a team works on. Its problem may be one that is full."""
+    category = category_by(team.event, problem) or category
     if (team.problem, team.category) != (problem, category):
         team.problem, team.category = problem, category
         team.save(update_fields=["problem", "category"])
     return _change_idea(team, by, **idea)
 
 
-def _change_idea(team, by, *, title, words, links) -> Team:
+def _change_idea(team, by, *, title, words, links, more_links=None) -> Team:
     """Save what a team wants to do, and who said so when. A link that isn't among these stays as it is."""
-    idea = {"project_title": title, "project_description": words, **links}
+    theirs = {**dict(team.more_links), **(more_links or {})}
+    in_order = [name for name in dict.fromkeys([*rules_of(team.event).more_links, *theirs]) if theirs.get(name)]
+    idea = {"project_title": title, "project_description": words, **links, "more_links": [[name, theirs[name]] for name in in_order]}
     if any(getattr(team, name) != value for name, value in idea.items()):
         for name, value in {**idea, "idea_by": by, "idea_at": timezone.now()}.items():
             setattr(team, name, value)
@@ -130,10 +174,10 @@ def _change_idea(team, by, *, title, words, links) -> Team:
 
 
 @transaction.atomic
-def fill_in_work(team, by, *, problem=None, category="", title="", words="", links=None) -> Team:
+def fill_in_work(team, by, *, problem=None, category="", title="", words="", links=None, more_links=None) -> Team:
     """What a sheet says about the work of a team (read_work). What is empty there stays as it is."""
     return change_work(team, by, problem=problem or team.problem, category=category or team.category, title=title or team.project_title,
-                       words=words or team.project_description, links=links or {})
+                       words=words or team.project_description, links=links or {}, more_links=more_links)
 
 
 def read_work(problems, row) -> tuple[dict, list[str]]:
@@ -141,23 +185,32 @@ def read_work(problems, row) -> tuple[dict, list[str]]:
 
     problems: the list of the event. row: {the name of a column: what is in it}, not always with all of them.
     """
-    title, category, picked, *given = (" ".join(str(row.get(name) or "").split()) for name in ("project_title", "category", "problem", *LINKS))
-    links = {name: _address(link) for name, link in zip(LINKS, given)}
+    title, category, picked = (_cell(row, name) for name in ("project_title", "category", "problem"))
+    given = {name: link for name in (*LINKS, *(name for name in row if name.startswith(MORE_LINK))) if (link := _cell(row, name))}
+    links = {name: address for name, link in given.items() if (address := _address(link))}
     work = {
         "problem": find_problem(problems, picked), "words": str(row.get("project_description") or "").strip(),
-        "links": {name: link for name, link in links.items() if link},
+        "links": {name: address for name, address in links.items() if name in LINKS},
+        "more_links": {name.removeprefix(MORE_LINK): address for name, address in links.items() if name not in LINKS},
         "title": shorter(title, LONGEST["project_title"]), "category": shorter(category, LONGEST["category"]),
     }
     if work["title"] != title:
         work["words"] = work["words"] or title  # the whole of it, where there is room for it
+    theirs = category_by(work["problem"].event, work["problem"]) if work["problem"] else ""
     left_out = {
-        f"\"{shorter(picked, SHOWN)}\" is left out, because it isn't on the list of problems.": picked and not work["problem"],
-        **{f"\"{shorter(link, SHOWN)}\" is left out, because it isn't a web address.": link and not links[name] for name, link in zip(LINKS, given)},
+        f"\"{shorter(picked, SHOWN)}\" is left out, because it isn't on the list of problem statements.": picked and not work["problem"],
+        **{f"\"{shorter(link, SHOWN)}\" is left out, because it isn't a web address.": name not in links for name, link in given.items()},
         f"the end of \"{shorter(title, SHOWN)}\" is left out: a title has {LONGEST['project_title']} characters at most.":
             title not in (work["title"], work["words"]),
         f"the end of \"{shorter(category, SHOWN)}\" is left out: a category has {LONGEST['category']} characters at most.": category != work["category"],
+        f"the category \"{shorter(category, SHOWN)}\" is left out, because their problem statement is in {theirs}.":
+            theirs and category and plain(category) != plain(theirs),
     }
     return work, [why for why, is_so in left_out.items() if is_so]
+
+
+def _cell(row, name) -> str:
+    return " ".join(str(row.get(name) or "").split())
 
 
 def _address(text) -> str:

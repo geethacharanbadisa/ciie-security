@@ -5,7 +5,7 @@ from events.exports import PERSON_HEADERS, only_if_filled, person_columns
 from registrations.answers import answers_of
 
 from .models import LINKS, Team, TeamMember, team_number_order
-from .selectors import size_limits
+from .selectors import rules_of, size_limits
 
 LINK_HEADINGS = ["Link", "Link to the code", "Link to the video"]  # over the columns of LINKS
 
@@ -34,7 +34,7 @@ def teams_workbook(event, book) -> None:
     )
     book.add(
         "Students",
-        ["Team no", "Team", "Problem", idea, "Category", "Room", "Mentor", "Registration ID", *PERSON_HEADERS, *added_headings,
+        ["Team no", "Team", "Problem statement", idea, "Category", "Room", "Mentor", "Registration ID", *PERSON_HEADERS, *added_headings,
          *[question.label for question in questions]],
         [[*_about(member.team), member.registration.pass_code_display, *person_columns(member.registration.person),
           *added_cells(member.registration.person_id), *[answer.text for answer in answers_of(member.registration, questions)]] for member in members],
@@ -42,18 +42,20 @@ def teams_workbook(event, book) -> None:
     )
     teams = sorted(Team.objects.filter(event=event).select_related("problem", "room", "mentor").prefetch_related("members__registration__person"),
                    key=team_number_order)
-    headings = ["Team no", "Team", "Problem", idea, about, "Category", *LINK_HEADINGS, "Room", "Mentor", "Size"]
+    more = list(dict.fromkeys([*rules_of(event).more_links, *(name for team in teams for name, _ in team.more_links)]))
+    headings = ["Team no", "Team", "Problem statement", idea, about, "Category", *LINK_HEADINGS, *more, "Room", "Mentor", "Size"]
     for n in range(1, max([size_limits(event)[1], *[len(team.members.all()) for team in teams]]) + 1):
         headings += [f"Member {n} name{' (leader)' if n == 1 else ''}", f"Member {n} email", f"Member {n} KL ID"]
     rows = []
     for team in teams:
         number, name, problem, title, category, room, mentor = _about(team)
-        row = [number, name, problem, title, team.project_description, category, *(getattr(team, name) for name in LINKS), room, mentor, len(team.members.all())]
+        links = [*(getattr(team, name) for name in LINKS), *(dict(team.more_links).get(name, "") for name in more)]
+        row = [number, name, problem, title, team.project_description, category, *links, room, mentor, len(team.members.all())]
         for member in sorted(team.members.all(), key=lambda member: (not member.is_leader, member.registration.person.display_name)):
             person = member.registration.person
             row += [person.display_name, person.email or "", person.student_id]
         rows.append(row)
-    book.add("Teams", headings, rows, text_columns=["Team no"], links=LINK_HEADINGS, if_filled=only_if_filled(event))
+    book.add("Teams", headings, rows, text_columns=["Team no"], links=[*LINK_HEADINGS, *more], if_filled=only_if_filled(event) | {*more})
 
 
 def _about(team) -> list[str]:

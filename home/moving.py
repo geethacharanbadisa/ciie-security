@@ -15,7 +15,7 @@ from times.services import move_times
 
 MOVES = [  # (what an organiser calls it, what moves it and says whether there was anything to move)
     ("the sign-up times", services.move_signup),
-    ("the times for problems and ideas", move_moments),
+    ("the times for problem statements and ideas", move_moments),
     ("the times of the teams", move_times),
     ("the rounds", move_rounds),
     ("the plan of the day", move_plan),

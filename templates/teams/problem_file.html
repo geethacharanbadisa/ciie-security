@@ -1,0 +1,36 @@
+{% extends "layouts/from_a_file.html" %}
+{% comment %}The categories of an event and their problem statements from one file. plan: teams.problem_file.Plan. has_some: whether there is something
+here already.{% endcomment %}
+{% block lead %}One file fills both: each category holds its problem statements. You see what the file changes before anything happens.{% endblock %}
+{% block sample %}It holds {% if has_some %}what is here now{% else %}a few examples{% endif %}, and it says what goes where. Write your own ones in their place, in any text program.{% endblock %}
+{% block sample_url %}{% url 'event_problems_download' event.slug %}{% endblock %}
+{% block ai %}{% include "ui/for_an_ai.html" with heading="Or let an AI write it" words=for_an_ai theirs="your problem statements, as a file, a photo or just typed" then="paste it below" %}{% endblock %}
+{% block preview %}
+<p data-testid="counts">{{ plan.lines|length }} problem statement{{ plan.lines|length|pluralize }}{% if plan.parts %} in {{ plan.parts|length }} {{ plan.parts|length|pluralize:"category,categories" }}{% endif %}: {{ plan.new }} new, {{ plan.changed }} changed.</p>
+{% for category, lines in plan.parts.items %}
+<details class="panel share-out mb-3"{% if plan.lines|length < 16 %} open{% endif %} data-testid="preview-category">
+  <summary><h2 class="panel-title">{{ category|default:"In no category" }} <span class="text-secondary">({{ lines|length }})</span></h2>{% if category in plan.new_categories %} <span class="tag">New</span>{% endif %}</summary>
+  {% if lines %}
+  <ol class="question-list">
+    {% for line in lines %}
+    <li>
+      <div><strong>{{ line.then.title }}</strong><span>{% if not line.problem %}New{% elif line.changes %}Changed{% else %}As now{% endif %}</span></div>
+      {% if line.changes and line.then.details %}<p>{{ line.then.details|truncatechars:240 }}</p>{% endif %}
+      {% if line.then.most_teams %}<p>{{ line.then.most_teams }} {{ line.then.most_teams|pluralize:"team,teams" }} can pick it.</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p class="text-secondary mb-0">No problem statements.</p>{% endif %}
+</details>
+{% endfor %}
+{% endblock %}
+{% block tick %}
+{% if plan.others or plan.unused %}
+<fieldset class="switches panel" data-testid="only-these">
+  <label class="switch-row" for="only_these">
+    <span><span class="switch-name">Take away what isn't in the file</span><span class="switch-help">{% if plan.others %}{{ plan.others|length }} problem statement{{ plan.others|length|pluralize }} that no team has picked: {% for problem in plan.others|slice:":5" %}{{ problem.title }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if plan.others|length > 5 %} and more{% endif %}.{% endif %}{% if plan.unused %} {{ plan.unused|length|pluralize:"The empty category,The empty categories" }} {{ plan.unused|join:", " }}.{% endif %}</span></span>
+    <input class="switch" type="checkbox" id="only_these" name="only_these" value="1">
+  </label>
+</fieldset>
+{% endif %}
+{% endblock %}

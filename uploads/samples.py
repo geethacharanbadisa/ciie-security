@@ -14,8 +14,9 @@ from access.models import EventJob
 from access.parts import jobs_at
 from people.finder import kl_email_for
 from spreadsheets.writing import Book
+from teams.ideas import MORE_LINK
 from teams.models import LINKS
-from teams.selectors import size_limits
+from teams.selectors import category_names, size_limits
 
 from . import headings
 from .columns import Target, guess, targets
@@ -40,8 +41,8 @@ def _student(n) -> dict:
 
 def _example_rows(event, kind) -> list[dict]:
     """The rows of the example, by the key of each column. The event may have no column for some of it."""
-    first_problem = event.problems.first()
-    project = {**PROJECT, "problem": first_problem.title if first_problem else ""}
+    problem, categories = event.problems.first(), category_names(event)
+    project = {**PROJECT, "problem": problem.title if problem else "", "category": (problem and problem.category) or [*categories, PROJECT["category"]][0]}
     if kind == STUDENTS:
         team = {"institution": "KL University", "branch": "CSE", "year": "3", "team": "Bright Minds", "team_number": "1"}
         no_team = {**(_student(3) if event.needs_kl_ids else FROM_ELSEWHERE), "branch": "ECE", "year": "2"}
@@ -109,6 +110,10 @@ def _note(event, kind, target) -> str:
         if not event.needs_kl_ids:
             return "An email or a KL ID: one of the two tells people apart."
         return "It tells people apart: whoever is here already is updated, never added twice." if target.required else "Can stay empty."
+    if target.key.startswith(MORE_LINK):
+        return NOTES[kind]["link"]
+    if target.key == "category" and (names := category_names(event)):
+        return f"One of these: {', '.join(names)}. " + ONCE_A_TEAM * (kind == STUDENTS)
     in_brackets = re.search(r"\((.+)\)", target.label) if kind != TEAMS else None
     return NOTES.get(kind, {}).get(target.key) or (capfirst(in_brackets[1]) if in_brackets else "")
 
@@ -145,7 +150,8 @@ def _columns(event, kind) -> list[Column]:
     found = sorted(targets(event, kind), key=lambda target: not target.required)
     # What few sheets need: every switch of a job, teams made by number, and at a hackathon the links, which its teams give on the day.
     extra = set(headings.switches()) if kind == JOBS else {*LINKS} if event.is_hackathon else {"team_number"}
-    return [Column(target, name, _note(event, kind, target), target.key not in extra) for target, name in zip(found, _headings(found))]
+    return [Column(target, name, _note(event, kind, target), target.key not in extra and not target.key.startswith(MORE_LINK))
+            for target, name in zip(found, _headings(found))]
 
 
 def sample_file(event, kind) -> tuple[str, bytes]:
