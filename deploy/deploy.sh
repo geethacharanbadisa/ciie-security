@@ -28,6 +28,24 @@ set_tag() {
 
 PREVIOUS=$(sed -n 's/^IMAGE_TAG=//p' .env | tail -n 1)
 echo "Deploying $TAG (running before: ${PREVIOUS:-nothing})"
+
+# A copy of all data from just before the change, in case the new version spoils something. If it can't be made, nothing is changed. The
+# newest five stay in /opt/klciie/copies. The very first deploy has no database to copy yet.
+if [ -n "$(docker compose ps --quiet --status running db 2> /dev/null)" ]; then
+  mkdir -p copies
+  chmod 700 copies
+  COPY="copies/$(date -u +%Y-%m-%d-%H%M%S)-before-$TAG.dump"
+  if docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$COPY" \
+    && docker compose exec -T db pg_restore --list < "$COPY" | grep -q "TABLE DATA public people_person"; then
+    echo "Copied all data to /opt/klciie/$COPY ($(du -h "$COPY" | cut -f 1))."
+  else
+    rm -f "$COPY"
+    echo "All data has to be copied first, and that failed. Nothing was changed." >&2
+    exit 1
+  fi
+  ls -1 copies/*.dump | sort -r | tail -n +6 | xargs -r rm -f
+fi
+
 set_tag "$TAG"
 
 # Caddy reads a changed Caddyfile only when it is told to. A file with a mistake in it is refused, and Caddy goes on as before.
