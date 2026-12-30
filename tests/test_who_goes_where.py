@@ -220,6 +220,48 @@ def test_a_team_that_came_later_gets_its_place_with_one_tap(make_hackathon, admi
     assert Plan(event).judges_change and wrong(Plan(event)) == []
 
 
+def test_teams_that_do_not_fit_any_more_get_another_room(make_hackathon, admin_user, page_of):
+    """Somebody finds out that a room is smaller than everybody thought."""
+    event = make_hackathon()
+    where = lambda: words(page_of(admin_user, "event_who_goes_where", event.slug))  # noqa: E731
+    fit = lambda name, most: event.rooms.filter(name=name).update(capacity=most)  # noqa: E731
+    make_plan(event, Wishes()).carry_out(by=None)
+    before = dict(event.teams.values_list("number", "room__name"))
+    assert [before[n] for n in "1234"] == ["R101"] * 4 and "Find a place" not in where()
+    fit("R101", 2)
+    assert "2 teams don't fit in their rooms The website finds another room for them. All the others stay as they are." in where()
+    fit("R101", 3)
+    fit("R102", 5)
+    page = page_of(admin_user, "event_who_goes_where", event.slug)
+    assert "Team 4 doesn't fit in its room" in words(page) and [team.name for team in Plan(event).late_teams] == ["Team 4"]
+    address = unescape(re.search(r'href="[^"?]+([^"]+)">Find a place', page)[1])
+    page = page_of(admin_user, "event_plan", event.slug, query=address)
+    assert "What is new Team 4 R102, and Prof." in words(page)
+    page_of(admin_user, "event_plan", event.slug, send=answers_in(page))
+    plan, team = Plan(event), event.teams.get(number="4")
+    assert dict(event.teams.values_list("number", "room__name")) == {**before, "4": "R102"} and "Find a place" not in where()
+    there = {judge.person for other in plan.teams if other.room == team.room and other != team for judge in plan.judges[plan.rounds[0]][other]}
+    judges = {judge.person for judge in plan.judges[plan.rounds[0]][team]}
+    assert there - judges <= {team.mentor} and len(judges) == 2  # the judges of its new room mark it, unless one of them mentors it
+
+
+def test_nobody_loses_a_room_when_there_is_no_other(make_hackathon, admin_user, page_of):
+    event = make_hackathon(teams=8, faculty=4, rooms=["R101", "R102"])
+    make_plan(event, Wishes()).carry_out(by=None)
+    event.rooms.filter(name="R101").update(capacity=3)
+    assert Plan(event).too_many == Plan(event).late_teams == []
+    page = words(page_of(admin_user, "event_who_goes_where", event.slug))
+    assert "Find a place" not in page and "2 rooms. Places for 7 teams: 1 too few for 8 teams." in page and "R101 has 4 teams, and 3 fit" in page
+    assert not any(team.room is None for team in make_plan(event, Wishes()).teams)
+
+
+def test_no_team_goes_to_a_room_for_none(make_hackathon):
+    event = make_hackathon(teams=6, faculty=12, rooms={"R101": 0, "R102": 3, "R103": 3, "R104": 0})
+    assert teams_in(make_plan(event, Wishes())) == {"R102": 3, "R103": 3}
+    event.jobs.all().delete()
+    assert teams_in(make_plan(event, Wishes())) == {"R102": 3, "R103": 3}
+
+
 def test_who_counts_as_late(make_hackathon):
     event = make_hackathon(teams=6, faculty=4, rounds=["Round 1"])
     late = lambda: [team.name for team in Plan(event).late_teams]  # noqa: E731
@@ -460,7 +502,8 @@ def test_what_is_asked_first(make_hackathon, admin_user, page_of, make_event, ju
     assert "First the rooms" in page_of(admin_user, "event_who_goes_where", empty.slug)
     Room.objects.create(event=empty, name="R101")
     page = page_of(admin_user, "event_who_goes_where", empty.slug)
-    assert "There is no round yet" in page and "How many judges" not in page and "For R101, which has no number yet." in page
+    assert "There is no round yet" in page and "How many judges" not in page and "For R101, which has no limit yet." in page
+    assert "1 room. No room has a limit yet. Say how many fit in each" in words(page) and reverse("event_room_sizes", args=[empty.slug]) in page
     make_round(empty)
     assert "There is no judge and no mentor yet." in page_of(admin_user, "event_who_goes_where", empty.slug)
     judge_at(empty)

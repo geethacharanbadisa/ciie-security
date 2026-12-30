@@ -39,7 +39,7 @@ person gets the calls for help of all teams.{% endcomment %}
   {% for seen in rooms %}
   <section class="panel mb-3" data-testid="room">
     <div class="side-by-side mb-2">
-      <h3 class="heading-6 mb-0">{{ seen.room.name }} <span class="caption-2 text-secondary">{{ seen.teams|length }}{% if seen.room.capacity %} of {{ seen.room.capacity }}{% endif %} team{{ seen.teams|length|pluralize }}</span></h3>
+      <h3 class="heading-6 mb-0">{{ seen.room.name }} <span class="caption-2 text-secondary">{{ seen.teams|length }}{% if seen.room.capacity is not None %} of {{ seen.room.capacity }}{% endif %} team{{ seen.teams|length|pluralize }}</span></h3>
       {% if can_progress and seen.sheets %}<span class="tag{% if not seen.missing %} tag-green{% endif %}">{% if seen.missing %}{{ seen.missing }} of {{ seen.sheets }} marks missing{% else %}All marks are in{% endif %}</span>{% endif %}
     </div>
     {% if seen.judges %}

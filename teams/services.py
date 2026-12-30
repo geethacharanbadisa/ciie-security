@@ -205,6 +205,15 @@ def save_room(room) -> Room:
     return room
 
 
+@transaction.atomic
+def say_how_many_fit(sizes) -> None:
+    """How many teams fit in some rooms: {a room: a number, or None for as many as like}."""
+    for room, most in sizes.items():
+        if room.capacity != most:
+            room.capacity = most
+            room.save(update_fields=["capacity"])
+
+
 def room_called(event, name) -> Room | None:
     """The room with this number at an event, made if there is none. None when nothing is typed."""
     name = clean_room_code(name) if parse_room_code(name) else " ".join((name or "").split())

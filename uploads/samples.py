@@ -58,7 +58,7 @@ def _example_rows(event, kind) -> list[dict]:
         rows = {EventJob.Job.ORGANISER: ORGANISER, EventJob.Job.VOLUNTEER: {**_student(9), "rooms": "L502"}, EventJob.Job.MENTOR: MENTOR}
         return [{**row, "role": job.label} for job, row in rows.items() if job in jobs_at(event)]
     if kind == ROOMS:
-        return [{"name": "L502", "capacity": "4"}]
+        return [{"name": "L502", "capacity": "4"}, {"name": "L503", "capacity": "10"}]
     first = event.rounds.first()
     return [{"round": first.name if first else "Round 1", "faculty": JUDGE["email"], "team": "Bright Minds"}]
 

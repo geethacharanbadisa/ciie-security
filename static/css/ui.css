@@ -322,6 +322,19 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .spread .tag { font-size: 14px; line-height: 20px; font-weight: 500; }
 .spread [hidden], .spread[hidden] { display: none; }
 
+/* How many teams fit in each room: teams/room_sizes.html */
+.room-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s-100); }
+.room-size { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-75); height: 100%; padding: var(--s-75) var(--s-75) var(--s-75) var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); line-height: 20px; }
+.room-size > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.room-size .r-title { display: block; font-weight: 600; }
+.room-size .invalid-feedback { flex: 1 0 100%; margin: 0; }
+.room-size .form-control { flex: none; width: 72px; padding-inline: var(--s-75); text-align: center; appearance: textfield; }
+.room-size ::-webkit-inner-spin-button { appearance: none; }
+.same-number .form-control { flex: 0 0 88px; text-align: center; }
+[data-room-sizes] .ticked-bar { flex-wrap: nowrap; }
+.room-size.is-over .caption-2 { color: var(--red-text); }
+.room-size.is-over .form-control { border-color: var(--red); }
+
 /* The lines of a mark sheet while it is made: judging/round.html */
 .sheet-line { margin: 0 0 var(--s-100); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); }
 .sheet-line:has(.sheet-drop :checked) { opacity: .5; }

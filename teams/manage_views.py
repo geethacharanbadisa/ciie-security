@@ -5,7 +5,7 @@ from copy import copy
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,11 +22,11 @@ from ops.words import counted
 from people.navigation import next_page
 from times.selectors import times_of
 
-from .forms import NewEmptyTeamForm, RoomForm, TeamForm, TeamWorkForm, WhichCategoryForm, WhichRoomForm
+from .forms import NewEmptyTeamForm, RoomForm, RoomSizesForm, TeamForm, TeamWorkForm, WhichCategoryForm, WhichRoomForm
 from .ideas import change_work, sort_into
 from .looking import can_ask
-from .selectors import locked_reason, not_in_a_team, rules_of, size_limits, teams_with_people, what_teams_lack, why_not_there, work_of
-from .services import TeamError, delete_teams, leave, make_leader, make_team, move_to_room, put_in_team, save_room, save_team
+from .selectors import locked_reason, not_in_a_team, rules_of, size_limits, space_in, teams_with_people, what_teams_lack, why_not_there, work_of
+from .services import TeamError, delete_teams, leave, make_leader, make_team, move_to_room, put_in_team, save_room, save_team, say_how_many_fit
 
 NAMED = 12  # so many teams are named, before it says how many more there are
 
@@ -265,9 +265,29 @@ def rooms(request, slug):
                 messages.success(request, f"{room.name} is on the list.")
                 return redirect("event_rooms", slug)
     volunteers = Prefetch("volunteers", EventJob.objects.select_related("person"))
+    rows = event.rooms.order_by("block", "floor", "name").prefetch_related("teams", volunteers)
     return render(request, "teams/rooms.html", {
-        "event": event, "can": rights, "form": form, "rooms": event.rooms.order_by("block", "floor", "name").prefetch_related("teams", volunteers),
-        "without": event.teams.filter(room=None).count(),
+        "event": event, "can": rights, "form": form, "rooms": rows, "space": space_in(event), "without": event.teams.filter(room=None).count(),
+        "too_full": [row.name for row in rows if row.capacity is not None and len(row.teams.all()) > row.capacity],
+    })
+
+
+@never_cache
+@login_required
+def room_sizes(request, slug):
+    """How many teams fit in each room: all the numbers on one page."""
+    event = _event(request, slug, "rooms")
+    form = RoomSizesForm(request.POST or None, rooms=event.rooms.annotate(taken=Count("teams")))
+    back, largest = next_page(request) or reverse("event_rooms", args=[slug]), size_limits(event)[1]
+    if not form.rooms:
+        return redirect("event_rooms", slug)
+    if request.method == "POST" and form.is_valid():
+        say_how_many_fit(form.sizes)
+        messages.success(request, f"Saved. {space_in(event).in_words}")
+        return redirect(back)
+    return render(request, "teams/room_sizes.html", {
+        "event": event, "form": form, "space": space_in(event), "largest": largest, "with_60_seats": 60 // largest, "back": back,
+        "back_name": "Who goes where" if back == reverse("event_who_goes_where", args=[slug]) else "Rooms",
     })
 
 

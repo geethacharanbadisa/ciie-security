@@ -1,15 +1,13 @@
 """What happens in the rooms, floor by floor: which teams and judges are in each, who is here, and how far the marking is."""
 
 from collections import defaultdict
-from itertools import groupby
 
 from django.db.models import Prefetch
-from django.utils.text import capfirst
 
 from attendance.selectors import last_taken
 from judging.rubric import eligible_team_ids
-from teams.models import Team, room_order, team_number_order
-from teams.selectors import floor_name
+from teams.models import Team, team_number_order
+from teams.selectors import by_floor
 
 from .models import Attendance
 
@@ -44,6 +42,4 @@ def floors(event, round_, on_floor=None, room_ids=None):
             "sheets": sum(len(one["sheets"]) for one in theirs), "missing": sum(len(one["missing"]) for one in theirs),
         }
 
-    by_floor = groupby(sorted(rooms, key=room_order), key=lambda room: room.on_floor)
-    return [(capfirst(floor_name(one, every_room)), [seen(room) for room in there]) for one, there in by_floor], \
-        list(event.teams.filter(room=None).order_by("name"))
+    return [(floor, [seen(room) for room in there]) for floor, there in by_floor(rooms, every_room)], list(event.teams.filter(room=None).order_by("name"))

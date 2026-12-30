@@ -15,7 +15,7 @@ from spreadsheets.reading import plain
 
 from .looking import can_ask
 from .models import LINKS, Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter, title_and_more
-from .selectors import categories_of, category_by, category_names, find_team, links_asked, rules_of, teams_in_order
+from .selectors import by_floor, categories_of, category_by, category_names, find_team, links_asked, rules_of, teams_in_order
 
 LARGEST_TEAM = 20
 LONGEST_LINK = Team._meta.get_field("link").max_length
@@ -317,7 +317,7 @@ class RoomForm(forms.ModelForm):
         model = Room
         fields = ["name", "capacity"]
         labels = {"capacity": "How many teams fit?"}
-        help_texts = {"capacity": "Empty: as many as like."}
+        help_texts = {"capacity": "Empty: as many as like. 0: no team goes there."}
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
@@ -332,6 +332,27 @@ class RoomForm(forms.ModelForm):
         return name
 
 
+class RoomSizesForm(forms.Form):
+    """How many teams fit in each room of an event, with a box for every room."""
+
+    def __init__(self, *args, rooms, **kwargs):
+        """rooms: each with .taken, so many teams are there now."""
+        super().__init__(*args, **kwargs)
+        self.rooms = {f"room_{room.pk}": room for room in rooms}
+        for name, room in self.rooms.items():
+            self.fields[name] = forms.IntegerField(label=room.name, required=False, min_value=0, max_value=999, initial=room.capacity)
+            self.fields[name].widget.attrs |= {"inputmode": "numeric", "data-taken": room.taken}
+
+    def floors(self) -> list[tuple[str, list[tuple]]]:
+        """[(a floor, [(a room, its box)])]"""
+        boxes = {room: self[name] for name, room in self.rooms.items()}
+        return [(floor, [(room, boxes[room]) for room in rooms]) for floor, rooms in by_floor(boxes)]
+
+    @property
+    def sizes(self) -> dict[Room, int | None]:
+        return {room: self.cleaned_data[name] for name, room in self.rooms.items()}
+
+
 class WhichRoomForm(forms.Form):
     """Where some teams go: one of the rooms, or none."""
 
@@ -344,8 +365,8 @@ class WhichRoomForm(forms.Form):
 
     @staticmethod
     def _label(room) -> str:
-        most = f" of {room.capacity}" if room.capacity else ""
-        return f"{room} ({room.taken}{most} {'team' if (room.capacity or room.taken) == 1 else 'teams'})"
+        most = "" if room.capacity is None else f" of {room.capacity}"
+        return f"{room} ({room.taken}{most} {'team' if (room.taken if room.capacity is None else room.capacity) == 1 else 'teams'})"
 
     @property
     def room_chosen(self) -> Room | None:

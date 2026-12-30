@@ -12,6 +12,7 @@ urlpatterns = [
     path("manage/<slug:slug>/teams/<int:pk>/people/", manage_views.team_people, name="event_team_people"),
     path("manage/<slug:slug>/teams/<int:pk>/work/", manage_views.team_work, name="event_team_work"),
     path("manage/<slug:slug>/rooms/", manage_views.rooms, name="event_rooms"),
+    path("manage/<slug:slug>/rooms/sizes/", manage_views.room_sizes, name="event_room_sizes"),
     path("manage/<slug:slug>/rooms/<int:pk>/", manage_views.room, name="event_room"),
     path("manage/<slug:slug>/rooms/<int:pk>/delete/", manage_views.room_delete, name="event_room_delete"),
     path("manage/<slug:slug>/problems/", problem_views.problems, name="event_problems"),

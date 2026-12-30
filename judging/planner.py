@@ -59,14 +59,16 @@ class _Planner:
         plan, keep = self.plan, self.wishes.keep
         for room in plan.rooms:
             room.capacity = self.wishes.most if room.capacity is None else room.capacity
+        out = set(plan.too_many if ROOMS in keep else plan.teams)
         for team in plan.teams:
-            if ROOMS not in keep:
+            if team in out:
                 team.room = None
             if MENTORS not in keep and self.mentors:
                 team.mentor, team.mentor_name = None, ""
         for round_ in plan.ahead:
             for team, judges in plan.judges[round_].items():
-                judges[:] = [judge for judge in judges if JUDGES in keep and judge.is_active and plan.rules.is_in(team, round_)]
+                stay = JUDGES in keep and (ROOMS not in keep or team not in out)  # whoever goes to another room alone meets the judges there
+                judges[:] = [judge for judge in judges if stay and judge.is_active and plan.rules.is_in(team, round_)]
         if not any(team.room for team in plan.teams):
             if all(map(self._is_empty, plan.rounds)):
                 self._deal_rooms()
@@ -112,7 +114,7 @@ class _Planner:
 
         def alone(rooms) -> int:
             """How many groups can have a room of their own here."""
-            enough = ceil(len(teams) / groups) - ABOUT_AS_MANY
+            enough = max(ceil(len(teams) / groups) - ABOUT_AS_MANY, 1)
             return min(sum(self._places(room) >= enough for room in rooms), shares(rooms))
 
         fits, chosen = alone if sum(map(alone, floors)) >= groups else shares, []

@@ -15,6 +15,7 @@ from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights
 from access.selectors import event_for
+from teams.selectors import space_in
 
 from .forms import PlanForm
 from .plan import ABOUT_AS_MANY, JUDGES, MENTORS, ROOMS, Plan, from_to
@@ -36,9 +37,10 @@ def who_goes_where(request, slug):
 
 def _how_it_is(request, now, form):
     event, rights = now.event, Rights(request.user, now.event)
-    jobs, given = event.jobs.active(), now.given_out
+    jobs, given, late = event.jobs.active(), now.given_out, now.late_teams
     return render(request, "judging/who_goes_where.html", {
         "event": event, "can": rights, "may_plan": _may_plan(rights, event), "form": form, "plan": now, "is_empty": not any(given.values()),
+        "space": space_in(event), "late": late, "only_too_many": set(late) <= set(now.too_many),
         "what_it_takes": get_text_list([name for what, name in ((ROOMS, "a room"), (MENTORS, "a mentor"), (JUDGES, "judges")) if given[what]], "and"),
         "find_them_a_place": f"{reverse('event_plan', args=[event.slug])}?{urlencode(form.answers_for_the_rest)}", "fairer": _fairer(now, form),
         "nobody": not jobs.filter(job__in=[EventJob.Job.JUDGE, EventJob.Job.MENTOR]).exists(),

@@ -5,11 +5,12 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import groupby
 
 from django.db.models import Count, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.text import get_text_list
+from django.utils.text import capfirst, get_text_list
 
 from events.models import Event
 from ops.moments import in_words
@@ -17,7 +18,7 @@ from ops.words import counted
 from registrations.models import Registration
 from spreadsheets.reading import plain
 
-from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, own_number, team_number_order, walking_order
+from .models import LINKS, Problem, Team, TeamMember, TeamRules, clean_team_name, own_number, room_order, team_number_order, walking_order
 
 
 # --- The rules of an event ----------------------------------------------------------------------
@@ -313,7 +314,7 @@ def picked_by(event) -> dict[str, list[Team]]:
 def why_not_there(teams, room) -> str:
     """Why these teams don't fit into this room together, or ""."""
     there = room.teams.exclude(pk__in=[team.pk for team in teams]).count()
-    if not room.capacity or there + len(teams) <= room.capacity:
+    if room.capacity is None or there + len(teams) <= room.capacity:
         return ""
     if len(teams) == 1:
         return f"{room.name} already has {there} of {room.capacity} teams."
@@ -324,6 +325,43 @@ def floor_name(on_floor, rooms) -> str:
     """"floor 2", or "block R, floor 2" where these rooms are in more than one block. on_floor: as Room.on_floor says it."""
     (block, floor), blocks = on_floor, {room.block for room in rooms if room.block}
     return ", ".join(([f"block {block}"] if block and (len(blocks) > 1 or not floor) else []) + ([f"floor {floor}"] if floor else [])) or "an unknown floor"
+
+
+def by_floor(rooms, every_room=None) -> list[tuple[str, list]]:
+    """[("Floor 2", its rooms)], in the order in which somebody walks past them. every_room: where only some of an event's rooms are
+    asked for, so that a floor has the same name everywhere."""
+    return [(capfirst(floor_name(on_floor, every_room or rooms)), list(there))
+            for on_floor, there in groupby(sorted(rooms, key=room_order), key=lambda room: room.on_floor)]
+
+
+@dataclass(frozen=True)
+class Space:
+    """How many teams fit in the rooms of an event."""
+
+    rooms: int
+    no_limit: int  # so many of the rooms take as many teams as like
+    places: int  # so many teams fit in the others, all together
+    teams: int
+
+    @property
+    def missing(self) -> int:
+        """So many teams find no place."""
+        return 0 if self.no_limit else max(self.teams - self.places, 0)
+
+    @property
+    def in_words(self) -> str:
+        places = f"Places for {counted(self.places, 'team')}"
+        if self.no_limit:
+            return "No room has a limit yet." if self.no_limit == self.rooms else f"{places}, and {counted(self.no_limit, 'room')} without a limit."
+        if self.missing:
+            return f"{places}: {self.missing} too few for {counted(self.teams, 'team')}."
+        return f"{places}, and {counted(self.teams, 'team needs', 'teams need')} one." if self.teams else f"{places}."
+
+
+def space_in(event) -> Space:
+    sizes = list(event.rooms.values_list("capacity", flat=True))
+    known = [size for size in sizes if size is not None]
+    return Space(len(sizes), len(sizes) - len(known), sum(known), event.teams.count())
 
 
 # --- What is recorded for a team ----------------------------------------------------------------

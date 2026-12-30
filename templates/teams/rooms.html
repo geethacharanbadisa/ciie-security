@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% comment %}The rooms of an event, for its organisers, with the boxes for one more. rooms: each with its teams, and the volunteers who look after it; without:
-how many teams have none.{% endcomment %}
+{% comment %}The rooms of an event, for its organisers, with the boxes for one more. rooms: each with its teams, and the volunteers who look after it. space: how
+many teams fit in them (teams.selectors.Space). without: how many teams have none. too_full: the names of those with more teams than fit.{% endcomment %}
 {% block title %}Rooms · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -10,10 +10,11 @@ how many teams have none.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Rooms{% if rooms %} ({{ rooms|length }}){% endif %}</h1>
-    <p>Where the teams sit. The number says where a room is: L502 is block L, floor 5, room 02.</p>
+    <p>Where the teams sit. The number says where a room is: L502 is block L, floor 5, room 02.{% if rooms %} {{ space.in_words }}{% endif %}</p>
   </div>
   <div class="tool-actions">
     {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind=rooms">Upload an Excel sheet</a>{% endif %}
+    {% if rooms and can.edit_teams %}<a class="btn btn-quiet" href="{% url 'event_room_sizes' event.slug %}">How many teams fit</a>{% endif %}
     {% if rooms %}<a class="btn btn-quiet" href="{% url 'event_who_goes_where' event.slug %}">Who goes where</a>{% endif %}
     {% if rooms and can.see_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">Room by room</a>{% endif %}
   </div>
@@ -26,12 +27,22 @@ how many teams have none.{% endcomment %}
 </section>
 {% endif %}
 
+{% if too_full %}
+<section class="next-step is-quiet mb-4" data-testid="too-full">
+  <div>
+    <h2 class="heading-6">{{ too_full|length }} {{ too_full|length|pluralize:"room has,rooms have" }} more teams than fit</h2>
+    <p class="mb-0">{{ too_full|join:", " }}</p>
+  </div>
+  <a class="btn btn-quiet btn-sm" href="{% url 'event_who_goes_where' event.slug %}">Find them a place</a>
+</section>
+{% endif %}
+
 {% if rooms %}
 <ul class="reg-list mb-4">
   {% for room in rooms %}{% with teams=room.teams.all %}
   <li class="reg-row" data-testid="room">
     <div class="person">
-      <div><span class="r-title">{{ room }}</span> <span class="tag{% if room.capacity and teams|length >= room.capacity %} tag-amber{% endif %}">{{ teams|length }}{% if room.capacity %} of {{ room.capacity }}{% endif %} {% if room.capacity %}{{ room.capacity|pluralize:"team,teams" }}{% else %}{{ teams|length|pluralize:"team,teams" }}{% endif %}</span></div>
+      <div><span class="r-title">{{ room }}</span> <span class="tag{% if room.capacity is not None %}{% if teams|length > room.capacity %} tag-red{% elif teams|length == room.capacity %} tag-amber{% endif %}{% endif %}">{{ teams|length }}{% if room.capacity is not None %} of {{ room.capacity }} {{ room.capacity|pluralize:"team,teams" }}{% else %} {{ teams|length|pluralize:"team,teams" }}{% endif %}</span></div>
       {% if teams %}<div class="caption-2 text-secondary">{{ teams|join:", " }}</div>{% endif %}
       {% with volunteers=room.volunteers.all %}{% if volunteers %}<div class="caption-2 text-secondary">Looked after by {% for row in volunteers %}{{ row.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}{% endwith %}
     </div>

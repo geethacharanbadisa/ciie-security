@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% comment %}The room, the mentor and the judges of every team. plan: how it is now (judging.plan.Plan). form: the questions before a new plan. is_empty: nothing
-is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet. what_it_takes, find_them_a_place: what the
-website finds for the teams that came later, and the address of the plan that adds only that. fairer: what a new plan would change after some teams went
-out (plan_views._fairer).{% endcomment %}
+is given out yet. nobody: there is neither a judge nor a mentor. no_round: the judges can't get teams yet. space: how many teams fit in the rooms
+(teams.selectors.Space). late, only_too_many: the teams that came later or are too many in their room, and whether all of them are too many.
+what_it_takes, find_them_a_place: what the website finds for them, and the address of the plan that adds only that. fairer: what a new plan would change
+after some teams went out (plan_views._fairer).{% endcomment %}
 {% block title %}Who goes where · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -25,15 +26,15 @@ out (plan_views._fairer).{% endcomment %}
   {% if plan.teams %}<a class="btn btn-primary" href="{% url 'event_rooms' event.slug %}">Add the rooms</a>{% else %}<a class="btn btn-primary" href="{% url 'event_teams' event.slug %}">See the teams</a>{% endif %}
 </div>
 {% else %}
-{% if may_plan %}{% with late=plan.late_teams %}{% if late %}
+{% if may_plan and late %}
 <section class="next-step mb-4" data-testid="late-teams">
   <div>
-    <h2 class="heading-5">{% if late|length == 1 %}{{ late.0.name }} still needs{% else %}{{ late|length }} teams still need{% endif %} a place</h2>
-    <p>The website finds {{ what_it_takes }} for {{ late|pluralize:"it,them" }}. All the others stay as they are.</p>
+    <h2 class="heading-5">{% if late|length == 1 %}{{ late.0.name }}{% else %}{{ late|length }} teams{% endif %} {% if only_too_many %}{{ late|pluralize:"doesn't,don't" }} fit in {{ late|pluralize:"its room,their rooms" }}{% else %}still {{ late|pluralize:"needs,need" }} a place{% endif %}</h2>
+    <p>{% if only_too_many %}The website finds another room for {{ late|pluralize:"it,them" }}.{% else %}The website finds {{ what_it_takes }} for {{ late|pluralize:"it,them" }}.{% endif %} All the others stay as they are.</p>
   </div>
   <a class="btn btn-primary" href="{{ find_them_a_place }}">Find a place</a>
 </section>
-{% endif %}{% endwith %}{% endif %}
+{% endif %}
 {% if may_plan and fairer %}
 <section class="next-step mb-4" data-testid="fairer">
   <div>
@@ -51,6 +52,13 @@ out (plan_views._fairer).{% endcomment %}
   <summary><h2 class="heading-5">{% if is_empty %}Let the website make a plan{% else %}Make a new plan{% endif %}</h2></summary>
   <form method="get" action="{% url 'event_plan' event.slug %}" novalidate data-validate>
     <p class="text-secondary">You see the plan first. Nothing is saved before you say so.</p>
+    <div class="field" data-testid="space">
+      <div class="form-label">The rooms</div>
+      <div class="side-by-side">
+        <span{% if space.missing %} class="field-error m-0"{% endif %}>{{ space.rooms }} room{{ space.rooms|pluralize }}. {{ space.in_words }}</span>
+        <a class="btn btn-quiet btn-sm" href="{% url 'event_room_sizes' event.slug %}?next={% url 'event_who_goes_where' event.slug %}">Say how many fit in each</a>
+      </div>
+    </div>
     {% for field in form.visible_fields %}{% include "ui/field.html" %}{% endfor %}
     <button class="btn btn-primary btn-lg w-100" type="submit">Show me the plan</button>
   </form>

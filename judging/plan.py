@@ -5,7 +5,6 @@ import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from hashlib import sha256
-from itertools import groupby
 
 from django.db import transaction
 from django.utils.text import capfirst, get_text_list
@@ -14,7 +13,7 @@ from access.models import EventJob
 from events.models import Event
 from ops.words import counted
 from teams.models import Room, Team, room_order, team_number_order
-from teams.selectors import floor_name
+from teams.selectors import by_floor, floor_name
 from teams.services import move_to_room, save_room, set_mentor_of_many
 
 from .allocation import SHARED_OUT, Rules, give, give_only
@@ -74,16 +73,30 @@ class Plan:
                 JUDGES: len(with_judges)}
 
     @property
+    def too_many(self) -> list[Team]:
+        """The teams that should go to another room, because there are more in theirs than fit: the last ones of each room, and only as many
+        as find a place in the other rooms."""
+        there, fit, found = Counter(), {room: room.capacity for room in self.rooms}, []
+        for team in self.teams:
+            if team.room and fit[team.room] is not None:
+                there[team.room] += 1
+                found += [team] if there[team.room] > fit[team.room] else []
+        if None in fit.values():
+            return found
+        free = sum(max(most - there[room], 0) for room, most in fit.items()) - sum(not team.room for team in self.teams)
+        return found[:max(free, 0)]
+
+    @property
     def late_teams(self) -> list[Team]:
-        """The teams that came when the others had a room, a mentor and judges already, and still lack one of these. None while no team has a
-        room or judges yet, because that takes a whole plan."""
+        """The teams that came when the others had a room, a mentor and judges already, and still lack one of these, and those that are too many
+        in their room. None while no team has a room or judges yet, because that takes a whole plan."""
         given, people = self.given_out, set(self.event.jobs.active().values_list("job", flat=True))
         if not given[ROOMS] or (self.ahead and not given[JUDGES] and EventJob.Job.JUDGE in people):
             return []
-        with_mentors = given[MENTORS] and not people.isdisjoint((EventJob.Job.MENTOR, EventJob.Job.JUDGE))
+        with_mentors, too_many = given[MENTORS] and not people.isdisjoint((EventJob.Job.MENTOR, EventJob.Job.JUDGE)), self.too_many
 
         def lacks_something(team) -> bool:
-            if not team.room or (with_mentors and not team.mentor_display):
+            if not team.room or team in too_many or (with_mentors and not team.mentor_display):
                 return True
             return bool(given[JUDGES]) and any(not self.judges[round_][team] and self.rules.is_in(team, round_) for round_ in self.ahead)
 
@@ -141,8 +154,7 @@ class Plan:
         for team in self.teams:
             teams_in[team.room].append(team)
         used = [room for room in self.rooms if teams_in[room]]
-        return [(capfirst(floor_name(on_floor, self.rooms)), [self._in_room(room, teams_in[room]) for room in rooms])
-                for on_floor, rooms in groupby(used, key=lambda room: room.on_floor)]
+        return [(floor, [self._in_room(room, teams_in[room]) for room in rooms]) for floor, rooms in by_floor(used, self.rooms)]
 
     def _in_room(self, room, teams) -> RoomInPlan:
         rounds = []

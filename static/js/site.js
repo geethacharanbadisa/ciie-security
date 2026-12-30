@@ -463,15 +463,17 @@
     var max = parseFloat(input.getAttribute("max") || (row && row.getAttribute("data-max")));
     var min = parseFloat(input.getAttribute("min"));
     var holder = row ? row.firstElementChild : input.parentElement;
-    var note = holder && holder.querySelector("[data-limit-note]");
-    if (!note && holder) {
+    var note = holder && holder.querySelector("[data-limit-note]"), words = "";
+    if (!isNaN(max) && v > max) { input.value = max; words = "The most for this is " + max + "."; }
+    else if (!isNaN(min) && v < min) { input.value = min; words = "The least for this is " + min + "."; }
+    if (note && !words) note.remove();
+    if (!holder || !words) return;
+    if (!note) {
       note = document.createElement("div");
       note.className = "invalid-feedback d-block";
       note.setAttribute("data-limit-note", "");
       holder.appendChild(note);
     }
-    if (note) note.textContent = "";
-    if (!isNaN(max) && v > max) { input.value = max; if (note) note.textContent = "The most for this is " + max + "."; }
-    else if (!isNaN(min) && v < min) { input.value = min; if (note) note.textContent = "The least for this is " + min + "."; }
+    note.textContent = words;
   }, true);
 })();

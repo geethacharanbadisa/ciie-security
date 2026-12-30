@@ -239,6 +239,37 @@ def test_rooms_with_their_teams(ideathon, organiser, make_person, team_of, page_
     assert not ideathon.rooms.exists() and ideathon.teams.get().room is None
 
 
+def test_how_many_teams_fit_in_every_room_on_one_page(ideathon, organiser, team_of, page_of):
+    add_rooms(ideathon)
+    slug, where = ideathon.slug, reverse("event_who_goes_where", args=[ideathon.slug])
+    assert "Add a room" in page_of(organiser, "event_room_sizes", slug)  # there is none yet
+    l1001, l203, l202 = [Room.objects.create(event=ideathon, name=name, capacity=most) for name, most in (("L1001", 4), ("L203", None), ("L202", 2))]
+    for name, team in (("Asha Rao", "Rockets"), ("Ravi Kumar", "Owls"), ("Neha Joshi", "Bees")):
+        team_of(ideathon, name, team)
+    ideathon.teams.update(room=l202)
+    page = page_of(organiser, "event_room_sizes", slug)
+    assert "A team here has up to 3 people, so a room with 60 seats takes 20 teams." in page
+    assert re.findall(r'(?:"heading-5"|"r-title")>([^<]+)', page) == ["Floor 2", "L202", "L203", "Floor 10", "L1001"]
+    assert "3 now" in page and "Places for 6 teams, and 1 room without a limit." in page
+    page = page_of(organiser, "event_rooms", slug)
+    assert "1 room has more teams than fit" in page and "How many teams fit" in page and rows(page, "room")[1].startswith("L202 3 of 2 teams")
+
+    def send(*sizes, **more):
+        return page_of(organiser, "event_room_sizes", slug, send={**{f"room_{room.pk}": most for room, most in zip((l202, l203, l1001), sizes)}, **more})
+
+    page = send("5", "1000", "-1")
+    assert "less than or equal to 999" in page and "greater than or equal to 0" in page and 'value="5"' in page
+    assert set(ideathon.rooms.values_list("capacity", flat=True)) == {2, 4, None}
+    page = send("5", "0", "")
+    assert "Saved. Places for 5 teams, and 1 room without a limit." in page and "L203 0 of 0 teams" in rows(page, "room")
+    assert "Saved. Places for 2 teams: 1 too few for 3 teams." in send("1", "0", "1", next=where)
+    assert f'href="{where}"' in page_of(organiser, "event_room_sizes", slug, query=f"?next={where}")
+    assert "Bees is in L203 now." not in page_of(organiser, "event_teams_ticked", slug, send={
+        "do": "room", "ids": [ideathon.teams.get(name="Bees").pk], "sure": "1", "room": l203.pk})  # no team goes there
+    send("", "", "")
+    assert "No room has a limit yet." in page_of(organiser, "event_rooms", slug)
+
+
 # --- Who may do what -------------------------------------------------------------------------------
 
 
@@ -249,7 +280,8 @@ def test_who_may_look_and_who_may_change(ideathon, organiser, make_person, team_
     volunteer = make_person()
     give_job(ideathon, volunteer, Job.VOLUNTEER)
     looks = [("event_teams",), ("event_team", rockets.pk), ("event_rooms",)]
-    boxes = [("event_team_new",), ("event_team_details", rockets.pk), ("event_team_work", rockets.pk), ("event_room", l502.pk), ("team_rules",)]
+    boxes = [("event_team_new",), ("event_team_details", rockets.pk), ("event_team_work", rockets.pk), ("event_room", l502.pk), ("event_room_sizes",),
+             ("team_rules",)]
     sends = [("event_team_people", rockets.pk), ("event_teams_ticked",), ("event_room_delete", l502.pk), ("event_rooms",), *boxes]
     for someone in (volunteer, asha.person):
         assert {page_of(someone, name, slug, *args) for name, *args in looks + boxes} == {403}
@@ -258,7 +290,7 @@ def test_who_may_look_and_who_may_change(ideathon, organiser, make_person, team_
     for name, *args in looks:
         page = page_of(organiser, name, slug, *args)
         assert "Rockets" in page or "L502" in page
-        assert not {"Change", "Make a team", "Take out", "Delete", "Tick Rockets", "Add this room"} & {*re.findall(r">([^<>]+)</(?:a|button)>", page)}, name
+        assert not {"Change", "Make a team", "Take out", "Delete", "Tick Rockets", "Add this room", "How many teams fit"} & {*re.findall(r">([^<>]+)</(?:a|button)>", page)}, name
     assert {page_of(organiser, name, slug, *args) for name, *args in boxes} == {403}
     assert {page_of(organiser, name, slug, *args, send={"do": "delete"}) for name, *args in sends} == {403}
 

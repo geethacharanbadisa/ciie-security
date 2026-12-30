@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load ui static %}{% comment %}
+How many teams fit in each room of an event: a box for every room, floor by floor. A line at the bottom adds them up while somebody types
+(js/room_sizes.js). space: how it is now (teams.selectors.Space). largest, with_60_seats: so many people can be in a team, and so many teams sit on 60
+seats. back, back_name: the page before this one.{% endcomment %}
+{% block title %}How many teams fit · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}{{ back_name }}</a>
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">How many teams fit in each room?</h1>
+    <p>{% if largest > 1 %}A team here has up to {{ largest }} people, so a room with 60 seats takes {{ with_60_seats }} teams. {% endif %}An empty box means as many as like, and 0 that no team goes there.</p>
+  </div>
+</header>
+
+<div class="panel same-number mb-4" data-same hidden>
+  <label class="form-label" for="same">The same number for many rooms</label>
+  <div class="box-and-button">
+    <input class="form-control" id="same" type="number" min="0" max="999" inputmode="numeric">
+    <button class="btn btn-quiet" type="button" data-put="all">Put it in every box</button>
+    <button class="btn btn-quiet" type="button" data-put="empty" hidden>Only in the empty ones</button>
+  </div>
+</div>
+
+<form method="post" novalidate data-room-sizes data-teams="{{ space.teams }}">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  {% for floor, rooms in form.floors %}
+  <section class="mb-4">
+    <h2 class="heading-5">{{ floor }}</h2>
+    <div class="room-sizes">
+      {% for room, field in rooms %}
+      <div>
+        <label class="room-size" for="{{ field.id_for_label }}">
+          <span><span class="r-title">{{ room }}</span>{% if room.taken %} <span class="caption-2">{{ room.taken }} now</span>{% endif %}</span>
+          {{ field|add_class:"form-control" }}
+        </label>
+        {% if field.errors %}<div class="field-error">{{ field.errors|join:" " }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <div class="ticked-bar"><strong data-says>{{ space.in_words }}</strong><button class="btn btn-primary" type="submit">Save</button></div>
+</form>
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/room_sizes.js' %}" defer></script>{% endblock %}

@@ -391,10 +391,10 @@ def _judges_and_teams(per_team: int, judges: int, teams: int):
 class PlanForm(forms.Form):
     """What the website should know before it makes a plan of who goes where (planner.py). It asks only what matters at this event."""
 
+    most = forms.IntegerField(label="How many teams fit in a room?", min_value=1, max_value=999)
     per_team = forms.TypedChoiceField(label="How many judges look at each team?", coerce=int, widget=forms.RadioSelect)
     judges_change = _whether_judges_change("other teams, on the same floor")
     who_mentors = forms.ChoiceField(label="Who mentors the teams?", required=False, widget=forms.RadioSelect)
-    most = forms.IntegerField(label="How many teams fit in a room?", min_value=1, max_value=999)
     keep = forms.MultipleChoiceField(
         label="What stays as it is?", required=False, widget=forms.CheckboxSelectMultiple,
         help_text="Untick what the website should give out again. What the judges have begun with always stays.")
@@ -409,7 +409,7 @@ class PlanForm(forms.Form):
         self._ask_who_mentors(mentors, given_out[MENTORS])
         without = [room.name for room in now.rooms if room.capacity is None]
         if without:
-            self.fields["most"].help_text = f"For {_a_few(without)}, which {'has' if len(without) == 1 else 'have'} no number yet."
+            self.fields["most"].help_text = f"For {_a_few(without)}, which {'has' if len(without) == 1 else 'have'} no limit yet."
             self.fields["most"].initial = self._usual_size()
         else:
             del self.fields["most"]
@@ -448,7 +448,7 @@ class PlanForm(forms.Form):
 
     def _usual_size(self) -> int:
         """How many teams fit in most of the other rooms, or how many it takes in each room for all the teams."""
-        known = Counter(room.capacity for room in self.now.rooms if room.capacity is not None)
+        known = Counter(room.capacity for room in self.now.rooms if room.capacity)
         return known.most_common(1)[0][0] if known else ceil(len(self.now.teams) / len(self.now.rooms))
 
     @property
