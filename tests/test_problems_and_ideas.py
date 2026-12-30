@@ -110,7 +110,10 @@ def test_a_team_picks_a_problem(ideathon, team_of, place_of, page_of, make_event
     assert "This is yours now." in page_of(asha.person, "own_problem", slug)
     page_of(asha.person, "own_problem", slug, send={"problem": traffic.pk})
     team.refresh_from_db()
-    assert team.problem == traffic
+    assert team.problem == traffic and team.idea_by is None  # nobody has sent in an idea yet
+    ideas.send_idea(asha, title="Bins that call", words="", links={})
+    page = page_of(ravi.person, "own_problem", slug, send={"problem": waste.pk})
+    assert "Last changed by Ravi Kumar on" in page and "Last changed by Asha Rao" not in page
 
     elsewhere = ideas.save_problem(Problem(event=make_event(kind="ideathon"), title="Elsewhere"))
     assert page_of(asha.person, "own_problem", slug, send={"problem": elsewhere.pk}) == 404

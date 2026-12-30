@@ -113,8 +113,12 @@ def pick(place, problem) -> Team:
         return team
     if problem.most_teams is not None and problem.teams.count() >= problem.most_teams:
         raise TeamError(f"Another team was faster: “{problem.title}” is full now. Pick another one.")
-    team.problem, team.category = problem, category_by(place.event, problem) or team.category
-    team.save(update_fields=["problem", "category"])
+    picked = {"problem": problem, "category": category_by(place.event, problem) or team.category}
+    if team.has_idea:  # the page of the team says who changed something last
+        picked |= {"idea_by": place.person, "idea_at": timezone.now()}
+    for name, value in picked.items():
+        setattr(team, name, value)
+    team.save(update_fields=[*picked])
     return team
 
 
