@@ -1,0 +1,15 @@
+{% comment %}How somebody lets an AI bring what they have into the shape that this website reads, in a part of the page that folds out. heading;
+words: what to tell the AI; sample: the address of the sample file; theirs: what else the AI gets, such as "your own list"; careful: a line
+about what stands in it, if there is something to say.{% endcomment %}
+<details class="panel share-out mb-4" data-testid="for-an-ai">
+  <summary><h2 class="panel-title d-inline">{{ heading }}</h2></summary>
+  <ol class="mb-2">
+    <li>Download the <a href="{{ sample }}">sample file</a>.</li>
+    <li>Give it to an AI, such as ChatGPT, Gemini or Claude, together with {{ theirs }} and the words below.</li>
+    <li>Look over what comes back, because an AI makes mistakes. Then upload it here.</li>
+  </ol>
+  <label class="visually-hidden" for="for-an-ai">What to tell the AI</label>
+  <textarea class="form-control mb-2" id="for-an-ai" rows="8" readonly>{{ words }}</textarea>
+  <button class="btn btn-quiet" type="button" data-copy="for-an-ai" hidden>Copy the words</button>
+  {% if careful %}<p class="caption-2 text-secondary mt-2 mb-0">{{ careful }}</p>{% endif %}
+</details>

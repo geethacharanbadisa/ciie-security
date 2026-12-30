@@ -110,11 +110,12 @@
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     var box = document.getElementById(btn.getAttribute("data-copy"));
     if (!navigator.clipboard) return;
+    var says = btn.textContent;
     btn.hidden = false;
     btn.addEventListener("click", function () {
       navigator.clipboard.writeText(box.value).then(function () {
         btn.textContent = "Copied";
-        setTimeout(function () { btn.textContent = "Copy"; }, 2000);
+        setTimeout(function () { btn.textContent = says; }, 2000);
       });
     });
   });

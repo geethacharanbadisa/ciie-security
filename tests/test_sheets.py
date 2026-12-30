@@ -12,6 +12,7 @@ from people.models import Person
 from tests.excel import xlsx
 from uploads.kinds import kinds_for
 from uploads.models import ImportUpload
+from uploads.samples import words_for_an_ai
 
 pytestmark = pytest.mark.django_db
 
@@ -120,6 +121,25 @@ def test_the_upload_page_has_a_sample_for_every_sheet(client, run, make_person):
     assert client.get(reverse("upload_sample", args=[event.slug, "nothing"])).status_code == 404
     client.force_login(make_person())
     assert client.get(reverse("upload_sample", args=[event.slug, "students"])).status_code == 403
+
+
+def test_an_ai_is_told_what_the_sample_asks_for(client, run, sample, upload):
+    """Next to the columns of somebody's own list: the sample of that sheet, and words that tell an AI how to change the list."""
+    event = run("hackathon")
+    for kind in kinds_for(event, admin=True):
+        words = words_for_an_ai(event, kind)
+        assert all(f'"{heading}"' in words for heading in sample(event, kind)["Fill this in"][0]), kind
+    page = client.get(upload(event, "students", [["Name", "KL ID"], ["Asha Rao", "2300000001"]]))
+    assert reverse("upload_sample", args=[event.slug, "students"]) in page.content.decode()
+    assert page.context["for_an_ai"] == words_for_an_ai(event, "students") and "couldn't take" not in page.context["for_an_ai"]
+
+
+def test_an_ai_hears_which_rows_stay_out(client, run, upload):
+    steps = upload(run("session"), "students", [["Name", "KL ID"], ["Asha Rao", "2300000001"], ["Ravi Kumar", ""]])
+    checked = client.post(steps, {"action": "check"})
+    (_, reasons), = checked.context["skipped"]
+    assert f"The website couldn't take these rows of my list. Put them right where you can, and tell me about the others:\n- {reasons[0]}\n" in (
+        checked.context["for_an_ai"])
 
 
 # --- People from other colleges -------------------------------------------------------------------------------------------

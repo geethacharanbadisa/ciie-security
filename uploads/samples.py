@@ -1,10 +1,12 @@
-"""A ready file for every sheet that can be uploaded: the columns to fill in, an example, and what goes in each column.
+"""A ready file for every sheet that can be uploaded: the columns to fill in, an example, and what goes in each column. And words that tell an
+AI how to bring somebody's own list into that shape.
 
-It is made from what the columns of such a sheet can be (columns.targets), so it always fits its event: an event that is open to other
-colleges takes an email where the others need a KL ID, and every question at sign-up has a column of its own.
+Both are made from what the columns of such a sheet can be (columns.targets), so they always fit their event: an event that is open to
+other colleges takes an email where the others need a KL ID, and every question at sign-up has a column of its own.
 """
 
 import re
+from dataclasses import dataclass
 
 from django.utils.text import capfirst, slugify
 
@@ -16,7 +18,7 @@ from teams.models import LINKS
 from teams.selectors import size_limits
 
 from . import headings
-from .columns import guess, targets
+from .columns import Target, guess, targets
 from .kinds import FACULTY, JOBS, MARKING, ROOMS, STUDENTS, TEAMS, kind_of
 
 # --- Made-up people and teams. They are the same in every example, so that the sheets of one event fit together. ---------
@@ -130,20 +132,66 @@ def _headings(columns) -> list[str]:
             for i, (name, target) in enumerate(zip(short, columns))]
 
 
+@dataclass
+class Column:
+    target: Target
+    heading: str
+    note: str  # what goes in it
+    is_shown: bool  # the sheet to fill in has it. What few sheets need is only told
+
+
+def _columns(event, kind) -> list[Column]:
+    """Those that must be there come first."""
+    found = sorted(targets(event, kind), key=lambda target: not target.required)
+    # What few sheets need: every switch of a job, teams made by number, and at a hackathon the links, which its teams give on the day.
+    extra = set(headings.switches()) if kind == JOBS else {*LINKS} if event.is_hackathon else {"team_number"}
+    return [Column(target, name, _note(event, kind, target), target.key not in extra) for target, name in zip(found, _headings(found))]
+
+
 def sample_file(event, kind) -> tuple[str, bytes]:
     """(its name, the file). The first sheet is empty but for its headings, and that is the one an upload reads."""
-    columns = sorted(targets(event, kind), key=lambda target: not target.required)
-    names = _headings(columns)
-    # What few sheets need is only listed on the last sheet: every switch of a job, teams made by number, and at a hackathon the links,
-    # which its teams give on the day.
-    extra = set(headings.switches()) if kind == JOBS else {*LINKS} if event.is_hackathon else {"team_number"}
-    shown = [i for i, target in enumerate(columns) if target.key not in extra]
-    to_fill_in = [names[i] for i in shown]
-    example = [[_example(columns[i], row) for i in shown] for row in _example_rows(event, kind)]
+    columns = _columns(event, kind)
+    shown = [column for column in columns if column.is_shown]
+    to_fill_in = [column.heading for column in shown]
+    example = [[_example(column.target, row) for column in shown] for row in _example_rows(event, kind)]
     book = Book()
     book.add("Fill this in", to_fill_in, [], text_columns=to_fill_in, wide_enough_for=example)  # an ID or a date stays as it was typed
     book.add("Example", to_fill_in, example)
     book.add("What goes in", ["Column", "Must be there", "What to write"],
-             [[names[i].removesuffix(" *"), "Yes" if target.required else "" if i in shown else "Add it if you need it", _note(event, kind, target)]
-              for i, target in enumerate(columns)])
+             [[column.heading.removesuffix(" *"), "Yes" if column.target.required else "" if column.is_shown else "Add it if you need it", column.note]
+              for column in columns])
     return f"{event.slug}-{slugify(kind_of(event, kind).name)}-sample.xlsx", book.content()
+
+
+# --- For an AI --------------------------------------------------------------------------------------------------------------
+
+FOR_AN_AI = """I have a list for an event, and a website that reads Excel. Put my list into a new Excel file (.xlsx) that the website can read.
+
+Its first row has exactly these headings, in this order (what stands between the quotes, with the * where there is one):
+{headings}
+{only_if_there}
+How to do it:
+- One row for each {one}, and only one sheet. Nothing stands above the headings.
+- Leave nobody out, and don't make anything up. Where my list doesn't say something, leave the cell empty.
+- A heading with a * has to be filled in on every row. Tell me where my list has nothing for it.
+- Keep names, IDs and phone numbers as they stand in my list. Write IDs and phone numbers as text, so that no digit gets lost.
+- Where cells are merged in my list, such as the name of a team next to all its members, write the value on every row.
+{wrong}
+At the end, tell me how many {many} my list has and how many are in the new file, and where you weren't sure."""
+
+
+def words_for_an_ai(event, kind, wrong=()) -> str:
+    """What somebody tells an AI that brings their own list into the shape of the sample. wrong: what this website said about the rows of a sheet
+    that it couldn't take."""
+    def lines(columns) -> str:
+        return "\n".join(f'- "{column.heading}"' + (f": {column.note}" if column.note and column.note.lower() not in column.heading.lower() else "")
+                         for column in columns)
+
+    columns, what = _columns(event, kind), kind_of(event, kind)
+    rare = [] if kind == JOBS else [column for column in columns if not column.is_shown]
+    return FOR_AN_AI.format(
+        headings=lines(column for column in columns if column.is_shown), one=what.one, many=what.many,
+        only_if_there=f"\nAdd these after them, but only if my list has them:\n{lines(rare)}\n" if rare else "",
+        wrong="".join(["\nThe website couldn't take these rows of my list. Put them right where you can, and tell me about the others:\n",
+                       *(f"- {why}\n" for why in wrong)]) if wrong else "",
+    )

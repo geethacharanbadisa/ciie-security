@@ -23,11 +23,12 @@ from .checks import sheet_checks
 from .columns import targets
 from .forms import UploadForm
 from .models import ImportUpload
-from .samples import sample_file
+from .samples import sample_file, words_for_an_ai
 
 NEW_FIELD = "__new__"  # what a column is used as, when it becomes a field of the event
 FIELDS_OF = {kinds.STUDENTS: "student", kinds.FACULTY: "faculty"}  # the sheets that can add fields, and for whom
 SAME_FOR_EVERY_ROW = 3  # so many things can be the same for every row
+TOLD_TO_AN_AI = 30  # of the rows that stay out, so many are named in the words for an AI
 
 
 def _event(request, slug, kind=None):
@@ -127,7 +128,8 @@ def steps(request, slug, pk):
         report = services.try_out(sheet)
         page |= {"step": 3, "report": report, "skipped": sorted(report.skipped.items()), "right": len(table.rows) - len(report.skipped),
                  "notes": [note for note in report.warnings if note not in look_at], "old": old, **_who_hears(event, len(set(report.added)))}
-    return render(request, "uploads/steps.html", {**page, "warnings": look_at})
+    why_out = [why for _, reasons in page.get("skipped", []) for why in reasons][:TOLD_TO_AN_AI]
+    return render(request, "uploads/steps.html", {**page, "warnings": look_at, "for_an_ai": words_for_an_ai(event, upload.kind, why_out)})
 
 
 def _who_hears(event, new_people) -> dict:

@@ -1,4 +1,4 @@
-{# The heading of a page of an upload. step: which of the four pages it is; title. #}
+{# The heading of a page of an upload. step: which of the four pages it is; title. Until everything is in, the sample is one tap away. #}
 {% include "ui/steps.html" with now=step of=4 %}
 <header class="tool-head">
   <div>
@@ -6,4 +6,10 @@
     <h1 class="heading-3">{{ title }}</h1>
     <p class="text-break">{{ upload.filename }}</p>
   </div>
+  {% if step < 4 %}
+  <div class="tool-actions">
+    <a class="btn btn-quiet" href="{% url 'upload_sample' event.slug upload.kind %}">{% include "ui/icon.html" with name="download" %}Sample file</a>
+    <a class="btn btn-quiet" href="{% url 'upload_start' event.slug %}?kind={{ upload.kind }}">Upload another file</a>
+  </div>
+  {% endif %}
 </header>
