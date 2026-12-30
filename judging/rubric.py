@@ -26,6 +26,21 @@ def bands(event) -> list[dict]:
     return sorted(settings_for(event).bands or DEFAULT_BANDS, key=lambda b: -Decimal(str(b["min"])))
 
 
+def band_rows(event) -> list[dict]:
+    """The bands, highest first, each with the part of the marks that it takes, in per cent, and what it means. Where nobody said where a
+    band ends, it ends below the one above it."""
+    def plain(number):
+        return int(number) if number == number.to_integral_value() else float(number)
+
+    rows, above = [], None
+    for band in bands(event):
+        low = Decimal(str(band["min"]))
+        high = Decimal(str(band["max"])) if band.get("max") is not None else Decimal(100) if above is None else max(above - 1, low)
+        rows.append({"name": band["name"], "min_percent": plain(low), "max_percent": plain(high), "meaning": band.get("meaning", "")})
+        above = low
+    return rows
+
+
 def as_before(bands: list[dict], before: list[dict]) -> list[dict]:
     """These bands, each with the meaning that it had under the same name before. While every band still starts where it did, it
     keeps the end that it had too."""
@@ -217,7 +232,7 @@ def copy_rubric(source_event, target_event) -> int:
         key = None
         for c in src.criteria.all():
             new = Criterion.objects.create(round=dst, label=c.label, tag=c.tag, max_marks=c.max_marks, position=c.position,
-                                           description=c.description, strong_text=c.strong_text, weak_text=c.weak_text)
+                                           description=c.description, options=c.options, strong_text=c.strong_text, weak_text=c.weak_text)
             if src.key_criterion_id == c.pk:
                 key = new
         dst.key_criterion = key

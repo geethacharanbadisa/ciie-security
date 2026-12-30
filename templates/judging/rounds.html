@@ -11,7 +11,12 @@
     <h1 class="heading-3">Rounds</h1>
     <p>In a round, the judges look at their teams and fill in a mark sheet for each one. They can do that only while the round is open.</p>
   </div>
-  {% if rounds and may_add %}<a class="btn btn-ink" href="{% url 'event_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round</a>{% endif %}
+  {% if rounds and can.edit_rounds %}
+  <div class="tool-actions">
+    <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">{% include "ui/icon.html" with name="file-text" %}Mark sheets from a file</a>
+    {% if may_add %}<a class="btn btn-ink" href="{% url 'event_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round</a>{% endif %}
+  </div>
+  {% endif %}
 </header>
 
 {% if rounds %}
@@ -25,7 +30,7 @@
     {% if round.opens_at %}<p class="meta"><span>{% include "judging/_round_time.html" %}</span></p>{% endif %}
     {% if sheet %}
     <ul class="sheet-list">{% for line in sheet %}<li><span>{{ line.label }}</span><span>{{ line.max_marks.normalize }}</span></li>{% endfor %}<li><span>Together</span><span>{{ round.out_of.normalize }}</span></li></ul>
-    {% else %}<p class="job-note">No mark sheet yet.{% if not can.manage_fields %} Ask an admin to make it.{% endif %}</p>{% endif %}
+    {% else %}<p class="job-note">No mark sheet yet.</p>{% endif %}
     {% if round.sheets and round.state == "open" or round.sheets and round.state == "closed" %}
     {% include "ui/progress.html" with done=round.handed_in total=round.sheets counted="mark sheets are in" %}
     <p class="caption-2 text-secondary">{% if round.marks_released %}The teams see their marks.{% elif round.release_marks_at %}The teams see their marks from {{ round.release_marks_at|date:"D j M, g:i A" }}.{% else %}The teams don't see their marks.{% endif %}</p>
@@ -33,7 +38,7 @@
     {% if stops_teams and round.decided and not forloop.last %}<p class="caption-2 text-secondary" data-testid="going-on">{{ round.going_on }} of {{ round.decided }} teams go on.</p>{% endif %}
     <div class="person-actions">
       {% if can.edit_rounds %}
-      <a class="btn btn-sm {% if not sheet and can.manage_fields %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'event_round' event.slug round.pk %}">{% if not sheet and can.manage_fields %}Make the mark sheet{% else %}Change{% endif %}</a>
+      <a class="btn btn-sm {% if not sheet %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'event_round' event.slug round.pk %}">{% if not sheet %}Make the mark sheet{% else %}Change{% endif %}</a>
       {% if round.state == "open" %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'close' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Close it now</button></form>
       {% elif sheet %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'open' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Open it {% if round.state == "closed" %}again{% else %}now{% endif %}</button></form>{% endif %}
       {% endif %}
@@ -47,7 +52,7 @@
 <div class="link-row">
   <a href="{% url 'event_judges' event.slug %}">Who marks which team</a>
   {% if "times" in event.blocks %}<a href="{% url 'event_times' event.slug %}">When each team is on</a>{% endif %}
-  {% if can.manage_fields %}<a href="{% url 'event_mark_sheets' event.slug %}">All the mark sheets</a>{% endif %}
+  {% if can.edit_rounds %}<a href="{% url 'event_mark_sheets' event.slug %}">All the mark sheets</a>{% endif %}
 </div>
 {% else %}
 <div class="empty-state mb-4">

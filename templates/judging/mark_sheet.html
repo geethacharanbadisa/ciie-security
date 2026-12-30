@@ -45,6 +45,7 @@
   </div>
 
   <form method="post" class="form-card mark-form" novalidate autocomplete="off" data-marks data-shelf="{{ request.path }}" data-saved-at="{{ sheet.updated_at|date:'Uu' }}" data-team="{{ team.name }}"{% if sheet.is_submitted %} data-is-submitted{% endif %}>{% csrf_token %}
+    {% if has_words %}<label class="words-switch" hidden><input class="form-check-input" type="checkbox" data-words checked> Show what every star stands for</label>{% endif %}
     <fieldset {% if not editable %}disabled{% endif %}>
     {% for row in form.rows %}
       {% include "judging/_stars.html" with show_details=True %}

@@ -324,6 +324,10 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .sheet-more details[open] { flex: 1 1 100%; }
 .sheet-more .form-label { margin-top: var(--s-100); }
 .sheet-drop { display: flex; align-items: center; gap: var(--s-75); }
+.star-boxes { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--s-50) var(--s-100); }
+.star-boxes legend { grid-column: 1 / -1; }
+.star-boxes .field-error { grid-column: 2; }
+.star-boxes textarea { field-sizing: content; min-height: 0; resize: none; }
 .sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100); margin-bottom: var(--s-300); }
 .form-more { margin-bottom: var(--s-300); }
 .form-more > summary { margin-bottom: var(--s-200); font-weight: 600; }
@@ -333,6 +337,16 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .sheet-list li { display: flex; justify-content: space-between; gap: var(--s-200); padding: 6px 0; border-top: 1px solid var(--line); }
 .sheet-list li:last-child { font-weight: 600; }
 .sheet-list li > :last-child { font-variant-numeric: tabular-nums; }
+/* The questions of a file and their options, before they come in: judging/rubric_import.html */
+.question-list { display: grid; gap: var(--s-200); margin: 0; padding: 0; list-style: none; }
+.question-list > li > div { display: flex; align-items: baseline; gap: var(--s-100); }
+.question-list > li > div > span:last-child { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.question-list p, .option-list { margin: var(--s-50) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.option-list { padding: 0; list-style: none; }
+.option-list li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-75); }
+.option-list span { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.option-list svg { width: 14px; height: 14px; fill: var(--accent-text); }
+.json-box { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
 
 /* The sheets that can be uploaded, each with its sample file: hackathon/import_start.html */
 .sheet-kind { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-200); padding: var(--s-100) 0; border-top: 1px solid var(--line); }
@@ -406,7 +420,7 @@ form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="regist
 form:has([name="team-lead"]):not(:has([name="team-lead"][value="yes"]:checked)) .team-boxes { display: none; }
 form:has([name="all_rounds_count"][value="False"]:checked) .shares { display: none; }
 form:has([name="looks_at"]):not(:has([name="looks_at"][value="same"]:checked)) .field:has([name="source"]) { display: none; }
-form:has([name="looks_at"][value="same"]:checked) .field:has([name="often"]) { display: none; }
+form:has([name="looks_at"]:is([value="same"], [value="file"]):checked) .field:has([name="often"]) { display: none; }
 form:has([name="per_team"]):not(:has([name="per_team"][data-groups]:checked)) .field:has([name="in_groups"]) { display: none; }
 form:has([name="kind"][value="faculty"]:checked) .field:has([name="student_id"], [name="institution"], [name="year_of_study"]) { display: none; }
 form:has([name="kind"][value="student"]:checked) .field:has([name="employee_id"], [name="designation"]) { display: none; }

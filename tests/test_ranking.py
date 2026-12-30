@@ -214,6 +214,6 @@ def test_the_rounds_have_to_count_100_together(ask, shares, now):
 
 def test_with_one_round_there_is_nothing_to_ask(client, marked, organiser, make_event):
     event = marked("pitching", Rocket=(4,))
-    give_job(event, organiser, "organiser", switches={"manage_fields": True})
+    give_job(event, organiser, "organiser")
     client.force_login(organiser)
     assert "Which team is the best one?" not in client.get(reverse("event_mark_sheets", args=[event.slug])).content.decode()

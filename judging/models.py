@@ -107,6 +107,7 @@ class Criterion(models.Model):
     description = models.CharField(
         "guidance", max_length=500, blank=True, help_text="What faculty should look for. Shown next to the marks box."
     )
+    options = models.JSONField(default=list, blank=True, db_default=[], help_text="What 1 to 5 stars stand for, as five texts, or nothing at all.")
     max_marks = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.5"))])
     position = models.PositiveSmallIntegerField(default=0)
 
@@ -119,6 +120,10 @@ class Criterion(models.Model):
 
     def __str__(self):
         return f"{self.label} (out of {self.max_marks.normalize():f})"
+
+    def stars(self) -> list[tuple[int, str]]:
+        """[(so many stars, what they stand for)], without those about which nothing is said."""
+        return [(stars, words) for stars, words in enumerate(self.options, start=1) if words]
 
     def clean(self):
         # Star ratings follow the maximum; only marks typed in before star ratings hold it up.

@@ -14,7 +14,7 @@ from openpyxl import load_workbook
 from access.services import change_job, give_job
 from home.exports import build_export
 from tests.marking import give_room, typed_marks
-from judging import rubric_file
+from judging import rubric_changes, rubric_file
 from judging.models import Round, RoundOutcome
 from people.models import Person
 from registrations.services import register
@@ -29,7 +29,7 @@ PROMPTS = ["Sample prompt: a good point", "Sample prompt: a next step"]
 def marked(make_event, admin_user):
     """Two numbered teams in L502, judged in all three rounds by two evaluators; every marksheet submitted."""
     event = make_event(title="Final Marks Hack", kind="hackathon")
-    rubric_file.apply(event, rubric_file.parse(SAMPLE.read_text()))
+    rubric_changes.bring_in(event, rubric_file.parse(SAMPLE.read_text()))
     Round.objects.filter(event=event).update(opens_at=timezone.now() - timedelta(hours=1))
     room = Room.objects.create(event=event, name="L502")
     teams = {}

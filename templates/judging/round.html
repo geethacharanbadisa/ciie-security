@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% comment %}One round: its name, when the judges give marks, and the mark sheet they fill in for each team. sheet: the lines to change, or
-nothing when this person may not change them.{% endcomment %}
+nothing once the judges have given marks on them.{% endcomment %}
 {% block title %}{% if round.pk %}{{ round.name }}{% else %}Add a round{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -19,7 +19,7 @@ nothing when this person may not change them.{% endcomment %}
 
     <h2 class="heading-5 mt-4">The mark sheet</h2>
     {% if sheet %}
-    <p class="text-secondary">What do the judges look at, and how many marks is each thing worth? They give every team 1 to 5 stars for it, and the website works out the marks.{% if start %} {% if before %}These lines are the same as in {{ before.name }}.{% else %}These lines are the usual ones.{% endif %} Change what you like.{% endif %}</p>
+    <p class="text-secondary">What do the judges look at, and how many marks is each thing worth? They give every team 1 to 5 stars for it, and the website works out the marks.{% if start %} {% if before %}These lines are the same as in {{ before.name }}.{% else %}These lines are the usual ones.{% endif %} Change what you like.{% endif %} You can also <a href="{% url 'rubric_import' event.slug %}">bring them in from a file</a>, for all the rounds at once.</p>
     {{ sheet.management_form }}
     {% for error in sheet.non_form_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
     <div data-lines="{{ sheet.prefix }}">{% for line in sheet %}{% include "judging/_sheet_line.html" %}{% endfor %}</div>
@@ -29,8 +29,8 @@ nothing when this person may not change them.{% endcomment %}
       <span>Together <strong data-lines-total>{{ together }}</strong> marks</span>
     </div>
     {% else %}
-    <p class="text-secondary">{% if locked %}The judges have given marks on it, so it can't change any more.{% else %}An admin makes the mark sheet, or gives you the switch "Manage fields and imports".{% endif %}</p>
-    {% if round.pk %}<ul class="mb-4">{% for line in round.criteria.all %}<li>{{ line.label }}: {{ line.max_marks.normalize }} marks</li>{% empty %}<li>Nothing on it yet.</li>{% endfor %}</ul>{% endif %}
+    <p class="text-secondary">The judges have given marks on it, so it can't change any more.</p>
+    <ul class="mb-4">{% for line in round.criteria.all %}<li>{{ line.label }}: {{ line.max_marks.normalize }} marks</li>{% endfor %}</ul>
     {% endif %}
 
     {% if form.more %}

@@ -259,8 +259,7 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
         return "No judges yet.", ["add_judges"], _to("event_people", event), "Add a judge"
     for round_ in rounds:
         if not round_.criteria.all():
-            return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],
-                    _to("event_round", event, round_.pk), "Make the mark sheet")
+            return f"{round_.name} has no mark sheet yet.", ["edit_rounds"], _to("event_round", event, round_.pk), "Make the mark sheet"
     round_ = next((r for r in rounds if r.state == "open"), None) or next((r for r in rounds if r.state != "closed"), rounds[-1])
     if waiting := waiting_to_go_on(rounds):
         over, next_up = waiting

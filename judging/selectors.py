@@ -137,7 +137,7 @@ def without_a_mark_sheet() -> dict[Event, list[Round]]:
     for round_ in Round.objects.filter(criteria=None, event__in=coming).select_related("event").order_by("event__starts_at", "event", "position", "pk"):
         missing[round_.event].append(round_)
     return {event: rounds for event, rounds in missing.items()
-            if not any(job.allows("manage_fields") for job in event.jobs.organisers().active())}
+            if not any(job.allows("edit_rounds") for job in event.jobs.organisers().active())}
 
 
 def rounds_ahead(event):

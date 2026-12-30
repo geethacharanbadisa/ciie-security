@@ -1,5 +1,5 @@
-"""What most events do without: names for good and bad marks, red flags and so on, and all the mark sheets of an event as one file,
-to download them or to bring in ones that were made somewhere else."""
+"""All the mark sheets of an event as one file, to download and to bring in again, and what most of them do without: names for good and
+bad marks, red flags and so on."""
 
 from copy import copy
 
@@ -8,20 +8,20 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from access.selectors import event_for
+from ops import json_files
 from ops.words import counted
 
-from . import rubric, rubric_file, services
+from . import rubric, rubric_changes, rubric_file, services
 from .forms import ExtrasForm
 from .selectors import events_to_copy_from
 
-BIGGEST_FILE = 1024 * 1024  # bytes
-
 
 def _event(request, slug):
-    return event_for(request.user, slug, "manage_fields", "judges")
+    return event_for(request.user, slug, "edit_rounds", "judges")
 
 
 @never_cache
@@ -50,51 +50,32 @@ def _copy(request, event):
 
 @login_required
 def download(request, slug):
-    """This event's rubric as a .json file, in the format that the page below reads."""
+    """The mark sheets as they are now, or the usual ones while there are none: a file to fill in for the page below."""
     event = _event(request, slug)
-    response = HttpResponse(rubric_file.export_text(event), content_type="application/json; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="{event.slug}-rubric.json"'
+    response = HttpResponse(rubric_file.as_text(rubric_file.for_download(event)), content_type="application/json; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{event.slug}-mark-sheets.json"'
     return response
 
 
 @never_cache
 @login_required
 def bring_in(request, slug):
-    """Choose a file, see what it holds, then confirm. All of it comes in, or nothing."""
-    event, problems, spec, text = _event(request, slug), [], None, ""
+    """Choose a file or paste it, see what it would change, then say yes. All of it comes in, or nothing."""
+    event, text, plan, problems = _event(request, slug), "", None, []
     if request.method == "POST":
         try:
-            text = _text_of(request)
+            text = json_files.given(request)
             spec = rubric_file.parse(text)
-            if request.POST.get("action") == "import" and _is_brought_in(request, event, spec):
+            if request.POST.get("action") == "bring-in":
+                rubric_changes.bring_in(event, spec)
+                messages.success(request, "Done. The mark sheets are as in the file now.")
                 return redirect("event_rounds", slug)
-        except rubric_file.RubricFileError as why:
+            plan = rubric_changes.plan(event, spec)
+        except json_files.FileError as why:
             problems = why.problems
+        except IntegrityError:
+            problems = ["Somebody else changed the rounds in the same moment, so nothing came in. Try again."]
     return render(request, "judging/rubric_import.html", {
-        "event": event, "problems": problems, "spec": spec, "plan": rubric_file.plan(event, spec) if spec else None,
-        "content": text.decode("utf-8-sig") if spec and isinstance(text, bytes) else text,
-    })
-
-
-def _text_of(request) -> str | bytes:
-    """What stands in the file: from the page that showed it, or from the file that was just chosen."""
-    if request.POST.get("action") == "import":
-        return request.POST.get("content", "")
-    file = request.FILES.get("file")
-    if file is None:
-        raise rubric_file.RubricFileError(["Choose the file first. It ends in .json."])
-    if file.size > BIGGEST_FILE:
-        raise rubric_file.RubricFileError(["That file is over 1 MB. A file with mark sheets is much smaller."])
-    return file.read()
-
-
-def _is_brought_in(request, event, spec) -> bool:
-    if request.POST.get("confirm") != "1":
-        messages.error(request, "Tick the box first.")
-        return False
-    try:
-        rubric_file.apply(event, spec)
-    except IntegrityError:
-        raise rubric_file.RubricFileError(["Nothing came in: somebody else changed the rounds in the same moment. Try again."]) from None
-    messages.success(request, f"Done. {counted(len(spec['rounds']), 'round has its mark sheet', 'rounds have their mark sheets')} from the file.")
-    return True
+        "event": event, "heading": "Mark sheets from a file", "back_url": reverse("event_rounds", args=[slug]), "back_name": "Rounds",
+        "plan": plan, "problems": problems, "text": text, "for_an_ai": rubric_file.words_for_an_ai(event, problems),
+        "has_rounds": event.rounds.exists()})

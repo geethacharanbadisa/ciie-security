@@ -1,56 +1,46 @@
-{% extends "base.html" %}
-{% comment %}The mark sheets of an event from a file: choose it, see what is in it, and then say yes. spec: what is in the file. plan: what it would
-change here (rubric_file.plan). problems: why a file doesn't work.{% endcomment %}
-{% block title %}Mark sheets from a file · {{ event.title }}{% endblock %}
-{% block robots %}<meta name="robots" content="noindex">{% endblock %}
-{% block content %}
-<div class="page-mid">
-<a class="back-link" href="{% url 'rubric_settings' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}More for the mark sheets</a>
-<header class="tool-head tool-head-tight">
-  <div>
-    <span class="eyebrow">{{ event.title }}</span>
-    <h1 class="heading-3">Mark sheets from a file</h1>
-    <p>{% if spec %}This is what stands in the file. Nothing has changed yet.{% else %}You see what is in the file before anything changes. The times of the rounds stay as they are.{% endif %}</p>
-  </div>
-</header>
-
-{% if problems %}
-<div class="alert alert-danger" role="alert"><strong>This file doesn't work:</strong><ul class="mb-0">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul></div>
-{% endif %}
-
-{% if not spec %}
-<form method="post" enctype="multipart/form-data" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="preview">
-  <div class="field">
-    <label class="form-label" for="rubric-file">The file with the rounds and mark sheets</label>
-    <input id="rubric-file" name="file" type="file" accept=".json,application/json" class="form-control form-control-lg" required>
-    <div class="form-text">One that this website made, or a rubric file in the same form. It ends in .json.</div>
-  </div>
-  <button class="btn btn-primary btn-lg w-100" type="submit">See what is in it</button>
-</form>
-{% else %}
-  {% for warning in plan.warnings %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}
-  {% if plan.locked %}<div class="alert alert-danger">There are marks in {{ plan.locked|join:" and " }} already, and this file would change what they were given for. So it can't come in.</div>{% endif %}
-  {% if spec.guidance %}<section class="panel mb-4"><h2 class="panel-title">A note for the judges</h2><p class="mb-0" style="white-space:pre-wrap">{{ spec.guidance }}</p></section>{% endif %}
-  {% for row in plan.rounds %}
-  <section class="panel mb-4" data-testid="preview-round">
-    <h2 class="panel-title">{{ row.position }}. {{ row.spec.name }}</h2>
-    <p class="caption-2 text-secondary">{% if not row.current %}A new round, without a time yet{% elif row.changes %}Takes the place of {{ row.current.name }}{% else %}The same as {{ row.current.name }} is now{% endif %} · {{ row.spec.total.normalize }} marks together{% if row.weight is not None %} · Counts {% widthratio row.weight 1 100 %} out of 100{% endif %}</p>
-    <ul class="sheet-list">{% for line in row.spec.criteria %}<li><span>{{ line.name }}{% if line.tag %} <span class="tag">{{ line.tag }}</span>{% endif %}</span><span>{{ line.max.normalize }}</span></li>{% endfor %}</ul>
-    {% with rule=row.spec.advance %}{% if rule %}<p class="caption-2 mb-0">To go on, a team needs {% if rule.min_total is not None %}at least {{ rule.min_total.normalize }} marks{% endif %}{% if rule.min_total is not None and rule.key_criterion %}, and {% endif %}{% if rule.key_criterion %}{{ rule.key_min_band }} or better in {{ rule.key_criterion }}{% endif %}.{% if rule.may_advance_anyway %} A judge may ask to let it go on anyway.{% endif %}</p>{% endif %}{% endwith %}
-  </section>
-  {% endfor %}
-  <section class="panel mb-4">
-    <h2 class="panel-title">Names for good and bad marks</h2>
-    <ul class="mb-2">{% for band in spec.bands %}<li><strong>{{ band.name }}</strong> {{ band.min.normalize }}–{{ band.max.normalize }}%{% if band.meaning %}: {{ band.meaning }}{% endif %}</li>{% endfor %}</ul>
-    <p class="caption-2 mb-0">Red flags to tick: {{ spec.red_flags|length }} · Things to recommend: {{ spec.recommendations|length }} · {% if spec.self_score_out_of %}Teams say what they would give themselves, out of {{ spec.self_score_out_of }}{% else %}Teams don't give themselves marks{% endif %}</p>
-  </section>
-  {% if not plan.locked %}
-  <form method="post" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="import"><input type="hidden" name="content" value="{{ content }}">
-    <label class="choice mb-3"><input type="checkbox" name="confirm" value="1"><span>Yes, put this in the place of what is here now</span></label>
-    <button class="btn btn-primary btn-lg w-100" type="submit">Bring it in</button>
-  </form>
+{% extends "layouts/from_a_file.html" %}
+{% comment %}The questions for the judges and their options from a file. plan: judging.rubric_file.Plan. has_rounds: whether there is something here
+already.{% endcomment %}
+{% block lead %}Write down what the judges look at and what each star stands for, for all the rounds at once. You see what a file changes before anything happens.{% endblock %}
+{% block sample %}It holds {% if has_rounds %}the questions and options that are here now{% else %}the questions that judges usually answer, with their options{% endif %}, and it says what goes where. Write your own ones in their place, in any text program.{% endblock %}
+{% block sample_url %}{% url 'rubric_download' event.slug %}{% endblock %}
+{% block ai %}{% include "ui/for_an_ai.html" with heading="Or let an AI write it" words=for_an_ai theirs="your questions, as a file, a photo or just typed" then="paste it below" %}{% endblock %}
+{% block preview %}
+{% for place in plan.places %}
+<section class="panel mb-4" data-testid="preview-round">
+  <h2 class="panel-title">{{ place.then.name }}</h2>
+  <p class="caption-2 text-secondary">{% if not place.round %}A new round{% elif not place.changes %}The same as now{% elif place.round.name != place.then.name %}Takes the place of {{ place.round.name }}{% else %}Takes the place of what is there now{% endif %} · {{ place.together.normalize }} marks{% if place.then.counts_percent is not None %} · Counts {{ place.then.counts_percent|floatformat }} of 100{% endif %}</p>
+  {% if place.changes %}
+  {% if place.then.about %}<p>{{ place.then.about|linebreaksbr }}</p>{% endif %}
+  <ol class="question-list">
+    {% for line in place.then.questions %}
+    <li>
+      <div><strong>{{ line.question }}</strong>{% if line.tag %} <span class="tag">{{ line.tag }}</span>{% endif %}<span>{{ line.marks.normalize }}</span></div>
+      {% if line.what_it_means %}<p>{{ line.what_it_means }}</p>{% endif %}
+      {% if line.options %}<ul class="option-list">{% for words in line.options %}{% if words %}<li><span>{{ forloop.counter }}{% include "ui/star.html" %}</span>{{ words }}</li>{% endif %}{% endfor %}</ul>{% endif %}
+      {% if line.strong_team %}<p>A strong team: {{ line.strong_team }}</p>{% endif %}
+      {% if line.weak_team %}<p>A weak team: {{ line.weak_team }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if place.then.ask_the_team %}<p class="caption-2 mt-3 mb-0"><strong>To ask the teams:</strong> {{ place.then.ask_the_team|linebreaksbr }}</p>{% endif %}
+  {% if place.then.answer_in_words %}<p class="caption-2 mt-3 mb-0"><strong>To answer in words:</strong> {{ place.then.answer_in_words|join:" · " }}</p>{% endif %}
+  {% with rule=place.then.to_go_on %}{% if rule %}<p class="caption-2 mt-3 mb-0"><strong>To go on:</strong> {% if rule.marks is not None %}{{ rule.marks.normalize }} marks{% endif %}{% if rule.marks is not None and rule.question %}, and {% endif %}{% if rule.question %}at least {{ rule.at_least }} at {{ rule.question }}{% endif %}{% if rule.a_judge_may_ask %}. A judge can ask to let a team go on all the same{% endif %}</p>{% endif %}{% endwith %}
   {% endif %}
-  <p class="mt-3"><a href="{% url 'rubric_import' event.slug %}">Choose another file</a></p>
+</section>
+{% endfor %}
+{% if plan.for_all %}
+<section class="panel mb-4" data-testid="preview-for-all">
+  <h2 class="panel-title">For all the rounds</h2>
+  <dl class="detail-list">
+    {% for part, value in plan.for_all.items %}
+    {% if part == "note_for_the_judges" %}<div><dt>A note for the judges</dt><dd>{{ value|linebreaksbr|default:"None any more" }}</dd></div>
+    {% elif part == "names_for_marks" %}<div><dt>Names for good and bad marks</dt><dd>{% for band in value %}{{ band.name }} from {{ band.min }}%{% if band.meaning %} ({{ band.meaning }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd></div>
+    {% elif part == "red_flags" %}<div><dt>Red flags to tick</dt><dd>{{ value|join:", "|default:"None any more" }}</dd></div>
+    {% elif part == "recommendations" %}<div><dt>What a judge can recommend in the last round</dt><dd>{{ value|join:", "|default:"Nothing any more" }}</dd></div>
+    {% else %}<div><dt>The marks that a team would give itself</dt><dd>{% if value %}Out of {{ value }}{% else %}Nobody asks any more{% endif %}</dd></div>{% endif %}
+    {% endfor %}
+  </dl>
+</section>
 {% endif %}
-</div>
 {% endblock %}

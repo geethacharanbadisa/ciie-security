@@ -30,7 +30,7 @@ def plain_number(value):
 class SetUpForm(forms.Form):
     """Two questions that make the first rounds of an event, each with its mark sheet."""
 
-    USUAL, SAME, OWN = "usual", "same", "own"
+    USUAL, SAME, OWN, FILE = "usual", "same", "own", "file"
 
     ONCE = (1, with_a_line("Once", "Every team in one round, and the best marks win."))
     SOME_GO_ON = [ONCE, (2, with_a_line("Twice", "First all the teams, and then the best of them in a final."))]
@@ -42,18 +42,19 @@ class SetUpForm(forms.Form):
     source = forms.ModelChoiceField(label="Which event?", queryset=None, required=False, empty_label="Choose an event")
     often = forms.TypedChoiceField(label="How often do they look at the teams?", required=False, coerce=int, empty_value=0, widget=forms.RadioSelect)
 
-    def __init__(self, *args, event, others, makes_sheets: bool, **kwargs):
-        """others: the events whose rounds can be used here too. makes_sheets: whether this person may say what is on a mark sheet."""
+    def __init__(self, *args, event, others, **kwargs):
+        """others: the events whose rounds can be used here too."""
         super().__init__(*args, **kwargs)
         things = get_text_list([line["label"][0].lower() + line["label"][1:] for line in usual_lines(event)], "and")
         looks_at = [(self.USUAL, with_a_line("The usual things", f"{capfirst(things)}, each out of {MARKS}.")),
                     (self.SAME, with_a_line("The same as at another event", "With the same rounds.")),
-                    (self.OWN, with_a_line("Our own list", "You write it on the next page."))]
+                    (self.OWN, with_a_line("Our own questions", "You write them on the next page.")),
+                    (self.FILE, with_a_line("Our own questions from a file", "For all the rounds at once. There is a sample, and words for an AI."))]
         self.fields["looks_at"].choices = [choice for choice in looks_at if others or choice[0] != self.SAME]
         self.fields["source"].queryset, self.fields["source"].is_needed = others, True
         self.fields["often"].choices = often = self.SOME_GO_ON if rubric.eliminating(event) else self.ALL_GO_ON
         self.initial["often"] = len(often)
-        for name, asked in (("looks_at", makes_sheets), ("source", makes_sheets and others), ("often", event.has("rounds"))):
+        for name, asked in (("source", others), ("often", event.has("rounds"))):
             if not asked:
                 del self.fields[name]
 
@@ -62,7 +63,7 @@ class SetUpForm(forms.Form):
         if cleaned.get("looks_at") == self.SAME:
             if not cleaned.get("source") and not self["source"].errors:
                 self.add_error("source", "Choose the event.")
-        elif "often" in self.fields and not cleaned.get("often") and not self["often"].errors:
+        elif cleaned.get("looks_at") != self.FILE and "often" in self.fields and not cleaned.get("often") and not self["often"].errors:
             self.add_error("often", "Choose one.")
         return cleaned
 
@@ -152,7 +153,7 @@ class RoundForm(forms.ModelForm):
 
 
 class LineForm(forms.ModelForm):
-    """One line of a mark sheet: what the judges look at, and how many marks it is worth."""
+    """One line of a mark sheet: what the judges look at, how many marks it is worth, and what each star stands for."""
 
     class Meta:
         model = Criterion
@@ -166,14 +167,32 @@ class LineForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.initial["max_marks"] = Decimal(plain_number(self.initial.get("max_marks")) or 10)
         self.fields["max_marks"].widget.attrs.update({"step": "any", "min": "1", "data-line-marks": True})
+        words = self.initial.get("options") or self.instance.options or [""] * STAR_SCALE
+        for stars, stand_for in enumerate(words, start=1):
+            self.fields[f"star_{stars}"] = forms.CharField(
+                label=counted(stars, "star"), max_length=200, required=False, initial=stand_for, widget=forms.Textarea(attrs={"rows": 1}))
+
+    def clean(self):
+        cleaned = super().clean()
+        words = [" ".join(cleaned.get(f"star_{stars}", "").split()) for stars in range(1, STAR_SCALE + 1)]
+        self.instance.options = words if any(words) else []
+        return cleaned
+
+    def stars(self) -> list:
+        """The boxes for what each star stands for."""
+        return [self[f"star_{stars}"] for stars in range(1, STAR_SCALE + 1)]
+
+    def strong_and_weak(self) -> list:
+        """These say the same as 5 stars and 1 star, so they are only there where a mark sheet has them already."""
+        return [self[name] for name in ("strong_text", "weak_text") if self[name].value() or self[name].errors]
 
     def explains(self) -> list:
-        return [self[name] for name in ("description", "strong_text", "weak_text")]
+        return [self["description"], *self.stars(), *self.strong_and_weak()]
 
     @property
     def explained(self) -> str:
-        """The first words of it that are there."""
-        return next((field.value() for field in self.explains() if field.value()), "")
+        """What it means, or else what the stars stand for."""
+        return self["description"].value() or " · ".join(field.value() for field in self.explains() if field.value())
 
     @property
     def is_explained_wrongly(self) -> bool:

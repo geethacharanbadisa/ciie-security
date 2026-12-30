@@ -11,7 +11,13 @@
   <div class="sheet-more">
     <details{% if line.is_explained_wrongly %} open{% endif %}>
       <summary>{{ line.explained|default:"Explain it to the judges" }}</summary>
-      {% for field in line.explains %}<label class="form-label" for="{{ field.auto_id }}">{{ field.label }}</label>{{ field|add_class:"form-control" }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}{% endfor %}
+      <label class="form-label" for="{{ line.description.auto_id }}">{{ line.description.label }}</label>{{ line.description|add_class:"form-control" }}
+      {% for error in line.description.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+      <fieldset class="star-boxes">
+        <legend class="form-label">What each star stands for</legend>
+        {% for field in line.stars %}<label for="{{ field.auto_id }}">{{ field.label }}</label>{{ field|add_class:"form-control" }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}{% endfor %}
+      </fieldset>
+      {% for field in line.strong_and_weak %}<label class="form-label" for="{{ field.auto_id }}">{{ field.label }}</label>{{ field|add_class:"form-control" }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}{% endfor %}
     </details>
     {% if line.instance.pk or line.label.value %}<label class="sheet-drop" for="{{ line.DELETE.auto_id }}">{{ line.DELETE|add_class:"form-check-input" }} Take it away</label>{% endif %}
   </div>

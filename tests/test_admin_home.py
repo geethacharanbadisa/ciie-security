@@ -106,16 +106,16 @@ def test_who_goes_on_is_asked_only_when_there_is_something_to_decide(admin_user,
 
 def test_a_mark_sheet_is_asked_of_the_admins_when_no_organiser_may_make_it(admin_user, make_event, organiser):
     event = make_event(kind="ideathon", title="Idea Sprint", starts_at=timezone.now() + DAY, ends_at=timezone.now() + 2 * DAY)
-    job, _ = give_job(event, organiser, "organiser")
+    job, _ = give_job(event, organiser, "organiser", switches={"edit_rounds": False})
     first, final = (event.rounds.create(name=name, position=n) for n, name in enumerate(("First look", "Final"), start=1))
     [line] = waiting_for(admin_user)
     assert line.says == "First look and Final have no mark sheet yet, so the judges can't give marks."
     assert line.url == reverse("event_round", args=[event.slug, first.pk])
     first.criteria.create(label="Idea", max_marks=10)
     assert waiting_for(admin_user)[0].says.startswith("Final has no mark sheet yet") and waiting_for(admin_user)[0].url.endswith(f"/{final.pk}/")
-    change_job(job, switches={"manage_fields": True})
+    change_job(job, switches={"edit_rounds": True})
     assert titles(admin_user) == []  # the organiser makes it
-    change_job(job, switches={"manage_fields": False})
+    change_job(job, switches={"edit_rounds": False})
     Event.objects.filter(pk=event.pk).update(status=Event.Status.DRAFT)
     assert titles(admin_user) == []  # and nobody needs it before the event is on the website
 

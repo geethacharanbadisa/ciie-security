@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% comment %}What somebody brings in as a JSON file (ops/json_files.py): get the sample, write into it or let an AI do that, choose the file or
+paste it, see what it changes, and then say yes. heading; back_url, back_name: the page before this one; for_an_ai: what to tell an AI; problems: why a
+file doesn't work; text: what stands in it. With a plan there is something to look at: plan.warnings, plan.changes, and what the block "preview" of
+a page makes of the rest.{% endcomment %}
+{% block title %}{{ heading }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{{ back_url }}">{% include "ui/icon.html" with name="arrow-left" %}{{ back_name }}</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ heading }}</h1>
+      <p>{% if plan.changes %}This is what the file changes. Nothing has changed yet.{% elif plan %}Everything in this file is here already.{% else %}{% block lead %}{% endblock %}{% endif %}</p>
+    </div>
+  </header>
+  {% if plan %}
+  {% for warning in plan.warnings %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}
+  {% block preview %}{% endblock %}
+  {% if plan.changes %}
+  <form class="mt-4" method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="bring-in"><input type="hidden" name="text" value="{{ text }}">
+    <button class="btn btn-primary btn-lg w-100" type="submit">Bring it in</button>
+  </form>
+  {% endif %}
+  <p class="mt-3"><a href="{{ request.path }}">Choose another file</a></p>
+  {% else %}
+  {% if problems %}
+  <div class="alert alert-danger" role="alert"><strong>This doesn't work yet:</strong><ul class="mb-2">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>If an AI wrote the file, copy the words for it once more: they say this too now.</div>
+  {% endif %}
+  <section class="panel mb-4">
+    <h2 class="panel-title">1. Get the sample</h2>
+    <p>{% block sample %}{% endblock %}</p>
+    <a class="btn btn-quiet" href="{% block sample_url %}{% endblock %}" data-no-busy>{% include "ui/icon.html" with name="download" %}Download the sample</a>
+  </section>
+  {% block ai %}{% endblock %}
+  <form class="form-card" method="post" enctype="multipart/form-data">{% csrf_token %}
+    <h2 class="panel-title">2. Bring it in</h2>
+    <div class="field">
+      <label class="form-label" for="file">The file</label>
+      <input class="form-control form-control-lg" id="file" name="file" type="file" accept=".json,.txt,application/json,text/plain">
+      <div class="form-text">It ends in .json.</div>
+    </div>
+    <div class="field">
+      <label class="form-label" for="text">Or paste what stands in it</label>
+      <textarea class="form-control json-box" id="text" name="text" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off">{{ text }}</textarea>
+    </div>
+    <button class="btn btn-primary btn-lg w-100" type="submit">See what is in it</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

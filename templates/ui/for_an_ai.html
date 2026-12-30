@@ -1,12 +1,13 @@
 {% comment %}How somebody lets an AI bring what they have into the shape that this website reads, in a part of the page that folds out. heading;
-words: what to tell the AI; sample: the address of the sample file; theirs: what else the AI gets, such as "your own list"; careful: a line
-about what stands in it, if there is something to say.{% endcomment %}
+words: what to tell the AI; theirs: what else the AI gets, such as "your own list"; sample: the address of the sample file, where the words don't
+hold one; then: what to do with the answer, if not "upload it here"; careful: a line about what stands in it, if there is something to say.{% endcomment %}
 <details class="panel share-out mb-4" data-testid="for-an-ai">
   <summary><h2 class="panel-title d-inline">{{ heading }}</h2></summary>
   <ol class="mb-2">
-    <li>Download the <a href="{{ sample }}">sample file</a>.</li>
+    {% if sample %}<li>Download the <a href="{{ sample }}">sample file</a>.</li>
     <li>Give it to an AI, such as ChatGPT, Gemini or Claude, together with {{ theirs }} and the words below.</li>
-    <li>Look over what comes back, because an AI makes mistakes. Then upload it here.</li>
+    {% else %}<li>Give an AI, such as ChatGPT, Gemini or Claude, the words below and {{ theirs }}.</li>
+    {% endif %}<li>Look over what comes back, because an AI makes mistakes. Then {{ then|default:"upload it here" }}.</li>
   </ol>
   <label class="visually-hidden" for="for-an-ai">What to tell the AI</label>
   <textarea class="form-control mb-2" id="for-an-ai" rows="8" readonly>{{ words }}</textarea>

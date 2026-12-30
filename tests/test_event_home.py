@@ -124,7 +124,7 @@ def test_people_and_sign_up(run, organiser, make_person, client):
 
 
 def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
-    event, now = run("ideathon", switches={"add_judges": True, "manage_fields": True}), timezone.now()
+    event, now = run("ideathon", switches={"add_judges": True}), timezone.now()
     page = lambda name, *args: reverse(name, args=[event.slug, *args])  # noqa: E731
     judging = lambda person=organiser: stops(event, person)["Judges and marks"]  # noqa: E731
 
@@ -214,7 +214,8 @@ def test_someone_who_may_not_do_the_next_thing_is_shown_the_page_of_it(run, make
     assert judging().says == "No judges yet. Ask an admin to do this."
     assert (judging().button, judging().url) == ("See the judges", f"{reverse('event_people', args=[event.slug])}#judges")
     give_job(event, make_person(), Job.JUDGE)
-    # Who may add a round but not make its mark sheet is told the same.
+    assert (judging().says, judging().button) == ("Final has no mark sheet yet.", "Make the mark sheet")
+    change_job(event.jobs.organisers().get(), switches={"edit_rounds": False})
     assert (judging().says, judging().button) == ("Final has no mark sheet yet. Ask an admin to do this.", "See the rounds")
 
 

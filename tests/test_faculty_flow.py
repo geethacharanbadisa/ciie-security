@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from access.models import EventJob, FacultyRequest
 from access.services import give_job
-from judging import rubric, rubric_file
+from judging import rubric, rubric_changes, rubric_file
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
 from judging.services import open_round_now, save_ratings
 from people.models import Person
@@ -82,10 +82,10 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     asha, bala = (event.jobs.judges().get(person__email=e) for e in ("asha.judge@kluniversity.in", "bala.judge@kluniversity.in"))
     assert asha.person.employee_id == "KLF1001" and bala.person.employee_id == "KLF1002"
     page = client.post(reverse("rubric_import", args=[event.slug]),
-                       {"action": "preview", "file": SAMPLE.open("rb")}).content.decode()
+                       {"action": "look", "file": SAMPLE.open("rb")}).content.decode()
     assert "Bring it in" in page and "Sample round one" in page
     client.post(reverse("rubric_import", args=[event.slug]),
-                {"action": "import", "content": SAMPLE.read_text(), "confirm": "1"})
+                {"action": "bring-in", "text": SAMPLE.read_text()})
     round1, round2, round3 = Round.objects.filter(event=event)
     assert round1.name == "Sample round one" and not round1.is_open()
     client.post(reverse("event_round_do", args=[event.slug, round1.pk, "open"]))
@@ -175,7 +175,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
 @pytest.fixture
 def ready(event, admin_user):
     """The made-up rubric, Round 1 open, two rooms with one numbered team each."""
-    rubric_file.apply(event, rubric_file.parse(SAMPLE.read_text()))
+    rubric_changes.bring_in(event, rubric_file.parse(SAMPLE.read_text()))
     round1 = Round.objects.filter(event=event).first()
     open_round_now(round1)
     rooms, teams = [], []

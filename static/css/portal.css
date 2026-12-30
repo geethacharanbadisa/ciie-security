@@ -1200,6 +1200,21 @@ fieldset[disabled] .star { cursor: default; }
 .star-marks span { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .star-marks .tag:empty { display: none; }
 .star-note { max-width: 240px; text-align: right; }
+/* What each star stands for. Tapping the words picks the star. */
+.mark-field:has(.star-options) { flex-wrap: wrap; }
+.star-options { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.star-options label { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: var(--r-lg);
+                      font-size: 15px; line-height: 20px; cursor: pointer; }
+.star-options span { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.star-options svg { width: 16px; height: 16px; fill: var(--line-strong); }
+.star-options .is-picked label { background: var(--surface-2); font-weight: 600; }
+.star-options .is-picked svg { fill: var(--accent-text); }
+.is-short .star-options li:not(.is-picked) { display: none; }
+fieldset[disabled] .star-options label { cursor: default; }
+@media (hover: hover) { fieldset:not([disabled]) .star-options label:hover { background: var(--surface-2); } }
+.words-switch { display: flex; align-items: center; gap: 10px; padding-bottom: var(--s-200); font-size: 15px; line-height: 20px; cursor: pointer; }
+.words-switch[hidden] { display: none; }
+.words-switch .form-check-input { flex: none; margin: 0; width: 20px; height: 20px; }
 @media (max-width: 767.98px) {
   .mark-stars { flex-flow: row wrap; align-items: center; gap: 4px 12px; }
   .star { width: 48px; height: 48px; }

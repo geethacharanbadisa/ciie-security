@@ -53,7 +53,7 @@ def rounds(request, slug):
     event = event_for(request.user, slug, block="judges")
     rights, rows = Rights(request.user, event), rounds_with_counts(event)
     if not rows and rights.can("edit_rounds"):
-        return _set_up(request, event, rights)
+        return _set_up(request, event)
     if request.method == "POST":  # somebody else was quicker with the first page
         return redirect("event_rounds", slug)
     return render(request, "judging/rounds.html", {
@@ -62,13 +62,14 @@ def rounds(request, slug):
     })
 
 
-def _set_up(request, event, rights):
+def _set_up(request, event):
     """While there is no round yet: two questions, and their answers make the rounds and the mark sheets."""
-    form = SetUpForm(request.POST if request.method == "POST" else None, event=event, makes_sheets=rights.can("manage_fields"),
-                     others=events_with_rounds_for(event, request.user))
+    form = SetUpForm(request.POST if request.method == "POST" else None, event=event, others=events_with_rounds_for(event, request.user))
     if request.method != "POST" or not form.is_valid():
         return render(request, "judging/set_up.html", {"event": event, "form": form, "is_on": event.starts_at <= timezone.now()})
-    looks_at, often = form.cleaned_data.get("looks_at"), form.cleaned_data.get("often")
+    looks_at, often = form.cleaned_data["looks_at"], form.cleaned_data.get("often")
+    if looks_at == form.FILE:
+        return redirect("rubric_import", event.slug)
     if looks_at == form.SAME:
         rounds = services.set_up_rounds(event, same_as=form.cleaned_data["source"])
     else:
@@ -76,7 +77,7 @@ def _set_up(request, event, rights):
     if looks_at == form.OWN:
         return redirect(f"{reverse('event_round', args=[event.slug, rounds[0].pk])}?own=1")
     when = "now" if rounds[0].state == "open" else "as soon as the event starts"
-    messages.success(request, f"Done. The judges can give marks {when}." if looks_at else "Done. Now an admin makes the mark sheet.")
+    messages.success(request, f"Done. The judges can give marks {when}.")
     return redirect("event_rounds", event.slug)
 
 
@@ -96,11 +97,10 @@ def round_page(request, slug, pk=None):
     locked = pk is not None and rubric.is_locked(round_)
     if request.method == "POST" and request.POST.get("action") == "unlock" and locked:
         return _unlock(request, rights, round_)
-    may_change_sheet = rights.can("manage_fields") and not locked
     has_sheet = pk is not None and round_.criteria.exists()
     start = [] if has_sheet or "own" in request.GET else lines_to_start_with(round_)
-    form = RoundForm(request.POST or None, instance=round_, for_judges=may_change_sheet, releases=rights.can("publish"))
-    sheet = mark_sheet(round_, request.POST or None, start) if may_change_sheet else None
+    form = RoundForm(request.POST or None, instance=round_, for_judges=not locked, releases=rights.can("publish"))
+    sheet = None if locked else mark_sheet(round_, request.POST or None, start)
     if request.method == "POST" and form.is_valid() and (sheet is None or sheet.is_valid()):
         try:
             services.save_round(form.save(commit=False), sheet)
@@ -160,7 +160,7 @@ def round_delete(request, slug, pk):
 @login_required
 def mark_sheets(request, slug):
     """The few things that go for all the mark sheets. What most events do without is on a page of its own (rubric_views.py)."""
-    event = event_for(request.user, slug, "manage_fields", "judges")
+    event = event_for(request.user, slug, "edit_rounds", "judges")
     form = SheetsForm(request.POST or None, instance=copy(rubric.settings_for(event)))
     if request.method == "POST" and form.is_valid():
         services.save_settings(form.save(commit=False), form.weights())

@@ -17,7 +17,6 @@ from times.selectors import by_time, times_of
 from . import rubric
 from .forms import MarksForm
 from .models import Assignment
-from .rubric_file import band_rows
 from .selectors import JudgedRound, judges_with, round_to_mark, rounds_to_judge
 from .services import MarkingClosed, save_ratings
 
@@ -94,7 +93,7 @@ def mark_sheet(request, pk):
         "editable": round_.is_open() and not sheet.is_submitted,
         "guidance": rubric.settings_for(event).guidance,
         "bands": rubric.bands(event) if with_bands else [],
-        "band_rows": band_rows(event) if with_bands else [],
+        "band_rows": rubric.band_rows(event) if with_bands else [], "has_words": any(line.options for line in form.criteria),
     })
 
 

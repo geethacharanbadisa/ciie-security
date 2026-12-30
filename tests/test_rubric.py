@@ -93,7 +93,7 @@ def test_names_for_marks_and_how_much_each_round_counts(client, setup, admin_use
 @pytest.mark.parametrize("may", [False, True])
 def test_the_rounds_lead_to_the_settings_only_for_who_may_open_them(client, hack, make_person, may):
     person, settings_page = make_person(), reverse("event_mark_sheets", args=[hack.slug])
-    give_job(hack, person, "organiser", switches={"edit_rounds": True, "manage_fields": may})
+    give_job(hack, person, "organiser", switches={"edit_rounds": may})
     client.force_login(person)
     page = client.get(reverse("event_rounds", args=[hack.slug])).content.decode()
     assert (settings_page in page) == (client.get(settings_page).status_code == 200) == may

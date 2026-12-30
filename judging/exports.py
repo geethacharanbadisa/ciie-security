@@ -7,14 +7,14 @@ from django.utils.text import get_text_list
 
 from details.fields import added_columns
 from events.exports import only_if_filled
+from ops.words import counted
 from teams.exports import idea_headings, kl_ids, problem_of
 from teams.models import team_number_order
 
 from . import rubric
 from .allocation import not_theirs_any_more
-from .models import Assignment, MarkChange
+from .models import STAR_SCALE, Assignment, MarkChange
 from .prizes import CATEGORY, parts_of
-from .rubric_file import band_rows
 from .selectors import ranking, who_changes_floors
 
 
@@ -172,18 +172,19 @@ def _to_go_on(round_) -> str:
 def _rubric(event, rounds, book) -> None:
     settings, rows = rubric.settings_for(event), []
     for round_ in rounds:
-        rows.append([round_.name, "", "", _number(round_.total_marks), "", "",
+        rows.append([round_.name, "", "", _number(round_.total_marks), *[""] * 8,
                      _number(rubric.weight(round_)) if settings.all_rounds_count else None, round_.focus, _to_go_on(round_),
                      " / ".join(round_.comment_prompts)])
-        rows += [["", line.label, line.tag, _number(line.max_marks), line.strong_text, line.weak_text, None] for line in round_.criteria.all()]
+        rows += [["", line.label, line.tag, _number(line.max_marks), line.description, *(line.options or [""] * STAR_SCALE), line.strong_text,
+                  line.weak_text, None] for line in round_.criteria.all()]
     rows += [[], ["Bands", "From % of the maximum", "To %", "Meaning"]]
-    rows += [[band["name"], band["min_percent"], band["max_percent"], band["meaning"]] for band in band_rows(event)]
+    rows += [[band["name"], band["min_percent"], band["max_percent"], band["meaning"]] for band in rubric.band_rows(event)]
     rows += [[], ["Student self-score out of", settings.self_score_max or "none"],
              ["Recommendations", "; ".join(settings.recommendations or [])], ["Red flags", "; ".join(settings.red_flags or [])]]
     if settings.guidance:
         rows.append(["Guidance for faculty", settings.guidance])
-    book.add("Rubric", ["Round", "Criterion", "Tag", "Max marks", "Strong", "Weak", "Round weight", "Focus", "Advance rule",
-                        "Comment prompts"], rows)
+    book.add("Rubric", ["Round", "Criterion", "Tag", "Max marks", "What it means", *(counted(stars, "star") for stars in range(1, STAR_SCALE + 1)),
+                        "Strong", "Weak", "Round weight", "Focus", "Advance rule", "Comment prompts"], rows)
 
 
 def _changes(event, book) -> None:

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}What most mark sheets do without, and the mark sheets of an event as one file or taken over from another one.
+{% comment %}What most mark sheets do without, and the mark sheets of an event taken over from another one.
 form: judging.forms.ExtrasForm. others: the events to take them over from.{% endcomment %}
 {% block title %}More for the mark sheets · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -25,13 +25,5 @@ form: judging.forms.ExtrasForm. others: the events to take them over from.{% end
     <button class="btn btn-quiet" type="submit">Take them over</button>
   </form>
   {% endif %}
-  <section class="form-card">
-    <h2 class="heading-5">All of it as one file</h2>
-    <p class="text-secondary">The rounds, their mark sheets and all of the above, to keep them or to use them somewhere else.</p>
-    <div class="tool-actions">
-      <a class="btn btn-quiet" href="{% url 'rubric_download' event.slug %}" data-no-busy>{% include "ui/icon.html" with name="download" %}Download the file</a>
-      <a class="btn btn-quiet" href="{% url 'rubric_import' event.slug %}">{% include "ui/icon.html" with name="file-text" %}Bring in a file</a>
-    </div>
-  </section>
 </div>
 {% endblock %}

@@ -142,19 +142,24 @@ def test_an_own_list_and_the_same_one_in_the_final(client, ideathon, boss):
     assert lines_of(final) == [("Idea", 10), ("Pitch", 20)]
 
 
-def test_whoever_makes_no_mark_sheets_only_says_how_often(client, ideathon, organiser, boss):
+def test_an_organiser_sets_the_judging_up_too(client, ideathon, organiser):
     client.force_login(organiser)
-    assert asked(client, ideathon) == {"often"} and "up to an admin, who makes the mark sheet" in page_of(client, "rounds", ideathon)
-    set_up(client, ideathon, looks_at="usual", often=2)
+    assert asked(client, ideathon) == {"looks_at", "often"}
+    set_up(client, ideathon, looks_at="own", often=2)
     assert ideathon.rounds.count() == 2 and not ideathon.rounds.exclude(criteria=None).exists()
-    assert "Done. Now an admin makes the mark sheet." in page_of(client, "rounds", ideathon)
-    client.force_login(boss)
     page = page_of(client, "round", ideathon, ideathon.rounds.first().pk)
     assert "These lines are the usual ones." in words(page) and 'value="The problem"' in page and "Together 50 marks" in words(page)
+    assert "They talked to people who have it, and can show it" in page  # what 5 stars stand for
+
+
+def test_the_questions_can_come_from_a_file(client, ideathon, boss):
+    assert "Our own questions from a file" in page_of(client, "rounds", ideathon)
+    assert set_up(client, ideathon, looks_at="file")["Location"] == reverse("rubric_import", args=[ideathon.slug])
+    assert not ideathon.rounds.exists()  # the file makes them
 
 
 def test_without_the_switch_for_rounds_there_is_nothing_to_set_up(client, ideathon, organiser):
-    change_job(ideathon.jobs.organisers().get(), switches={"edit_rounds": False, "manage_fields": True})
+    change_job(ideathon.jobs.organisers().get(), switches={"edit_rounds": False})
     client.force_login(organiser)
     assert "No round yet" in page_of(client, "rounds", ideathon)
     set_up(client, ideathon, looks_at="usual", often=1)
@@ -177,7 +182,6 @@ def test_the_rounds_of_another_event_can_be_used_again(client, make_event, ideat
     make_round(draft, "Final", ("Secret", 30))
     assert "Pitch to win" in page_of(client, "rounds", ideathon) and "Secret draft" in page_of(client, "rounds", ideathon)  # an admin
 
-    change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
     client.force_login(organiser)
     page = page_of(client, "rounds", ideathon)
     assert "Pitch to win" in page and "Secret draft" not in page
@@ -242,17 +246,16 @@ def test_pressing_save_twice_makes_one_round(client, ideathon, boss, monkeypatch
     assert ideathon.rounds.count() == 1 and "This round is saved already." in page_of(client, "rounds", ideathon)
 
 
-def test_an_organiser_says_when_and_an_admin_makes_the_mark_sheet(client, ideathon, organiser):
+def test_an_organiser_makes_the_mark_sheet_and_says_what_each_star_stands_for(client, ideathon, organiser):
     round_ = make_round(ideathon)
     client.force_login(organiser)
+    stars = {"line-0-star_1": "No idea yet", "line-0-star_5": "New to all of us"}
+    client.post(address("round", ideathon, round_.pk), sheet(("Idea", 20), old=[round_.criteria.get()], **stars))
+    assert lines_of(round_) == [("Idea", 20)] and round_.criteria.get().options == ["No idea yet", "", "", "", "New to all of us"]
     page = page_of(client, "round", ideathon, round_.pk)
-    assert "An admin makes the mark sheet" in page and "Idea: 10 marks" in page and "data-line" not in page
-    client.post(address("round", ideathon, round_.pk), sheet(("Mine", 50), name="The final", focus="Mine"))  # what isn't theirs is left out
-    round_.refresh_from_db()
-    assert (round_.name, round_.focus, lines_of(round_)) == ("The final", "", [("Idea", 10)])
-    change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
-    client.post(address("round", ideathon, round_.pk), sheet(("Mine", 50)))
-    assert ("Mine", 50) in lines_of(round_)
+    assert "No idea yet" in page and "A strong team" not in page  # it says the same as 5 stars, and only older sheets have it
+    client.post(address("round", ideathon, round_.pk), sheet(("Idea", 20), old=[round_.criteria.get()]))
+    assert round_.criteria.get().options == []
     change_job(ideathon.jobs.organisers().get(), switches={"edit_rounds": False})
     assert client.get(address("round", ideathon, round_.pk)).status_code == 403
 
@@ -274,7 +277,6 @@ def test_a_mark_sheet_with_marks_on_it_is_locked(client, ideathon, boss, judge_a
 def test_only_an_admin_unlocks_a_mark_sheet(client, ideathon, organiser, judge_at):
     round_ = make_round(ideathon)
     give_marks(*give(judge_at(ideathon), round_, *make_teams(ideathon, "Rocket")))
-    change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
     client.force_login(organiser)
     assert "Change the mark sheet anyway" not in page_of(client, "round", ideathon, round_.pk)
     assert client.post(address("round", ideathon, round_.pk), {"action": "unlock"}).status_code == 403
@@ -920,7 +922,7 @@ def test_who_goes_on_is_for_admins_and_needs_a_next_round(client, two_rounds, bo
 
 def test_what_goes_for_all_the_mark_sheets(client, ideathon, make_event, boss, judge_at):
     page = page_of(client, "mark_sheets", ideathon)
-    assert "A note for the judges" in page and "Only some teams go on" in page and "Names for good and bad marks" not in page
+    assert "A note for the judges" in page and "Only some teams go on" in page and 'name="bands"' not in page
     answer = client.post(address("mark_sheets", ideathon), {"guidance": "Be kind."})
     assert answer["Location"] == address("rounds", ideathon)
     settings = rubric.settings_for(ideathon)

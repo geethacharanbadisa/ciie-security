@@ -1,414 +1,356 @@
-"""The whole rubric of an event, which is its rounds with their mark sheets, as one JSON file: download it, or import one (preview
-first, then all or nothing).
+"""The rounds of an event with their mark sheets as one file: the questions that the judges answer about a team, and the options that they pick
+from. Whoever downloads it gets what is here now, writes something else into it, and brings it back.
 
-The file format ("format": "kl-ciie-rubric", "version": 1):
+What stands in such a file, which is JSON (HOW says it in the file itself):
 
-    guidance            text shown at the top of every mark sheet (optional)
-    bands               [{name, min_percent, max_percent, meaning}]
-    self_score_out_of   a number, or null for no self-score
-    round_weights       one number per round, by position, adding up to 1
-    recommendations     [text]
-    red_flags           [text]
-    rounds              [{name, focus, total, suggested_questions, advance, comment_prompts, criteria}]
-        advance         null, or {min_total, key_criterion, key_min_band, may_advance_anyway}
-        criteria        [{name, tag, max, strong, weak}]
+    note_for_the_judges         a text at the top of every mark sheet
+    rounds                      [{name, about, counts_percent, questions, ask_the_team, answer_in_words, to_go_on}]
+        questions               [{question, what_it_means, marks, options, strong_team, weak_team, tag}]
+            options             what 1, 2, 3, 4 and 5 stars stand for: five texts, or fewer that are spread over the stars
+        to_go_on                {marks, question, at_least, a_judge_may_ask}
+    names_for_marks             [{name, from_percent, meaning}]
+    red_flags, recommendations  [text]
+    own_marks_out_of            a number
 
-Rounds are matched to the rounds of the event by position. A round the file would change is refused while its
-rubric is locked (marks exist), and then nothing at all is imported.
+What a file leaves out stays as it is here. The same things under other names are read too, and among those are the names in the files that this
+website made until 2026. What a file changes here, once it is read, stands in rubric_changes.py.
 """
 
 import json
-from decimal import Decimal, InvalidOperation
+import re
+from decimal import Decimal
 
-from django.db import transaction
 from django.utils.text import get_text_list
 
+from ops.json_files import Reader, by_name, has, read
+from ops.words import counted
+
 from . import rubric
-from .models import Criterion, Round
+from .models import DEFAULT_BANDS, STAR_SCALE
+from .ready_made import MARKS, how_often, lines_to_start_with, usual_lines, usual_rounds
 
-FORMAT = "kl-ciie-rubric"
-VERSION = 1
+# The parts of a file, and of what is in it: {our name: other names that say the same}.
+FILE = {
+    "note_for_the_judges": ("guidance", "note", "note_for_judges", "instructions"),
+    "rounds": ("mark_sheets", "marksheets", "rubric"),
+    "names_for_marks": ("bands", "grades"),
+    "red_flags": ("flags",),
+    "recommendations": ("recommendation",),
+    "own_marks_out_of": ("self_score_out_of", "self_score"),
+    "round_weights": ("weights",),  # how much each round counts, as one list
+    "format": (), "version": (),
+}
+ROUND = {
+    "name": ("round", "round_name", "title"),
+    "about": ("focus", "description"),
+    "counts_percent": ("counts", "weight", "weightage", "weight_percent"),
+    "questions": ("criteria", "lines", "items", "parameters"),
+    "ask_the_team": ("suggested_questions", "questions_for_the_team", "questions_to_ask"),
+    "answer_in_words": ("comment_prompts", "comments", "written_answers"),
+    "to_go_on": ("advance",),
+    "total": ("total_marks", "marks", "out_of"),
+}
+QUESTION = {
+    "question": ("name", "criterion", "criteria", "label", "title", "parameter", "text"),
+    "what_it_means": ("description", "meaning", "guidance", "explanation", "details"),
+    "marks": ("max", "max_marks", "maximum_marks", "out_of", "points", "max_points"),
+    "options": ("choices", "answers", "levels", "scale", "stars"),
+    "strong_team": ("strong", "a_strong_team"),
+    "weak_team": ("weak", "a_weak_team"),
+    "tag": ("code",),
+}
+OPTION = {"text": ("option", "means", "meaning", "label", "name", "description"), "stars": ("star", "rating", "score", "value"), "marks": ("points",)}
+TO_GO_ON = {"marks": ("min_total", "at_least_marks"), "question": ("key_criterion",), "at_least": ("key_min_band",),
+            "a_judge_may_ask": ("may_advance_anyway",)}
+BAND = {"name": ("band", "label"), "from_percent": ("min_percent", "min", "from"), "to_percent": ("max_percent", "max", "to"),
+        "meaning": ("description", "means")}
 
+# Where the parts are kept here.
+OF_A_ROUND = {"name": "name", "about": "focus", "ask_the_team": "suggested_questions", "answer_in_words": "comment_prompts"}
+OF_A_LINE = {"question": "label", "what_it_means": "description", "marks": "max_marks", "options": "options", "strong_team": "strong_text",
+             "weak_team": "weak_text", "tag": "tag"}
+OF_ALL = {"note_for_the_judges": "guidance", "names_for_marks": "bands", "red_flags": "red_flags", "recommendations": "recommendations",
+          "own_marks_out_of": "self_score_max"}
 
-class RubricFileError(Exception):
-    """The file can't be imported; .problems lists every reason, in plain words."""
+NEW_ROUND = {"name": "", "about": "", "counts_percent": None, "questions": [], "ask_the_team": "", "answer_in_words": [], "to_go_on": None}
+NEW_LINE = {"what_it_means": "", "marks": MARKS, "options": [], "strong_team": "", "weak_team": "", "tag": ""}
+NO_RULE = {"marks": None, "question": "", "at_least": "", "a_judge_may_ask": False}
 
-    def __init__(self, problems):
-        self.problems = list(problems)
-        super().__init__(" ".join(self.problems))
-
-
-# --- Download --------------------------------------------------------------------------------------
-
-
-def _number(value):
-    """A Decimal as a JSON number: 30 rather than 30.00, 0.25 rather than 0.250."""
-    if value is None:
-        return None
-    value = Decimal(str(value)).normalize()
-    return int(value) if value == value.to_integral_value() else float(value)
-
-
-def band_rows(event) -> list[dict]:
-    """The bands, highest first, each with its range and meaning (a missing top end is worked out from the band above)."""
-    out, above = [], None
-    for b in rubric.bands(event):
-        low = Decimal(str(b["min"]))
-        if b.get("max") is not None:
-            high = Decimal(str(b["max"]))
-        elif above is None:
-            high = Decimal(100)
-        else:
-            high = above - 1 if above - 1 >= low else above
-        out.append({"name": b["name"], "min_percent": _number(low), "max_percent": _number(high), "meaning": b.get("meaning", "")})
-        above = low
-    return out
-
-
-def round_dict(round_) -> dict:
-    criteria = list(round_.criteria.all())
-    advance = None
-    if round_.min_total is not None or round_.key_criterion_id or round_.allow_override:
-        key = next((c for c in criteria if c.pk == round_.key_criterion_id), None)
-        advance = {
-            "min_total": _number(round_.min_total),
-            "key_criterion": key.label if key else None,
-            "key_min_band": round_.key_min_band or None if key else None,
-            "may_advance_anyway": bool(round_.allow_override),
-        }
-    return {
-        "name": round_.name,
-        "focus": round_.focus,
-        "total": _number(round_.total_marks),
-        "suggested_questions": round_.suggested_questions,
-        "advance": advance,
-        "comment_prompts": round_.comment_prompts,
-        "criteria": [{"name": c.label, "tag": c.tag, "max": _number(c.max_marks), "strong": c.strong_text, "weak": c.weak_text}
-                     for c in criteria],
-    }
-
-
-def _weights(rounds) -> list:
-    """How much each round counts. In a file they add up to 1, so of three rounds that count the same the last one has 0.34."""
-    weights = [rubric.weight(round_) for round_ in rounds]
-    if weights and all(round_.weight is None for round_ in rounds):
-        weights[-1] += 1 - sum(weights)
-    return [_number(weight) for weight in weights]
-
-
-def export_rubric(event) -> dict:
-    settings_row = rubric.settings_for(event)
-    rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
-    return {
-        "format": FORMAT,
-        "version": VERSION,
-        "guidance": settings_row.guidance,
-        "bands": band_rows(event),
-        "self_score_out_of": settings_row.self_score_max,
-        "round_weights": _weights(rounds) if settings_row.all_rounds_count else None,
-        "recommendations": list(settings_row.recommendations or []),
-        "red_flags": list(settings_row.red_flags or []),
-        "rounds": [round_dict(r) for r in rounds],
-    }
+HOW = {
+    "first": "Change the texts between the quotes, and leave the names before the colons as they are. What you take out of the file stays as it is on "
+             "the website. When you bring the file in, you see what it changes before anything happens.",
+    "note_for_the_judges": "A text at the top of every mark sheet.",
+    "rounds": "Each round has a part of its own between { and }.",
+    "about": "What this round is about. It stands on its mark sheet too.",
+    "counts_percent": "How much this round counts. All the rounds together are 100.",
+    "questions": "What the judges look at. There can be as many as you like.",
+    "what_it_means": "A line that explains the question to the judges.",
+    "marks": "What the question is worth.",
+    "options": "What 1, 2, 3, 4 and 5 stars stand for, and the worst comes first. A judge picks one of them: 5 stars are all the marks, 1 star is a "
+               "fifth of them. With an empty list, [], the judges give stars without words.",
+    "strong_team": "How a strong team does here.", "weak_team": "How a weak team does here.", "tag": "A short mark next to the question, such as Q3.",
+    "ask_the_team": "What the judges can ask the teams.",
+    "answer_in_words": "Questions that a judge answers by typing.",
+    "to_go_on": "What a team needs to go on to the next round: marks, and if you like, at a question, at_least one of the names_for_marks. "
+                "a_judge_may_ask is true or false: whether a judge can ask to let a team go on all the same.",
+    "names_for_marks": "Names for good and bad marks, each from so many per cent of the marks. The last one starts at 0.",
+    "red_flags": "Things to watch out for, which a judge can tick.",
+    "recommendations": "What a judge can recommend in the last round. They pick one.",
+    "own_marks_out_of": "The judge asks the team what marks they would give themselves, out of so many. Without a number, null, nobody asks.",
+}
 
 
-def export_text(event) -> str:
-    return json.dumps(export_rubric(event), indent=2, ensure_ascii=False) + "\n"
+# --- What is here now ------------------------------------------------------------------------------------------------
 
 
-# --- Reading and checking a file -----------------------------------------------------------------
+def spaced(text: str) -> str:
+    """With one space between two words, as a name comes out of a file."""
+    return " ".join(text.split())
 
 
-def _dec(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return None
-    try:
-        number = Decimal(str(value))
-    except InvalidOperation:
-        return None
-    return number if number.is_finite() else None
+def in_a_file(line) -> dict:
+    """A line of a mark sheet in the words of a file. One that isn't saved yet is a dict with the values of a Criterion."""
+    value = {column: line.get(column) for column in OF_A_LINE.values()} if isinstance(line, dict) else vars(line)
+    parts = {part: NEW_LINE.get(part, "") if value[column] is None else value[column] for part, column in OF_A_LINE.items()}
+    return parts | {"question": spaced(parts["question"]), "tag": spaced(parts["tag"])}
 
 
-def _text(value) -> str | None:
-    if value is None:
-        return ""
-    return value.strip() if isinstance(value, str) else None
+def here(round_) -> dict:
+    """What stands at this round, in the words of a file."""
+    lines = list(round_.criteria.all())
+    key = next((spaced(line.label) for line in lines if line.pk == round_.key_criterion_id), "")
+    rule = {"marks": round_.min_total, "question": key, "at_least": round_.key_min_band if key else "", "a_judge_may_ask": round_.allow_override}
+    return {"name": spaced(round_.name), "about": round_.focus, "counts_percent": None if round_.weight is None else round_.weight * 100,
+            "questions": [in_a_file(line) for line in lines],
+            "ask_the_team": "\n".join(line.strip() for line in round_.suggested_questions.splitlines() if line.strip()),
+            "answer_in_words": round_.comment_prompts, "to_go_on": rule if rule != NO_RULE else None}
 
 
-def _texts(value, what, problems) -> list[str]:
-    if value is None:
+def plainly(value):
+    """The same without anything that JSON doesn't know: 30 rather than Decimal("30.00")."""
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, dict):
+        return {name: plainly(each) for name, each in value.items()}
+    return [plainly(each) for each in value] if isinstance(value, (list, tuple)) else value
+
+
+def for_download(event) -> dict:
+    """What the judges of this event see now. A round without questions gets the usual ones, and so does an event without rounds."""
+    settings, rounds = rubric.settings_for(event), []
+    for round_ in event.rounds.prefetch_related("criteria"):
+        now = here(round_)
+        rounds.append(now | {"questions": now["questions"] or [in_a_file(line) for line in lines_to_start_with(round_)]})
+    if not rounds:
+        usual = [in_a_file(line) for line in usual_lines(event)]
+        rounds = [NEW_ROUND | {"name": name, "counts_percent": weight and weight * 100, "questions": usual}
+                  for name, weight in usual_rounds(event, how_often(event))]
+    rare = {part for part in ("strong_team", "weak_team", "tag") if not any(line[part] for each in rounds for line in each["questions"])}
+    if not settings.all_rounds_count or all(each["counts_percent"] is None for each in rounds):
+        rare.add("counts_percent")
+    if not rubric.eliminating(event) and not any(each["to_go_on"] for each in rounds):
+        rare.add("to_go_on")
+
+    def written(each) -> dict:
+        rule = each["to_go_on"] or NO_RULE
+        parts = {**{part: each[part] for part in ROUND if part in each}, "ask_the_team": each["ask_the_team"].splitlines(),
+                 "to_go_on": {part: value if value != "" else None for part, value in rule.items()},
+                 "questions": [{part: value for part, value in line.items() if part not in rare} for line in each["questions"]]}
+        return {part: value for part, value in parts.items() if part not in rare}
+
+    names = [{"name": band["name"], "from_percent": band["min"], **({"meaning": band["meaning"]} if band.get("meaning") else {})}
+             for band in rubric.bands(event)]
+    parts = {"note_for_the_judges": settings.guidance, "rounds": [written(each) for each in rounds], "names_for_marks": names,
+             "red_flags": settings.red_flags, "recommendations": settings.recommendations, "own_marks_out_of": settings.self_score_max}
+    return plainly({"how_to_fill_this_in": {part: words for part, words in HOW.items() if part not in rare}, **parts})
+
+
+def as_text(what) -> str:
+    """The way it stands in a file."""
+    return json.dumps(what, indent=2, ensure_ascii=False) + "\n"
+
+
+# --- For an AI ----------------------------------------------------------------------------------------------------------
+
+FOR_AN_AI = """I have questions for the judges of an event, and a website that reads them as JSON. Write them as one JSON file that the website can read.
+
+It has to look like this example, with exactly these names before the colons:
+
+{example}
+How to do it:
+- {rounds}
+- marks is what a question is worth. Where I don't say it, write {marks}.
+- options are what 1, 2, 3, 4 and 5 stars stand for: five short texts, and the worst comes first. Where I have no options for a question, write five that fit.
+- what_it_means is one line that explains the question to the judges.
+- Leave out no question, and don't add any that I didn't ask for.
+- Give me only the JSON, and nothing before or after it.
+{wrong}
+These are my questions:
+"""
+
+
+def words_for_an_ai(event, wrong=()) -> str:
+    """What somebody tells an AI that writes such a file for them. wrong: what this website said about the last one."""
+    names = [round_.name for round_ in event.rounds.all()] or [name for name, _ in usual_rounds(event, how_often(event))]
+    questions = [{part: in_a_file(line)[part] for part in ("question", "what_it_means", "marks", "options")} for line in usual_lines(event)[:2]]
+    return FOR_AN_AI.format(
+        example=as_text(plainly({"rounds": [{"name": names[0], "questions": questions}]})), marks=MARKS,
+        rounds=f'My event has one round, with the name "{names[0]}".' if len(names) == 1 else
+        f"My event has these rounds: {get_text_list(names, 'and')}. Write a part for each round that I have questions for, with its name.",
+        wrong="".join(["\nThe website said this about the last file. Put it right:\n", *(f"- {why}\n" for why in wrong)]) if wrong else "")
+
+
+# --- What stands in a file ----------------------------------------------------------------------------------------------
+
+
+def parse(text: str) -> dict:
+    """What stands in this file, checked: {"rounds": [...], and of the other parts those that it has}. A FileError says everything that is wrong."""
+    data, reader = read(text), Reader()
+    if isinstance(data, list):
+        data = {"rounds" if any(map(_is_round, data)) else "questions": data}
+    if not has(data, FILE, "rounds") and has(data, ROUND, "questions"):  # one round, or just its questions
+        given = reader.parts(data, ROUND | FILE, "")
+        rounds = [{part: given.pop(part) for part in ROUND if part in given}]
+    else:
+        given = reader.parts(data, FILE, "")
+        rounds = by_name(given.pop("rounds", None), ROUND, "name", "questions")
+    found = {"rounds": [_round(reader, row, f"Round {n}") for n, row in enumerate(reader.rows(rounds, "rounds", 20), start=1)]}
+    reader.twice([each["name"] for each in found["rounds"]], "rounds", "two of them")
+    _counts(reader, found["rounds"], given.pop("round_weights", None))
+    for part, value in given.items():
+        if part == "note_for_the_judges":
+            found[part] = reader.text(value, part, one_line=False)
+        elif part == "names_for_marks":
+            found[part] = _bands(reader, value)
+        elif part == "own_marks_out_of":
+            number = reader.number(value, part, 1, 1000, places=0)
+            found[part] = None if number is None else int(number)
+        elif part in OF_ALL:
+            found[part] = reader.texts(value, part, 100 if part == "recommendations" else None)
+    if found == {"rounds": []}:
+        reader.wrong("", 'there are no "rounds" with "questions" in it. Download the sample to see how such a file looks.')
+    reader.raise_if_wrong()
+    return found | {"left_out": reader.left_out}
+
+
+def _is_round(row) -> bool:
+    return has(row, ROUND, "questions") and isinstance(Reader().parts(row, ROUND, "")["questions"], (list, dict))
+
+
+def _round(reader, row, where: str) -> dict:
+    """The parts of a round that the file has. It has its name, though perhaps an empty one."""
+    given, found = reader.parts(row, ROUND, where), {}
+    found["name"] = name = reader.text(given.get("name"), f"{where}, name", 100)
+    if name and name != where:
+        where = f"{where} ({name})"
+    if "about" in given:
+        found["about"] = reader.text(given["about"], f"{where}, about", one_line=False)
+    if "ask_the_team" in given:
+        found["ask_the_team"] = "\n".join(reader.texts(given["ask_the_team"], f"{where}, ask_the_team"))
+    if "answer_in_words" in given:
+        found["answer_in_words"] = reader.texts(given["answer_in_words"], f"{where}, answer_in_words", 200)
+    if "counts_percent" in given:
+        found["counts_percent"] = reader.number(given["counts_percent"], f"{where}, counts_percent", 0, 100, places=9)
+    if "questions" in given:
+        rows = by_name(given["questions"], QUESTION, "question", "options")
+        found["questions"] = lines = [_question(reader, each, f"{where}, question {n}")
+                                      for n, each in enumerate(reader.rows(rows, f"{where}, questions", 50), start=1)]
+        reader.twice([line["question"] for line in lines], where, "two questions")
+        total = reader.number(given.get("total"), f"{where}, total", 0, 100000)
+        if total is not None and all("marks" in line for line in lines) and total != (together := sum(line["marks"] for line in lines)):
+            reader.wrong(where, f"the questions are worth {plainly(together)} marks together, but the file says {plainly(total)}.")
+    if "to_go_on" in given:
+        rule = reader.parts(given["to_go_on"] or {}, TO_GO_ON, f"{where}, to_go_on")
+        found["to_go_on"] = {
+            "marks": reader.number(rule.get("marks"), f"{where}, to_go_on, marks", 0, 100000),
+            "question": reader.text(rule.get("question"), f"{where}, to_go_on, question"),
+            "at_least": reader.text(rule.get("at_least"), f"{where}, to_go_on, at_least"),
+            "a_judge_may_ask": reader.yes_or_no(rule.get("a_judge_may_ask"), f"{where}, to_go_on, a_judge_may_ask")}
+        if bool(found["to_go_on"]["question"]) != bool(found["to_go_on"]["at_least"]):
+            reader.wrong(f"{where}, to_go_on", "question and at_least only mean something together.")
+        if found["to_go_on"] == NO_RULE:
+            found["to_go_on"] = None
+    return found
+
+
+def _question(reader, row, where: str) -> dict:
+    """The parts of a question that the file has."""
+    given = {"question": row} if isinstance(row, str) else reader.parts(row, QUESTION, where)
+    found = {"question": reader.text(given.get("question"), where, 200)}
+    if found["question"]:
+        where = f"{where} ({found['question'][:60]})"
+    elif isinstance(row, (str, dict)):
+        reader.wrong(where, 'there is no question in it. It stands after "question".')
+    for part, most in {"what_it_means": 500, "strong_team": None, "weak_team": None, "tag": 60}.items():
+        if part in given:
+            found[part] = reader.text(given[part], f"{where}, {part}", most, one_line=part == "tag")
+    if (marks := reader.number(given.get("marks"), f"{where}, marks", Decimal("0.5"), 1000)) is not None:
+        found["marks"] = marks
+    if "options" in given:
+        found["options"] = _options(reader, given["options"], f"{where}, options")
+    return found
+
+
+def _options(reader, value, where: str) -> list[str]:
+    """What 1, 2, 3, 4 and 5 stars stand for. Fewer than five are spread over them, with the worst and the best one at the ends."""
+    if isinstance(value, dict):  # {"1": "Not at all", ...} or {"Not at all": 1, ...}
+        pairs = [(name, each) if isinstance(each, (int, float)) else (each, re.sub(r"\D", "", name)) for name, each in value.items()]
+        value = [{"text": words, "stars": stars} for words, stars in pairs]
+    words, places = [], []
+    for each in reader.rows(value, where, STAR_SCALE):
+        given = reader.parts(each, OPTION, where) if isinstance(each, dict) else {"text": each}
+        if given.get("marks") is not None:
+            reader.wrong(where, "they can't have marks of their own. 5 stars are all the marks of the question, and 1 star is a fifth of them.")
+        words.append(reader.text(given.get("text"), where, 200))
+        places.append(reader.number(given.get("stars"), where, 1, STAR_SCALE, places=0))
+    if not any(words):
         return []
-    if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-        problems.append(f"\"{what}\" must be a list of texts.")
-        return []
-    return [x.strip() for x in value if x.strip()]
+    if None in places or len(set(places)) < len(places):
+        if len(words) == 1:
+            reader.wrong(where, "one alone is no choice. Write two to five of them.")
+            return []
+        places = [round(1 + n * (STAR_SCALE - 1) / (len(words) - 1)) for n in range(len(words))]
+    by_stars = dict(zip(map(int, places), words))
+    return [by_stars.get(stars, "") for stars in range(1, STAR_SCALE + 1)]
 
 
-def parse(raw) -> dict:
-    """Read and check a rubric file (bytes or text). Returns the cleaned rubric, or raises RubricFileError with every problem."""
-    if isinstance(raw, bytes):
-        try:
-            raw = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            raise RubricFileError(["That file isn't a rubric file: it isn't text."]) from None
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        raise RubricFileError(["That file isn't a rubric file: it couldn't be read as JSON (.json)."]) from None
-    if not isinstance(data, dict) or data.get("format") != FORMAT:
-        raise RubricFileError([f"That file isn't a KL-CIIE rubric file: it should say \"format\": \"{FORMAT}\"."])
-    if data.get("version") != VERSION:
-        raise RubricFileError([f"This rubric file is version {data.get('version')!r}; the portal reads version {VERSION}."])
-    problems = []
+def _counts(reader, rounds, weights) -> None:
+    """How much the rounds count, as whole numbers out of 100. Some files have one list for all of them, and some say it as parts of 1."""
+    if weights is not None:
+        numbers = [reader.number(each, "round_weights", 0, 100, places=9) for each in reader.rows(weights, "round_weights", 20)]
+        if len(numbers) != len(rounds):
+            are = "is" if len(numbers) == 1 else "are"
+            reader.wrong("round_weights", f"there {are} {counted(len(numbers), 'number')} for {counted(len(rounds), 'round')}.")
+        for round_, number in zip(rounds, numbers):
+            round_["counts_percent"] = number
+    given = [round_["counts_percent"] for round_ in rounds if round_.get("counts_percent") is not None]
+    whole = Decimal(100) if given and abs(sum(given) - 1) < Decimal("0.02") else Decimal(1)
+    for round_ in rounds:
+        if round_.get("counts_percent") is not None:
+            round_["counts_percent"] = round(round_["counts_percent"] * whole)
 
-    guidance = _text(data.get("guidance"))
-    if guidance is None:
-        problems.append("\"guidance\" must be text.")
 
+def _bands(reader, value) -> list[dict]:
+    """The names for good and bad marks, the best one first, the way RubricSettings keeps them. An empty list brings back the usual ones."""
+    if not value:
+        return DEFAULT_BANDS
     bands = []
-    raw_bands = data.get("bands")
-    if not isinstance(raw_bands, list) or not raw_bands:
-        problems.append("\"bands\" must be a list with at least one band.")
-        raw_bands = []
-    for i, b in enumerate(raw_bands, start=1):
-        if not isinstance(b, dict):
-            problems.append(f"Band {i} must have a name, min_percent, max_percent and meaning.")
-            continue
-        name, low, high, meaning = _text(b.get("name")), _dec(b.get("min_percent")), _dec(b.get("max_percent")), _text(b.get("meaning"))
-        label = f"Band {i}" + (f" ({name})" if name else "")
-        if not name:
-            problems.append(f"Band {i} has no name.")
-        elif len(name) > 40:
-            problems.append(f"{label}: the name is longer than 40 characters.")
-        if low is None or high is None:
-            problems.append(f"{label}: min_percent and max_percent must be numbers.")
-            continue
-        if not (0 <= low <= high <= 100):
-            problems.append(f"{label}: needs 0 ≤ min_percent ≤ max_percent ≤ 100.")
-        if meaning is None:
-            problems.append(f"{label}: the meaning must be text.")
-        bands.append({"name": name or "", "min": low, "max": high, "meaning": meaning or ""})
-    names = [b["name"].lower() for b in bands]
-    for name in {n for n in names if n and names.count(n) > 1}:
-        problems.append(f"Two bands are called \"{name}\".")
-    bands.sort(key=lambda b: -b["min"])
-    for higher, lower in zip(bands, bands[1:]):
-        if lower["max"] >= higher["min"]:
-            problems.append(f"Bands {lower['name']} ({_number(lower['min'])}–{_number(lower['max'])}%) and "
-                            f"{higher['name']} ({_number(higher['min'])}–{_number(higher['max'])}%) overlap.")
-    band_names = {b["name"].lower(): b["name"] for b in bands}
-
-    self_score = data.get("self_score_out_of")
-    if self_score is not None:
-        number = _dec(self_score)
-        if number is None or number != number.to_integral_value() or not 1 <= number <= 1000:
-            problems.append("\"self_score_out_of\" must be a whole number from 1 to 1000, or null.")
-            self_score = None
-        else:
-            self_score = int(number)
-
-    recommendations = _texts(data.get("recommendations"), "recommendations", problems)
-    for text in recommendations:
-        if len(text) > 100:
-            problems.append(f"The recommendation \"{text[:40]}...\" is longer than 100 characters.")
-    red_flags = _texts(data.get("red_flags"), "red_flags", problems)
-
-    rounds = []
-    raw_rounds = data.get("rounds")
-    if not isinstance(raw_rounds, list) or not raw_rounds:
-        problems.append("\"rounds\" must be a list with at least one round.")
-        raw_rounds = []
-    for i, r in enumerate(raw_rounds, start=1):
-        if not isinstance(r, dict):
-            problems.append(f"Round {i} must be a set of name, focus, total, criteria and so on.")
-            continue
-        name = _text(r.get("name"))
-        where = f"Round {i}" + (f" ({name})" if name else "")
-        if not name:
-            problems.append(f"Round {i} has no name.")
-        elif len(name) > 100:
-            problems.append(f"{where}: the name is longer than 100 characters.")
-        focus, questions = _text(r.get("focus")), _text(r.get("suggested_questions"))
-        if focus is None or questions is None:
-            problems.append(f"{where}: focus and suggested_questions must be text.")
-        total = _dec(r.get("total"))
-        if total is None or total <= 0:
-            problems.append(f"{where}: total must be a number above 0.")
-        prompts = _texts(r.get("comment_prompts"), f"{where}: comment_prompts", problems)
-        criteria = []
-        raw_criteria = r.get("criteria")
-        if not isinstance(raw_criteria, list) or not raw_criteria:
-            problems.append(f"{where}: needs at least one criterion.")
-            raw_criteria = []
-        for j, c in enumerate(raw_criteria, start=1):
-            if not isinstance(c, dict):
-                problems.append(f"{where}, criterion {j}: must have a name, tag, max, strong and weak.")
-                continue
-            cname, tag, top = _text(c.get("name")), _text(c.get("tag")), _dec(c.get("max"))
-            strong, weak = _text(c.get("strong")), _text(c.get("weak"))
-            cwhere = f"{where}, criterion {j}" + (f" ({cname})" if cname else "")
-            if not cname:
-                problems.append(f"{where}, criterion {j}: has no name.")
-            elif len(cname) > 200:
-                problems.append(f"{cwhere}: the name is longer than 200 characters.")
-            if tag is None or (tag and len(tag) > 60):
-                problems.append(f"{cwhere}: the tag must be text of at most 60 characters (it may be \"\").")
-            if top is None or top <= 0 or top != top.quantize(Decimal("0.01")):
-                problems.append(f"{cwhere}: max must be a number above 0, with at most 2 decimals.")
-                top = None
-            if strong is None or weak is None:
-                problems.append(f"{cwhere}: strong and weak must be text.")
-            criteria.append({"name": cname or "", "tag": tag or "", "max": top, "strong": strong or "", "weak": weak or ""})
-        labels = [c["name"].lower() for c in criteria]
-        for label in {x for x in labels if x and labels.count(x) > 1}:
-            problems.append(f"{where}: two criteria are called \"{label}\".")
-        if total is not None and criteria and all(c["max"] is not None for c in criteria):
-            added = sum((c["max"] for c in criteria), Decimal(0))
-            if added != total:
-                problems.append(f"{where}: the criteria add up to {_number(added)}, but the round total is {_number(total)}.")
-        advance = r.get("advance")
-        rule = None
-        if advance is not None:
-            if not isinstance(advance, dict):
-                problems.append(f"{where}: advance must be null or a set of min_total, key_criterion, key_min_band and may_advance_anyway.")
-            else:
-                min_total = advance.get("min_total")
-                min_total = None if min_total is None else _dec(min_total)
-                if advance.get("min_total") is not None and (min_total is None or min_total < 0):
-                    problems.append(f"{where}: advance min_total must be a number, or null.")
-                key = _text(advance.get("key_criterion")) or ""
-                band = _text(advance.get("key_min_band")) or ""
-                if key and key.lower() not in labels:
-                    problems.append(f"{where}: the advance rule names the criterion \"{key}\", which isn't in this round.")
-                if band and band.lower() not in band_names:
-                    problems.append(f"{where}: the advance rule names the band \"{band}\", which isn't one of the bands.")
-                if key and not band:
-                    problems.append(f"{where}: the advance rule names a key criterion but no key_min_band.")
-                anyway = advance.get("may_advance_anyway", False)
-                if not isinstance(anyway, bool):
-                    problems.append(f"{where}: may_advance_anyway must be true or false.")
-                rule = {"min_total": min_total, "key_criterion": next((c["name"] for c in criteria if c["name"].lower() == key.lower()), key),
-                        "key_min_band": band_names.get(band.lower(), band), "may_advance_anyway": anyway is True}
-        rounds.append({"name": name or "", "focus": focus or "", "total": total, "suggested_questions": questions or "",
-                       "advance": rule, "comment_prompts": prompts, "criteria": criteria})
-
-    weights = data.get("round_weights")
-    clean_weights = None
-    if weights not in (None, []):
-        numbers = [_dec(w) for w in weights] if isinstance(weights, list) else [None]
-        if any(w is None or not 0 <= w <= 1 or w != w.quantize(Decimal("0.01")) for w in numbers):
-            problems.append("\"round_weights\" must be a list of numbers from 0 to 1, with at most 2 decimals.")
-        elif len(numbers) != len(rounds):
-            problems.append(f"\"round_weights\" has {len(numbers)} weight(s) but the file has {len(rounds)} round(s): give one per round.")
-        elif abs(sum(numbers, Decimal(0)) - 1) >= Decimal("0.005"):
-            problems.append(f"The round weights add up to {_number(sum(numbers, Decimal(0)))}; they must add up to 1.")
-        else:
-            clean_weights = numbers
-    if problems:
-        raise RubricFileError(problems)
-    return {"guidance": guidance or "", "bands": bands, "self_score_out_of": self_score, "round_weights": clean_weights,
-            "recommendations": recommendations, "red_flags": red_flags, "rounds": rounds}
-
-
-# --- Preview and import ------------------------------------------------------------------------
-
-
-def _same(a, b) -> bool:
-    return json.dumps(a, sort_keys=True, default=lambda d: str(Decimal(str(d)).normalize())) == \
-        json.dumps(b, sort_keys=True, default=lambda d: str(Decimal(str(d)).normalize()))
-
-
-def _file_round_as_dict(spec_round) -> dict:
-    """A cleaned file round in the same shape as round_dict(), to see whether importing would change a round."""
-    advance = spec_round["advance"]
-    return {
-        "name": spec_round["name"], "focus": spec_round["focus"], "total": _number(spec_round["total"]),
-        "suggested_questions": spec_round["suggested_questions"],
-        "advance": None if advance is None else {
-            "min_total": _number(advance["min_total"]), "key_criterion": advance["key_criterion"] or None,
-            "key_min_band": advance["key_min_band"] or None if advance["key_criterion"] else None,
-            "may_advance_anyway": advance["may_advance_anyway"],
-        },
-        "comment_prompts": spec_round["comment_prompts"],
-        "criteria": [{"name": c["name"], "tag": c["tag"], "max": _number(c["max"]), "strong": c["strong"], "weak": c["weak"]}
-                     for c in spec_round["criteria"]],
-    }
-
-
-def plan(event, spec) -> dict:
-    """What an import would do: per round, the existing round it lands on (or new), whether it changes, and whether
-    it is locked; plus warnings."""
-    existing = list(Round.objects.filter(event=event).prefetch_related("criteria"))
-    weights = spec["round_weights"]
-    rows, locked, warnings = [], [], []
-    for i, spec_round in enumerate(spec["rounds"]):
-        current = existing[i] if i < len(existing) else None
-        changes = True
-        if current is not None:
-            same_weight = weights is None or (current.weight is not None and current.weight == weights[i])
-            changes = not (_same(round_dict(current), _file_round_as_dict(spec_round)) and same_weight)
-            if changes and rubric.has_marks(current):
-                locked.append(current.name)  # its criteria can't be replaced, also when they were unlocked
-        rows.append({"spec": spec_round, "current": current, "changes": changes,
-                     "weight": weights[i] if weights is not None else None, "position": i + 1})
-    if len(existing) > len(spec["rounds"]):
-        extra = ", ".join(r.name for r in existing[len(spec["rounds"]):])
-        warnings.append(f"This event has {len(existing)} rounds, and the file has {len(spec['rounds'])}. "
-                        f"These stay as they are: {extra}. Look afterwards how much each round counts.")
-    settings_row = rubric.settings_for(event)
-    if any(r.criteria.all() for r in existing) or settings_row.guidance or settings_row.red_flags:
-        warnings.append("This event has mark sheets already. What stands in the file takes their place, and so do its note for the "
-                        "judges, its red flags and the rest of it. Only the times of the rounds stay as they are.")
-    return {"rounds": rows, "locked": locked, "warnings": warnings}
-
-
-@transaction.atomic
-def apply(event, spec) -> dict:
-    """Import a checked rubric. All or nothing: refused, naming the rounds, if any round it changes is locked."""
-    result = plan(event, spec)
-    if result["locked"]:
-        names, one = get_text_list(result["locked"], "and"), len(result["locked"]) == 1
-        raise RubricFileError([f"Nothing came in: there are marks in {names} already, so {'its mark sheet has' if one else 'their mark sheets have'} to stay. "
-                               f"Use a file that leaves {'it' if one else 'them'} as {'it is' if one else 'they are'}."])
-    last = Round.objects.filter(event=event).order_by("-position").first()
-    next_position = (last.position if last else 0) + 1
-    for row in result["rounds"]:
-        spec_round = row["spec"]
-        round_ = row["current"]
-        if round_ is None:
-            round_ = Round(event=event, position=next_position)  # no times: the organisers set them
-            next_position += 1
-        elif not row["changes"]:
-            continue
-        advance = spec_round["advance"] or {}
-        round_.name = spec_round["name"]
-        round_.focus = spec_round["focus"]
-        round_.suggested_questions = spec_round["suggested_questions"]
-        round_.total_marks = spec_round["total"]
-        round_.weight = row["weight"]
-        round_.min_total = advance.get("min_total")
-        round_.key_min_band = advance.get("key_min_band", "") if advance.get("key_criterion") else ""
-        round_.allow_override = bool(advance.get("may_advance_anyway"))
-        round_.comment_prompts = spec_round["comment_prompts"]
-        round_.key_criterion = None
-        round_.save()
-        round_.criteria.all().delete()
-        key = None
-        for position, c in enumerate(spec_round["criteria"], start=1):
-            made = Criterion.objects.create(round=round_, label=c["name"], tag=c["tag"], max_marks=c["max"], position=position,
-                                            strong_text=c["strong"], weak_text=c["weak"])
-            if advance.get("key_criterion") and c["name"].lower() == advance["key_criterion"].lower():
-                key = made
-        round_.key_criterion = key
-        round_.save(update_fields=["key_criterion"])
-    settings_row = rubric.settings_for(event)
-    settings_row.guidance = spec["guidance"]
-    settings_row.bands = [{"name": b["name"], "min": _number(b["min"]), "max": _number(b["max"]), "meaning": b["meaning"]}
-                          for b in spec["bands"]]
-    settings_row.self_score_max = spec["self_score_out_of"]
-    settings_row.recommendations = spec["recommendations"]
-    settings_row.red_flags = spec["red_flags"]
-    settings_row.all_rounds_count = settings_row.all_rounds_count or spec["round_weights"] is not None
-    settings_row.save()
-    rubric.look_again()
-    return result
+    for n, row in enumerate(reader.rows(by_name(value, BAND, "name", "from_percent"), "names_for_marks", 10), start=1):
+        where = f"names_for_marks, number {n}"
+        given = reader.parts(row, BAND, where)
+        band = {"name": reader.text(given.get("name"), where, 40), "min": reader.number(given.get("from_percent"), f"{where}, from_percent", 0, 100)}
+        if not band["name"] or given.get("from_percent") is None:
+            reader.wrong(where, "it needs a name and from_percent.")
+        if (top := reader.number(given.get("to_percent"), f"{where}, to_percent", 0, 100)) is not None:
+            band["max"] = top
+        if meaning := reader.text(given.get("meaning"), where):
+            band["meaning"] = meaning
+        bands.append(band)
+    reader.twice([band["name"] for band in bands], "names_for_marks", "two of them")
+    if any(band["min"] is None for band in bands):
+        return []
+    bands.sort(key=lambda band: -band["min"])
+    for better, worse in zip(bands, bands[1:]):
+        if worse.get("max", worse["min"]) >= better["min"]:
+            reader.wrong("names_for_marks", f'"{worse["name"]}" and "{better["name"]}" are for the same marks.')
+    return plainly(bands)
