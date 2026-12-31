@@ -23,6 +23,7 @@ from teams.selectors import not_in_a_team
 from teams.services import TeamError, name_team, set_rules
 from tests.excel import rows_of
 from tests.marking import give_room
+from tests.reading import main_words
 
 HEADERS = ["Sno", "Id", "Name", "Branch", "Team No", "Name of the Team", "Title of the Project", "Category", "Problem Statement"]
 
@@ -226,7 +227,7 @@ def test_teams_tab_and_exports_show_number_and_category(client, hack, admin_user
     client.force_login(admin_user)
     step(client, start(client, hack, sheet_file()), "import")
     Team.objects.create(event=hack, name="Zeta", number="10")
-    page = client.get(reverse("event_teams", args=[hack.slug])).content.decode()
+    page = main_words(client.get(reverse("event_teams", args=[hack.slug])))
     assert page.index("Rockets") < page.index("Team 2") < page.index("Comets") < page.index("Zeta")  # 1, 2, 3, 10
     teams = rows_of(build_export(hack, "teams", admin_user)[1], "Teams")
     header = teams[0]
